@@ -49,8 +49,8 @@ export default function CompanyRequestDetail() {
   const available = (fleet.data?.trucks ?? []).filter((x) => x.verification === "APPROVED" && x.operational === "AVAILABLE");
   const next = r ? NEXT[r.status as keyof typeof NEXT] : undefined;
   const actions: ItemAction[] = !r ? [] : [
-    ...(r.pickup ? [{ key: "pickup", label: t("Open pickup in Google Maps", "افتح نقطة الاستلام في خرائط جوجل"), icon: "navigate-outline" as const, run: () => void Linking.openURL(mapsDirectionsUrl(r.pickup!)) }] : []),
-    ...(r.dropoff ? [{ key: "dropoff", label: t("Open destination in Google Maps", "افتح الوجهة في خرائط جوجل"), icon: "flag-outline" as const, run: () => void Linking.openURL(mapsDirectionsUrl(r.dropoff!)) }] : []),
+    ...(!r.approximate && r.pickup ? [{ key: "pickup", label: t("Open pickup in Google Maps", "افتح نقطة الاستلام في خرائط جوجل"), icon: "navigate-outline" as const, run: () => void Linking.openURL(mapsDirectionsUrl(r.pickup!)) }] : []),
+    ...(!r.approximate && r.dropoff ? [{ key: "dropoff", label: t("Open destination in Google Maps", "افتح الوجهة في خرائط جوجل"), icon: "flag-outline" as const, run: () => void Linking.openURL(mapsDirectionsUrl(r.dropoff!)) }] : []),
     ...(r.status === "REQUESTED" ? [{ key: "decline", label: t("Decline", "رفض"), icon: "close-circle-outline" as const, destructive: true,
       confirm: { title: t("Decline this request?", "رفض هذا الطلب؟"), confirmLabel: t("Confirm decline", "تأكيد الرفض"), reason: { label: t("Reason for declining (required)", "سبب الرفض (مطلوب)"), required: true } },
       run: (why?: string) => companyTowRequests.decline(r.id, why ?? "").then(() => state.reload()) }] : []),
@@ -69,6 +69,7 @@ export default function CompanyRequestDetail() {
           {err ? <Note tone="danger" icon="alert-circle-outline">{err}</Note> : null}
           {r.status === "DECLINED" && r.declineReason ? <Note tone="danger" icon="close-circle-outline">{`${t("Declined", "مرفوض")}: ${r.declineReason}`}</Note> : null}
           {r.status === "CANCELLED" ? <Note tone="danger" icon="close-circle-outline">{[r.cancelledBy === "COMPANY" ? t("Cancelled by your company", "ألغتها شركتك") : t("Cancelled by the customer", "ألغاها العميل"), r.cancelReason].filter(Boolean).join(": ")}</Note> : null}
+          {r.approximate ? <Note icon="location-outline">{t("Approximate area. The address and phone are shared after acceptance.", "المنطقة تقريبية. يظهر العنوان ورقم الهاتف بعد القبول.")}</Note> : null}
           {r.pickup && MAPS_AVAILABLE ? <TripMap pickup={r.pickup} dropoff={r.dropoff} height={190} /> : null}
           <Block title={t("Trip", "الرحلة")}>
             <Facts rows={[[t("Pickup", "الاستلام"), r.pickupAddress], [t("Destination", "الوجهة"), r.dropoffAddress], [t("Car", "السيارة"), [r.vehicle.make, r.vehicle.model, r.vehicle.year].filter(Boolean).join(" ")],

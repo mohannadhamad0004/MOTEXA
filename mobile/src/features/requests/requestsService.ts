@@ -73,12 +73,9 @@ export type TowProblem = (typeof TOW_PROBLEMS)[number];
 type TowBase = {
   id: string;
   status: TowStatus;
-  pickupAddress: string;
-  dropoffAddress: string;
-  contactPhone: string;
   vehicle: { make: string; model: string; year: number | null };
   problemType: TowProblem;
-  /** map points of the trip; only the customer and the receiving company ever get them */
+  /** Trip pins. Staff views round them before acceptance and hide them in history. */
   pickup: { lat: number; lng: number } | null;
   dropoff: { lat: number; lng: number } | null;
   notes: string | null;
@@ -100,8 +97,10 @@ export type DriverLive = { lat: number; lng: number; at: string; stale: boolean 
 type AssignedTruck = { type: TruckType; make: string | null; model: string | null; year: number | null };
 
 export type CustomerTowRequest = TowBase & {
+  pickupAddress: string;
+  dropoffAddress: string;
   company: { id: string; name: string; city: string; verified: boolean };
-  truck: AssignedTruck | null; // never a plate here; the plate is on the driver card (partly hidden until assigned)
+  truck: AssignedTruck | null;
   canCancel: boolean;
   /** cancelling still works, but the driver is already on the way: a reason is needed and the company is told */
   cancelWarning: boolean;
@@ -119,6 +118,10 @@ export type CustomerTowRequest = TowBase & {
   requestedDriver?: { id: string; firstName: string } | null;
 };
 export type CompanyTowRequest = TowBase & {
+  pickupAddress: string | null;
+  dropoffAddress: string | null;
+  contactPhone: string | null;
+  approximate: boolean;
   customerName: string; // never the email
   driver?: { id: string; name: string; phone: string; live: DriverLive | null } | null;
   requestedDriver?: { id: string; name: string } | null;

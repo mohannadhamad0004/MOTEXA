@@ -49,7 +49,7 @@ export default function CompanyDispatchDetail() {
     : classic ? <GButton icon="open-outline" label={t("Answer and choose a truck", "الرد واختيار شاحنة")} onPress={() => router.push({ pathname: "/provider/tow/requests/[id]", params: { id: r.id } })} />
     : undefined;
   return (
-    <Page title={r ? `${r.customerName} · ${r.vehicle.make} ${r.vehicle.model}` : t("Request", "الطلب")} line={r?.pickupAddress} actions={actions.length ? actions : undefined}
+    <Page title={r ? `${r.customerName} · ${r.vehicle.make} ${r.vehicle.model}` : t("Request", "الطلب")} line={r?.pickupAddress ?? undefined} actions={actions.length ? actions : undefined}
       onRefresh={() => void state.reload()} refreshing={false} footer={footer}>
       <Loaded state={state}>{({ r }) => (
         <>
@@ -59,6 +59,7 @@ export default function CompanyDispatchDetail() {
             <Facts rows={[[t("Driver", "السائق"), r.driver ? `${r.driver.name} · ${liveLabel(live, t)}` : t("No driver yet", "لا يوجد سائق بعد")], [t("The customer asked for", "طلب الزبون"), r.requestedDriver?.name]]} />
           </Block>
           {r.canReassign && (r.status === "ACCEPTED" || r.status === "EN_ROUTE") && r.driver ? <Note icon="information-circle-outline">{t("Transferring frees the current truck; the customer is told and sees the new driver's card; the new driver accepts with his own truck.", "التحويل يحرّر الشاحنة الحالية؛ يُبلَّغ الزبون ويرى بطاقة السائق الجديد؛ ويقبل السائق الجديد بشاحنته.")}</Note> : null}
+          {r.approximate ? <Note icon="location-outline">{t("Approximate area. The address and phone are shared after acceptance.", "المنطقة تقريبية. يظهر العنوان ورقم الهاتف بعد القبول.")}</Note> : null}
           {r.pickup ? <OrderMap orderId={`tow:${r.id}`} height={260} delivery={r.pickup} shop={null} courier={live ? { lat: live.lat, lng: live.lng } : null} /> : null}
           <Block title={t("Status", "الحالة")}>
             <View style={{ paddingVertical: 10 }}><Timeline steps={toSteps(buildTimeline(PATH, r.timeline as { status: TowStatus | "ARRIVED"; at: string }[], r.status === "EN_ROUTE" && r.arrivedAt ? "ARRIVED" : r.status, L))} /></View>

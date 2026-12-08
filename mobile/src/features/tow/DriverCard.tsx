@@ -59,8 +59,8 @@ export function CompanyLine({ company }: { company: { id: string; name: string; 
 }
 
 /**
- * Where a driver appears to a customer: photo, first name + last initial, rating, completed tows, truck (type, photo, plate
- * partly hidden until assigned) and ALWAYS the responsible company. `extra` = distance / ETA line. Never a phone number.
+ * Customer-facing driver card with a photo, short name, rating, completed tows, and truck details.
+ * The optional extra line shows travel information supplied by the caller.
  */
 export function DriverCard({ d, extra, onPress, selected }: { d: DriverCardData; extra?: string | null; onPress?: () => void; selected?: boolean }) {
   const { t } = useL();
@@ -94,7 +94,6 @@ export function DriverCard({ d, extra, onPress, selected }: { d: DriverCardData;
           )}
           <View style={{ flex: 1 }}>
             <GText numberOfLines={1} style={[gType.caption, { fontWeight: "700" }, align]}>{`${type[d.truck.type]} · ${d.truck.make} ${d.truck.model}`}</GText>
-            <GText soft style={[gType.caption, { writingDirection: "ltr" }, align]}>{d.truck.plate}</GText>
           </View>
         </View>
       ) : null}

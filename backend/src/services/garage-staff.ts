@@ -11,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../prisma.js";
 import { MECHANIC_SKILLS } from "../mechanicSkills.js";
-import { parseUpload, removeStoredFile, storeFile } from "../uploads/providerFiles.js";
+import { parsePhotoUpload, parseUpload, removeStoredFile, storeFile } from "../uploads/providerFiles.js";
 import { createPasswordResetStore, requestPasswordReset } from "./password-reset.service.js";
 import { sendGarageMechanicInviteEmail } from "./email.service.js";
 import { adminIds, notify } from "./provider-onboarding.js";
@@ -51,7 +51,7 @@ export async function garageMechanicStatus(db: Tx | typeof prisma, m: { userId: 
 
 /** One photo / ID file of a garage mechanic (replaces the previous one of the same purpose). The ID stays private. */
 async function putFile(tx: Tx, ownerUserId: string, garageMechanicId: string, purpose: "GARAGE_MECHANIC_PHOTO" | "GARAGE_MECHANIC_ID", input: unknown, stored: string[]) {
-  const parsed = parseUpload(input, "file");
+  const parsed = purpose === "GARAGE_MECHANIC_PHOTO" ? await parsePhotoUpload(input, "mechanic-photo") : parseUpload(input, "file");
   if ("error" in parsed) throw new GarageError(400, `${purpose === "GARAGE_MECHANIC_PHOTO" ? "Photo" : "ID photo"}: ${parsed.error}`);
   const f = parsed.file;
   const key = await storeFile(f);

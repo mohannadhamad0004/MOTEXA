@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import sharp from "sharp";
 
 // DEV STORAGE: provider files live on local disk, outside any static route. They are only reachable through
 // /api/files/* (looked up by id in ProviderFile). Replace with object storage before production.
@@ -8,6 +9,8 @@ export const PROVIDER_STORAGE_DIR = path.resolve(process.cwd(), "storage", "prov
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 // base64 text is ~4/3 of the bytes; reject oversized strings before decoding them.
 const MAX_BASE64_CHARS = Math.ceil((MAX_FILE_BYTES * 4) / 3) + 8;
+export const PHOTO_MAX_SIDE = 1800;
+const PHOTO_MAX_PIXELS = 25_000_000;
 
 /** Decide the type from the actual bytes (never from what the client declares). JPEG and PNG only. */
 export function sniffImage(buf: Buffer): { mime: "image/jpeg" | "image/png" | "image/webp"; ext: "jpg" | "png" | "webp" } | null {
@@ -49,6 +52,29 @@ export function parseUpload(input: unknown, fallbackName: string): { file: Parse
       sha256: createHash("sha256").update(buffer).digest("hex"),
     },
   };
+}
+
+/** Decode and orient the image, re-encode in the detected format, and discard metadata. */
+export async function normalizePhoto(bytes: Buffer) {
+  const type = sniffImage(bytes);
+  if (!type || bytes.length > MAX_FILE_BYTES) throw new Error("Choose a JPEG, PNG or WebP photo of at most 5 MB.");
+  const photo = sharp(bytes, { limitInputPixels: PHOTO_MAX_PIXELS, failOn: "error" });
+  const metadata = await photo.metadata();
+  if (!metadata.width || !metadata.height) throw new Error("Invalid photo dimensions.");
+  const resized = photo.rotate().resize({ width: PHOTO_MAX_SIDE, height: PHOTO_MAX_SIDE, fit: "inside", withoutEnlargement: true });
+  const buffer = await resized.toFormat(type.ext === "jpg" ? "jpeg" : type.ext).toBuffer();
+  if (buffer.length > MAX_FILE_BYTES) throw new Error("The resized photo exceeds 5 MB.");
+  return { ...type, buffer, sha256: createHash("sha256").update(buffer).digest("hex") };
+}
+
+export async function parsePhotoUpload(input: unknown, fallbackName: string): Promise<{ file: ParsedUpload } | { error: string }> {
+  const parsed = parseUpload(input, fallbackName);
+  if ("error" in parsed) return parsed;
+  try {
+    return { file: { ...parsed.file, ...await normalizePhoto(parsed.file.buffer) } };
+  } catch {
+    return { error: "Choose a decodable JPEG, PNG or WebP photo within the 5 MB size limit." };
+  }
 }
 
 /** Optional expiry: empty/missing = none; otherwise YYYY-MM-DD and a real calendar date. */

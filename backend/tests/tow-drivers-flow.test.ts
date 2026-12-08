@@ -141,14 +141,14 @@ T("licence review: permissions, validation, approve", async () => {
   assert.equal(me.status, "FREE");
 });
 
-T("the customer sees the driver card: rating New, plate masked, company always, never a phone or email", async () => {
+T("the customer sees the driver card with rating and company and without private fields", async () => {
   const list = (await call("cust", "GET", `/catalog/tow/drivers?lat=${BASE.lat}&lng=${BASE.lng}`)).json.drivers;
   const d = list.find((x: any) => x.id === driverId);
   assert.ok(d, "approved FREE driver is offered");
   assert.equal(d.name, "Sami D.");
   assert.deepEqual(d.rating, { avg: null, count: 0 });
   assert.equal(d.completedTows, 0);
-  assert.equal(d.truck.plate, "•••• 99");
+  assert.equal(d.truck.plate, undefined);
   assert.equal(d.company.id, companyId);
   assert.equal(d.company.verified, true);
   assert.ok(d.photoUri.startsWith("/files/public/"));
@@ -162,7 +162,7 @@ T("the customer sees the driver card: rating New, plate masked, company always, 
   assert.deepEqual(comp.rating, { avg: null, count: 0 });
 });
 
-T("request a driver, he accepts; strict order; late cancel needs a reason; plate full only after assignment", async () => {
+T("tow offers expose only an approximate area to staff and customer cards omit the plate after acceptance", async () => {
   const bad = await call("cust", "POST", "/requests/tow", { mode: "DRIVER", ...reqBody() });
   assert.equal(bad.status, 400); // driverId required
   const r = await call("cust", "POST", "/requests/tow", { mode: "DRIVER", driverId, ...reqBody() });
@@ -172,19 +172,43 @@ T("request a driver, he accepts; strict order; late cancel needs a reason; plate
   const v = r.json.request;
   assert.equal(v.choiceMode, "DRIVER");
   assert.equal(v.driver.company.name, `Flow Test ${tag}`);
-  assert.equal(v.driver.truck.plate, "•••• 99");
+  assert.equal(v.driver.truck.plate, undefined);
   assert.equal(v.contactPhone, undefined);
   assert.equal((await call("cust", "POST", "/requests/tow", { mode: "DRIVER", driverId, ...reqBody() })).status, 409); // already active with this company
   // not his job / wrong role
   assert.equal((await call("stranger", "GET", `/requests/tow/${jobId}`)).status, 404);
   assert.equal((await call("owner", "POST", `/driver/jobs/${jobId}/accept`)).status, 403);
+  const staffViews = async () => [
+    (await call("drv", "GET", `/driver/jobs/${jobId}`)).json.job,
+    (await call("owner", "GET", `/tow/me/requests/${jobId}`)).json.request,
+    (await call("admin", "GET", `/admin/tow/jobs/${jobId}`)).json.job,
+  ];
+  for (const view of await staffViews()) {
+    assert.equal(view.approximate, true);
+    assert.deepEqual(view.pickup, { lat: 32.22, lng: 35.25 });
+    assert.deepEqual(view.dropoff, { lat: 32.23, lng: 35.27 });
+    assert.equal(view.pickupAddress, null);
+    assert.equal(view.dropoffAddress, null);
+    assert.equal(view.contactPhone, null);
+  }
+  // A duty ping immediately before acceptance belongs to the duty map only.
+  await prisma.towDriver.update({ where: { id: driverId }, data: { lastLat: BASE.lat, lastLng: BASE.lng, lastAt: new Date() } });
   // order: nothing before accept
   assert.equal((await call("drv", "POST", `/driver/jobs/${jobId}/status`, { to: "EN_ROUTE" })).status, 409);
   assert.equal((await call("drv", "POST", `/driver/jobs/${jobId}/accept`)).status, 200);
   assert.equal((await call("drv", "POST", `/driver/jobs/${jobId}/accept`)).status, 409, "no double accept");
   const accepted = (await call("cust", "GET", `/requests/tow/${jobId}`)).json.request;
   assert.equal(accepted.status, "ACCEPTED");
-  assert.equal(accepted.driver.truck.plate, `${tag}-99`, "full plate after assignment");
+  assert.equal(accepted.driver.truck.plate, undefined);
+  assert.equal(accepted.driver.live, null);
+  for (const view of await staffViews()) {
+    assert.equal(view.approximate, false);
+    assert.deepEqual(view.pickup, BASE);
+    assert.equal(view.pickupAddress, reqBody().pickupAddress);
+    assert.equal(view.dropoffAddress, reqBody().dropoffAddress);
+    assert.equal(view.contactPhone, reqBody().contactPhone);
+  }
+  await prisma.towDriver.update({ where: { id: driverId }, data: { lastAt: null } });
   assert.equal(accepted.canChat, true);
   for (const to of ["ARRIVED", "LOADING", "IN_PROGRESS", "DELIVERED", "COMPLETED"]) assert.equal((await call("drv", "POST", `/driver/jobs/${jobId}/status`, { to })).status, 409, `${to} before on the way`);
   assert.equal((await call("drv", "POST", `/driver/jobs/${jobId}/status`, { to: "EN_ROUTE" })).status, 200);
@@ -237,6 +261,14 @@ T("after completion: summary, rate once, ratings update on driver card and compa
   assert.equal(done.canReview, true);
   assert.equal(done.canChat, false);
   assert.ok(done.distanceKm > 0);
+  assert.equal(done.driver.truck.plate, undefined);
+  for (const view of [
+    (await call("drv", "GET", `/driver/jobs/${jobId}`)).json.job,
+    (await call("owner", "GET", `/tow/me/requests/${jobId}`)).json.request,
+    (await call("admin", "GET", `/admin/tow/jobs/${jobId}`)).json.job,
+  ]) {
+    for (const field of ["pickupAddress", "dropoffAddress", "pickup", "dropoff", "contactPhone", "notes"]) assert.equal(view[field], null);
+  }
   assert.equal((await call("cust", "POST", `/requests/tow/${jobId}/messages`, { body: "late" })).status, 409, "chat is closed");
   for (const stars of [0, 6, 2.5, "5"]) assert.equal((await call("cust", "POST", `/requests/tow/${jobId}/review`, { stars })).status, 400);
   assert.equal((await call("stranger", "POST", `/requests/tow/${jobId}/review`, { stars: 5 })).status, 404);

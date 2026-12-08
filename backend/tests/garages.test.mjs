@@ -146,6 +146,9 @@ test('on duty: refused while Offline, only the latest point (>= 30 s apart), Off
   assert.ok(live.mechanics.some((m) => m.id === row.id && m.live?.lat === 32.2251));
   assert.equal((await call(tok.cust, 'GET', '/admin/mechanics/live')).status, 403);
   assert.doesNotMatch(JSON.stringify((await call(tok.cust, 'GET', `/catalog/garages/${gA.id}`)).data), /32\.2251|lastLat|"live"/, 'customers never get on-duty points');
+  assert.equal((await call(tok.m1, 'GET', '/mechanic/me/duty')).data.duty.live, undefined);
+  await prisma.garageMechanic.update({ where: { id: row.id }, data: { lastAt: new Date(Date.now() - 301_000) } });
+  assert.equal((await call(tok.admin, 'GET', '/admin/mechanics/live')).data.mechanics.find((m) => m.id === row.id)?.live, null);
   assert.equal((await call(tok.m1, 'PUT', '/mechanic/me/availability', { offline: true })).status, 200);
   const off = await prisma.garageMechanic.findUniqueOrThrow({ where: { id: row.id } });
   assert.deepEqual([off.lastLat, off.lastLng, off.lastAt], [null, null, null], 'Offline clears the point');
@@ -158,6 +161,9 @@ test('on duty: refused while Offline, only the latest point (>= 30 s apart), Off
   assert.ok((await call(tok.admin, 'GET', '/admin/tow/online')).data.drivers.some((d) => d.name === driver.fullName && d.live));
   assert.ok((await call(tok.towOwner, 'GET', '/tow/me/live')).data.drivers.some((d) => d.name === driver.fullName));
   assert.equal((await call(tok.cust, 'GET', '/admin/tow/online')).status, 403);
+  await prisma.towDriver.update({ where: { userId: driver.id }, data: { lastAt: new Date(Date.now() - 301_000) } });
+  assert.equal((await call(tok.admin, 'GET', '/admin/tow/online')).data.drivers.find((d) => d.name === driver.fullName)?.live, null);
+  assert.equal((await call(tok.towOwner, 'GET', '/tow/me/drivers')).data.drivers.find((d) => d.name === driver.fullName)?.live, null);
   assert.equal((await call(tok.driver, 'PUT', '/driver/me/availability', { offline: true })).status, 200);
   assert.equal((await prisma.towDriver.findUniqueOrThrow({ where: { userId: driver.id } })).lastLat, null, 'Offline clears the driver point');
   assert.equal((await call(tok.driver, 'POST', '/driver/me/location', NABLUS)).status, 409);

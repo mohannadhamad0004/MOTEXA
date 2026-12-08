@@ -36,7 +36,7 @@ export default function DriverHome() {
   const jobs = state.data?.jobs ?? [];
   const now = jobs.filter((j) => WAITING.includes(j.status) || ACTIVE.includes(j.status)).sort((a, b) => Number(ACTIVE.includes(b.status)) - Number(ACTIVE.includes(a.status)));
   const past = jobs.filter((j) => !WAITING.includes(j.status) && !ACTIVE.includes(j.status));
-  const row = (j: TowJob) => <ManageRow key={j.id} title={`${j.customer.firstName} · ${j.vehicle.make} ${j.vehicle.model}`} sub={`${j.pickupAddress} · ${fmtDateTime(j.updatedAt)}`}
+  const row = (j: TowJob) => <ManageRow key={j.id} title={`${j.customer.firstName} · ${j.vehicle.make} ${j.vehicle.model}`} sub={[j.pickupAddress, fmtDateTime(j.updatedAt)].filter(Boolean).join(" · ")}
     status={{ label: j.status === "EN_ROUTE" && j.arrivedAt ? L.ARRIVED : L[j.status], tone: towTone(j.status) }} onPress={() => router.push({ pathname: "/driver/job/[id]", params: { id: j.id } })} />;
   return (
     <Page title={d?.name ?? t("My jobs", "مهامي")} back={false} onRefresh={() => void state.reload()} refreshing={false}

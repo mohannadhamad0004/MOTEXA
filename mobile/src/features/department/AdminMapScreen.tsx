@@ -71,8 +71,8 @@ export function AdminMapScreen({ mode }: { mode: "tow" | "parts" }) {
     for (const j of jobs) {
       const step = j.stage === "ARRIVED" ? L.ARRIVED : L[j.status];
       const open = { label: ["Open tow", "فتح عملية السحب"] as [string, string], href: `/dept/tows/${j.id}` };
-      // the customer's exact pickup point: admins see it only while the job is active (this endpoint returns active jobs only)
-      if (j.pickup) out.push({ pin: { id: `j:${j.id}`, name: j.pickupAddress, lat: j.pickup.lat, lng: j.pickup.lng, kind: "car", dim: false, color: "#C8372D" }, layer: "job", title: `${j.customer.firstName} · ${j.vehicle.make} ${j.vehicle.model}`, line: j.company.name, status: <Badge text={step} />, details: [j.pickupAddress, j.dropoffAddress ? `${t("To:", "إلى:")} ${j.dropoffAddress}` : ""].filter(Boolean), open });
+      const pickupLabel = j.pickupAddress ?? t("Approximate pickup area", "منطقة الاستلام التقريبية");
+      if (j.pickup) out.push({ pin: { id: `j:${j.id}`, name: pickupLabel, lat: j.pickup.lat, lng: j.pickup.lng, kind: "car", dim: j.approximate, color: "#C8372D" }, layer: "job", title: `${j.customer.firstName} · ${j.vehicle.make} ${j.vehicle.model}`, line: j.company.name, status: <Badge text={step} />, details: [pickupLabel, ...(j.dropoffAddress ? [`${t("To:", "إلى:")} ${j.dropoffAddress}`] : [])], open });
       if (j.driver?.live) out.push({ pin: { id: `d:${j.id}`, name: j.driver.name, lat: j.driver.live.lat, lng: j.driver.live.lng, kind: "tow", dim: j.driver.live.stale, color: "#B5541C" }, layer: "driver", title: j.driver.name, line: j.company.name, status: <Badge text={step} />, details: [liveLabel(j.driver.live, t)], open });
     }
     return { places: out, missing: companies.filter((c) => c.baseLat == null || c.baseLng == null).length };

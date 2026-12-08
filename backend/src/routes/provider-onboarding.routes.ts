@@ -13,7 +13,7 @@ import { requireAuth } from "../middleware/auth.middleware.js";
 import { canonicalCity } from "../cities.js";
 import { CATEGORY_KEYS } from "../catalogCategories.js";
 import { MECHANIC_SKILLS } from "../mechanicSkills.js";
-import { removeStoredFile, storeFile } from "../uploads/providerFiles.js";
+import { parsePhotoUpload, removeStoredFile, storeFile } from "../uploads/providerFiles.js";
 import {
   COMPANY_DOC_KINDS,
   OWNER_KEY,
@@ -206,7 +206,9 @@ router.post("/onboarding/documents", async (req, res) => {
     const kind = String(req.body?.kind ?? "");
     const photo = app.kind === "PARTS" && kind === "STOREFRONT_PHOTO";
     if (!photo && !COMPANY_DOC_KINDS[app.kind].includes(kind)) return fail(400, "Unknown document type.");
-    const file = parseDocUpload(req.body, !photo);
+    const storefront = photo ? await parsePhotoUpload(req.body, "storefront") : null;
+    if (storefront && "error" in storefront) return fail(400, storefront.error);
+    const file = storefront?.file ?? parseDocUpload(req.body);
     const expiresAt = parseExpiryDate(req.body?.expiresAt);
     const old = app.row.files.filter((f) => f.docKind === kind && f.purpose === PURPOSE_OF[app.kind] && !f.messageId);
     storageKey = await storeFile(file);

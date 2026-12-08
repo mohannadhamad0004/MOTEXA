@@ -343,16 +343,13 @@ real ratings, available trucks), `GET /catalog/tow/drivers?lat&lng` (free driver
 - While a job is active **and the driver's job screen is open**, the phone sends its position (`POST /driver/jobs/:id/location`,
   foreground only, about every 10 s / 5 m; the server ignores pings closer than 5 s). Points are rounded to 5 decimals, stored in
   `TowDriver.lastLat/Lng` and a short trail (`TowJobTrail`, newest 300), and `distanceMeters` grows.
-- The customer, the company owner (`app/provider/tow/live.tsx`) and tow admins see the live point; it is marked stale after 2 minutes.
+- The customer, the company owner (`app/provider/tow/live.tsx`) and tow admins follow the latest point recorded for the active job. It is marked stale after two minutes. Duty pings do not feed the customer's map.
 - When the job ends (completed / cancelled / reassigned) the trail is **deleted** and the driver's last point cleared (`endTrail`);
   only the distance summary stays.
 - Customers see a free driver at his truck's base (or the company base, or the city centre), rounded to ~110 m: never his on-duty point.
-- **On duty (Online)**: a tow driver who is Online and approved shares his position about every 60 s (`POST /driver/me/location`, sent
-  by `OnDutySharing` in `app/driver/_layout.tsx`, which re-reads the Online switch every 60 s). Refused while Offline or unapproved;
-  pings closer than 30 s are ignored; only the **latest** point is stored (`services/presence.ts`), going Offline clears it, and it is
-  marked stale after 3 minutes. It goes to his own company (`GET /tow/me/live`: the Live map with green "Online now" pins; dispatch
-  "nearest available" = `GET /tow/me/requests/:id/nearest`, free drivers by distance to the pickup from the fresh live point, else their
-  base) and to tow admins (`GET /admin/tow/online`, on the Active tows map). Never to customers.
+- **Approved duty-location exception**. Online, approved drivers and garage mechanics can share a duty point with their own company or garage and the responsible department admins. Duty points are marked stale after three minutes and hidden after five minutes or on going Offline. Customers only receive the job-specific points from their own active job.
+- Tow on-duty pings use `POST /driver/me/location`. The company map reads `GET /tow/me/live` and Tow Admin reads `GET /admin/tow/online`. The dispatcher ranks available drivers using a fresh duty point or their base. On a pending request the ranking uses the same rounded pickup shown on the map.
+- A pending tow displays pickup and destination rounded to 0.01° to the company and the assigned driver. Exact addresses, pins and the customer's phone and notes are shared during the active job. Staff history hides them. Customers' driver and truck cards omit plate numbers at every stage.
 - **Expo Go tracks only in the foreground; background needs a development build.** Every location share above (job pings and on-duty
   pings) runs only while the app is open on the phone; in the background or with the screen off, the last point simply goes stale.
 
@@ -432,10 +429,7 @@ A garage is the tow-company pattern for mechanics (`services/garage-staff.ts`, `
 - The **customer** sees that live point and the route on his status page **only while the mechanic is on the way / arrived** (marked
   stale after 3 minutes); otherwise the approximate area map.
 - When the job ends (completed / declined / cancelled) the path and the live point are **deleted** (`endMechanicTrail`).
-- **Garage mechanics on duty**: while Online and approved, `OnDutySharing` (in `app/mechanic/_layout.tsx`, garage mechanics only) sends
-  the latest point about every 60 s (`POST /mechanic/me/location`; same rules as tow drivers in §6.4: latest point only, Offline clears it,
-  stale after 3 min). It goes to his garage owner and the mechanics admins only. **Independent mechanics share only during their active
-  job**, never on duty.
+- **Garage mechanics on duty**. While Online and approved, `OnDutySharing` sends the latest point about every 60 seconds to `POST /mechanic/me/location`. Only the mechanic's garage owner and the mechanics department admins can see it, for up to five minutes. Independent mechanics share only during their active job.
 - **Mechanics admin live map** (`/dept/mechanics-live`, `GET /admin/mechanics/live`): every online garage mechanic + every active mechanic
   job (with the mechanic's location rule).
 - Expo Go tracks only in the foreground; background needs a development build (§6.4).

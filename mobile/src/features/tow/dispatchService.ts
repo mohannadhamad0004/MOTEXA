@@ -19,12 +19,13 @@ export type TowJob = {
   loadingAt?: string | null;
   deliveredAt?: string | null;
   customer: { firstName: string };
-  contactPhone: string;
+  contactPhone: string | null;
   vehicle: { make: string; model: string; year: number | null };
   problemType: TowProblem;
   notes: string | null;
-  pickupAddress: string;
-  dropoffAddress: string;
+  pickupAddress: string | null;
+  dropoffAddress: string | null;
+  approximate: boolean;
   pickup: P | null;
   dropoff: P | null;
   company: { id: string; name: string; base: P | null };
@@ -70,7 +71,7 @@ export type DriverCardData = {
   photoUri: string | null;
   rating: Rating;
   completedTows: number;
-  truck: { type: TruckType; make: string; model: string; photoUri: string | null; plate: string } | null;
+  truck: { type: TruckType; make: string; model: string; photoUri: string | null } | null;
   company: { id: string; name: string; city: string; verified: boolean; rating: Rating };
 };
 export type NearbyDriver = DriverCardData & { pin: { lat: number; lng: number } | null; distanceKm: number | null };

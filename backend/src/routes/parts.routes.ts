@@ -5,7 +5,7 @@ import { prisma } from "../prisma.js";
 import { SUBCATEGORIES, isCategory, isProductCategory } from "../catalogCategories.js";
 import { CONDITIONS, PART_TYPES } from "../partAttributes.js";
 import { requireAuth, requirePartsAdmin, requirePartsProvider } from "../middleware/auth.middleware.js";
-import { MIN_PHOTO_BYTES, type ParsedUpload, hasPhoto, filePath, parseUpload, removeStoredFiles, storeFile } from "../uploads/providerFiles.js";
+import { MIN_PHOTO_BYTES, type ParsedUpload, hasPhoto, filePath, parsePhotoUpload, removeStoredFiles, storeFile } from "../uploads/providerFiles.js";
 import { requireApprovedProvider } from "../services/provider-onboarding.js";
 import { checklist, loadApp } from "../services/provider-onboarding.js";
 import { strictNumber } from "../services/numbers.js";
@@ -264,9 +264,9 @@ const provider = [requireAuth, requirePartsProvider, express.json({ limit: "25mb
 const approved = [...provider, requireApprovedProvider];
 
 /** Optional { image: { name, dataBase64 } }. Returns null when no image was sent. */
-function parseImage(body: any): { image: ParsedUpload | null } | { error: string } {
+async function parseImage(body: any): Promise<{ image: ParsedUpload | null } | { error: string }> {
   if (body?.image === undefined || body.image === null) return { image: null };
-  const p = parseUpload(body.image, "product-image");
+  const p = await parsePhotoUpload(body.image, "product-image");
   if ("error" in p) return { error: `Product image: ${p.error}` };
   if (p.file.buffer.length < MIN_PHOTO_BYTES) return { error: "Product image: this image is too small to be a real product photo." };
   return { image: p.file };
@@ -375,7 +375,7 @@ const createProduct = async (req: any, res: any) => {
     const parsed = parseProduct(req.body, true);
     if ("error" in parsed) return bad(res, 400, parsed.error);
     const d = parsed.data as ProductFields;
-    const img = parseImage(req.body);
+    const img = await parseImage(req.body);
     if ("error" in img) return bad(res, 400, img.error);
     const fitIn = parseFitments(req.body);
     if ("error" in fitIn) return bad(res, 400, fitIn.error);
@@ -430,7 +430,7 @@ const editProduct = async (req: any, res: any) => {
     if (!own) return;
     if (!res.locals.asAdmin && own.shop.verificationStatus === "REJECTED") return bad(res, 403, REJECTED_MSG);
     // Only content fields are read from the body; isHidden/hiddenReason can never be set here.
-    const img = parseImage(req.body);
+    const img = await parseImage(req.body);
     if ("error" in img) return bad(res, 400, img.error);
     const fitIn = parseFitments(req.body);
     if ("error" in fitIn) return bad(res, 400, fitIn.error);
@@ -816,7 +816,7 @@ router.put("/admin/parts/shops/:id/storefront", ...adminWrite, async (req, res) 
     const actor = res.locals.authUser as { id: string };
     const s = await loadShop({ id: idParam(req.params.id) });
     if (!s) return bad(res, 404, "Shop not found.");
-    const up = parseUpload(req.body?.image, "storefront");
+    const up = await parsePhotoUpload(req.body?.image, "storefront");
     if ("error" in up) return bad(res, 400, up.error);
     if (up.file.buffer.length < MIN_PHOTO_BYTES) return bad(res, 400, "This image is too small to be a real storefront photo.");
     key = await storeFile(up.file);

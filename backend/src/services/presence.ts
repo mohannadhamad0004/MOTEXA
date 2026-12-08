@@ -2,14 +2,15 @@
 // (foreground only in Expo Go; background tracking needs a development build). Rules:
 //  - only the LATEST point is stored (lastLat / lastLng / lastAt on the person's own row); going Offline clears it;
 //  - the full path is stored only during an active job (TowJobTrail / MechanicJobTrail) and deleted when the job ends;
-//  - these points go to the person's own company / garage and that department's admins only. Customers never get them: a customer
-//    only sees the person assigned to HIS active job, through the job's own view.
+//  - duty points are visible to the person's own company or garage and the responsible department while Online, for up to five minutes.
+//    Customers follow job-specific points from their own active job.
 import { haversineKm, inBox } from "../geo.js";
 
 /** pings closer together than this are ignored (the app sends one about every 60 s) */
 export const DUTY_MIN_MS = 30_000;
 /** a point older than this is shown as "last seen" */
 export const DUTY_STALE_MS = 3 * 60_000;
+const DUTY_MAX_AGE_MS = 5 * 60_000;
 
 export const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
 /** a valid point inside the area MOTEXA serves, rounded to 5 decimals (~1 m), or null */
@@ -19,8 +20,12 @@ export function dutyPoint(lat: unknown, lng: unknown): { lat: number; lng: numbe
 export const tooSoon = (lastAt: Date | null, now = Date.now()) => !!lastAt && now - lastAt.getTime() < DUTY_MIN_MS;
 
 export type Presence = { lat: number; lng: number; at: string; stale: boolean };
-export const presenceOf = (r: { lastLat: number | null; lastLng: number | null; lastAt: Date | null }, now = Date.now()): Presence | null =>
-  r.lastLat !== null && r.lastLng !== null && r.lastAt ? { lat: r.lastLat, lng: r.lastLng, at: r.lastAt.toISOString(), stale: now - r.lastAt.getTime() > DUTY_STALE_MS } : null;
+export function presenceOf(r: { offline: boolean; lastLat: number | null; lastLng: number | null; lastAt: Date | null }, now = Date.now()): Presence | null {
+  if (r.offline || r.lastLat === null || r.lastLng === null || !r.lastAt) return null;
+  const age = now - r.lastAt.getTime();
+  if (age > DUTY_MAX_AGE_MS) return null;
+  return { lat: r.lastLat, lng: r.lastLng, at: r.lastAt.toISOString(), stale: age > DUTY_STALE_MS };
+}
 
 /**
  * "Nearest available": people sorted by distance to `to` (nearest first). A fresh live point is used when there is one, else the

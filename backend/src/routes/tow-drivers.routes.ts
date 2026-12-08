@@ -8,6 +8,7 @@ import { freeDriversNear } from "../services/tow-cards.js";
 import { presenceOf } from "../services/presence.js";
 import { notify } from "../services/provider-onboarding.js";
 import { requireApprovedProvider } from "../services/provider-onboarding.js";
+import { isActiveTow, towJobPoint, towLocationForStaff, towPointForStaff } from "../services/tow-privacy.js";
 import {
   DispatchError,
   DriverStep,
@@ -24,7 +25,6 @@ import {
   driverStatus,
   freeDrivers,
   endTrail,
-  livePoint,
   myDriver,
   ratingOf,
   resendInvite,
@@ -61,7 +61,8 @@ const firstName = (full: string) => full.trim().split(/\s+/)[0] || full;
 const jobInclude = {
   customer: { select: { fullName: true } },
   company: { select: { id: true, companyName: true, baseLat: true, baseLng: true } },
-  driver: { select: { id: true, lastLat: true, lastLng: true, lastAt: true, user: { select: { fullName: true } } } },
+  driver: { select: { id: true, user: { select: { fullName: true } } } },
+  trail: { select: { lat: true, lng: true, at: true }, orderBy: { at: "desc" }, take: 1 },
 } satisfies Prisma.TowRequestInclude;
 type Job = Prisma.TowRequestGetPayload<{ include: typeof jobInclude }>;
 const point = (lat: number | null, lng: number | null) => (lat !== null && lng !== null ? { lat, lng } : null);
@@ -75,17 +76,11 @@ const jobView = (r: Job) => ({
   loadingAt: r.loadingAt,
   deliveredAt: r.deliveredAt,
   customer: { firstName: firstName(r.customer.fullName) },
-  // the phone the customer typed for this request, for the company's own staff
-  contactPhone: r.contactPhone,
+  ...towLocationForStaff(r),
   vehicle: { make: r.vehicleMake, model: r.vehicleModel, year: r.vehicleYear },
   problemType: r.problemType,
-  notes: r.notes,
-  pickupAddress: r.pickupAddress,
-  dropoffAddress: r.dropoffAddress,
-  pickup: point(r.pickupLat, r.pickupLng),
-  dropoff: point(r.dropoffLat, r.dropoffLng),
   company: { id: r.company.id, name: r.company.companyName, base: point(r.company.baseLat, r.company.baseLng) },
-  driver: r.driver ? { id: r.driver.id, name: r.driver.user.fullName, live: WORKING.includes(r.status as never) ? livePoint(r.driver) : null } : null,
+  driver: r.driver ? { id: r.driver.id, name: r.driver.user.fullName, live: towJobPoint(r) } : null,
   cancelReason: r.cancelReason,
   createdAt: r.createdAt,
   updatedAt: r.updatedAt,
@@ -225,7 +220,7 @@ router.get("/tow/me/drivers", ...companySide, async (_req, res) => {
         status: await driverStatus(prisma, d),
         truck: d.truck ? { id: d.truck.id, plate: d.truck.plateNumber, type: d.truck.truckType } : null,
         job: job ? { id: job.id, status: job.status, customerFirstName: firstName(job.customer.fullName) } : null,
-        live: livePoint(d),
+        live: d.approval === "APPROVED" && d.user.status === "ACTIVE" ? presenceOf(d) : null,
       });
     }
     return res.json({ success: true, drivers });
@@ -294,9 +289,9 @@ router.get("/tow/me/live", ...companySide, async (_req, res) => {
 router.get("/tow/me/requests/:id/nearest", ...companySide, async (req, res) => {
   try {
     const c = await companyOf(res);
-    const r = await prisma.towRequest.findFirst({ where: { id: id(req.params.id), companyId: c.id }, select: { pickupLat: true, pickupLng: true } });
+    const r = await prisma.towRequest.findFirst({ where: { id: id(req.params.id), companyId: c.id }, select: { status: true, pickupLat: true, pickupLng: true } });
     if (!r) throw new DispatchError(404, "Request not found.");
-    return res.json({ success: true, drivers: await nearestDrivers(c.id, point(r.pickupLat, r.pickupLng)) });
+    return res.json({ success: true, drivers: await nearestDrivers(c.id, towPointForStaff(r.status, r.pickupLat, r.pickupLng)) });
   } catch (e) {
     return send(res, e, "Nearest drivers error");
   }
@@ -396,7 +391,7 @@ router.get("/admin/tow/jobs/:id", requireAuth, requireTowAdmin, async (req, res)
     const r = await prisma.towRequest.findUnique({ where: { id: id(req.params.id) }, include: jobInclude });
     if (!r) throw new DispatchError(404, "Job not found.");
     // the exact trail exists only while the job is active; afterwards only the distance summary is kept
-    const trail = await prisma.towJobTrail.findMany({ where: { requestId: r.id }, orderBy: { at: "asc" }, take: 300, select: { lat: true, lng: true, at: true } });
+    const trail = isActiveTow(r.status) ? await prisma.towJobTrail.findMany({ where: { requestId: r.id }, orderBy: { at: "asc" }, take: 300, select: { lat: true, lng: true, at: true } }) : [];
     const reports = await prisma.towReport.findMany({ where: { requestId: r.id }, orderBy: { createdAt: "desc" }, select: { id: true, body: true, closedAt: true, createdAt: true } });
     const review = await prisma.towReview.findUnique({ where: { requestId: r.id }, select: { stars: true, comment: true } });
     return res.json({ success: true, job: { ...jobView(r), cancelledBy: r.cancelledBy, choiceMode: r.choiceMode, distanceMeters: r.distanceMeters, trail, reports, review } });

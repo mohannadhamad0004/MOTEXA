@@ -108,7 +108,7 @@ export default function DriverJob() {
           onPress: () => (confirm === next.key ? void step(next.key).then(() => setConfirm(null)) : setConfirm(next.key)) }} />
     : undefined;
   return (
-    <Page title={j ? `${j.customer.firstName} · ${j.vehicle.make} ${j.vehicle.model}` : t("Job", "المهمة")} line={j ? (j.status === "IN_PROGRESS" ? j.dropoffAddress : j.pickupAddress) : undefined}
+    <Page title={j ? `${j.customer.firstName} · ${j.vehicle.make} ${j.vehicle.model}` : t("Job", "المهمة")} line={(j?.status === "IN_PROGRESS" ? j.dropoffAddress : j?.pickupAddress) ?? undefined}
       actions={actions.length ? actions : undefined} onRefresh={load} refreshing={false} footer={footer}>
       {error && !j ? <ErrorState text={error === EXPIRED ? t(...SESSION_EXPIRED) : error} onRetry={load} retryLabel={t("Retry", "إعادة المحاولة")} /> : null}
       {!j && !error ? <SkeletonBlock height={Math.round(height * 0.5)} radius={gShape.card} /> : null}
@@ -120,10 +120,11 @@ export default function DriverJob() {
           {locProblem ? <Note tone="danger" icon="location-outline">{locProblem}</Note> : null}
           {weak && !locProblem ? <Note tone="warning" icon="cellular-outline">{t("GPS signal is weak: the customer may see your position late. Move to an open area.", "إشارة GPS ضعيفة: قد يرى الزبون موقعك متأخرًا. انتقل إلى مكان مكشوف.")}</Note> : null}
           {working && me ? <Note icon="radio-outline">{t("Sharing your location with the customer and your company while this screen is open.", "تتم مشاركة موقعك مع الزبون وشركتك أثناء فتح هذه الشاشة.")}</Note> : null}
-          <OrderMap orderId={`tow:${j.id}`} height={Math.round(height * 0.5)} delivery={target} shop={null} courier={null} me={me} meFresh={meFresh} />
+          {j.approximate ? <Note icon="location-outline">{t("Approximate area. The address and phone are shared after acceptance.", "المنطقة تقريبية. يظهر العنوان ورقم الهاتف بعد القبول.")}</Note> : null}
+          {target || me ? <OrderMap orderId={`tow:${j.id}`} height={Math.round(height * 0.5)} delivery={target} shop={null} courier={null} me={me} meFresh={meFresh} /> : null}
           {["ACCEPTED", "EN_ROUTE", "IN_PROGRESS"].includes(j.status) ? <ManageEntry icon="chatbubble-ellipses-outline" title={t("Chat with the customer", "محادثة الزبون")} sub={t("Messages stay inside MOTEXA", "تبقى الرسائل داخل موتكسا")} onPress={() => router.push({ pathname: "/driver/job/chat", params: { id: j.id } })} /> : null}
           <Block title={t("Job", "المهمة")}>
-            <Facts rows={[[t("Customer", "الزبون"), j.customer.firstName], [t("Problem", "المشكلة"), problem[j.problemType]], [t("Note", "ملاحظة"), j.notes], [t("Destination", "الوجهة"), j.dropoffAddress]]} />
+            <Facts rows={[[t("Customer", "الزبون"), j.customer.firstName], [t("Problem", "المشكلة"), problem[j.problemType]], [t("Note", "ملاحظة"), j.notes], [t("Destination", "الوجهة"), j.dropoffAddress], [t("Customer phone", "هاتف الزبون"), j.contactPhone]]} />
           </Block>
           <Block title={t("Steps", "الخطوات")}>
             <View style={{ paddingVertical: 10 }}><Timeline steps={jobSteps(j, t).map(([label, at]) => ({ label, at: at ? fmtDateTime(at) : undefined, state: at ? "done" : "todo" }))} /></View>

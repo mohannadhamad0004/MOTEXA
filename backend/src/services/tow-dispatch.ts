@@ -14,10 +14,12 @@ import { haversineKm, inBox } from "../geo.js";
 import { expiredDocuments, noExpiredDocument } from "./truck-eligibility.js";
 import { adminIds, notify } from "./provider-onboarding.js";
 import { randomBytes } from "node:crypto";
-import { parseUpload, removeStoredFile, storeFile } from "../uploads/providerFiles.js";
+import { parsePhotoUpload, parseUpload, removeStoredFile, storeFile } from "../uploads/providerFiles.js";
 import { createPasswordResetStore, requestPasswordReset } from "./password-reset.service.js";
 import { sendDriverInviteEmail } from "./email.service.js";
 import { dutyPoint, nearestFirst, presenceOf, tooSoon } from "./presence.js";
+import { WORKING } from "./tow-privacy.js";
+export { WORKING } from "./tow-privacy.js";
 import { restingPoint } from "./tow-cards.js";
 
 const EMAIL_TAKEN = "This email cannot be used for a new driver. Use another email."; // neutral: never says whether the address is registered
@@ -28,8 +30,6 @@ export class DispatchError extends Error {
 }
 
 type Tx = Prisma.TransactionClient;
-export const WORKING = ["ACCEPTED", "EN_ROUTE", "IN_PROGRESS"] as const;
-export const LIVE_MS = 2 * 60_000;
 /** How long a new offer waits for an answer (TOW_OFFER_MINUTES, default 3). */
 export const offerMs = () => Math.max(1, Number(process.env.TOW_OFFER_MINUTES) || 3) * 60_000;
 export const newDeadline = () => new Date(Date.now() + offerMs());
@@ -60,10 +60,6 @@ export async function freeDrivers(db: Tx | typeof prisma, companyId: string) {
   return out;
 }
 
-/** The driver's last point, with `stale` when older than 2 minutes (shown as "last seen"). */
-export const livePoint = (d: { lastLat: number | null; lastLng: number | null; lastAt: Date | null } | null) =>
-  d && d.lastLat !== null && d.lastLng !== null && d.lastAt ? { lat: d.lastLat, lng: d.lastLng, at: d.lastAt.toISOString(), stale: Date.now() - d.lastAt.getTime() > LIVE_MS } : null;
-
 async function ownerOf(companyId: string) {
   return (await prisma.towCompanyProfile.findUniqueOrThrow({ where: { id: companyId }, select: { userId: true } })).userId;
 }
@@ -92,7 +88,7 @@ async function ownTruck(companyId: string, truckId: unknown) {
 
 /** One photo / licence file of a driver (replaces the previous one of the same purpose). The licence stays private. */
 async function putDriverFile(tx: Tx, ownerUserId: string, driverId: string, purpose: "DRIVER_PHOTO" | "DRIVER_LICENCE", input: unknown, stored: string[]) {
-  const parsed = parseUpload(input, "file");
+  const parsed = purpose === "DRIVER_PHOTO" ? await parsePhotoUpload(input, "driver-photo") : parseUpload(input, "file");
   if ("error" in parsed) throw new DispatchError(400, `${purpose === "DRIVER_PHOTO" ? "Driver photo" : "Licence photo"}: ${parsed.error}`);
   const f = parsed.file;
   const key = await storeFile(f);

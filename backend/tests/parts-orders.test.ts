@@ -1,6 +1,7 @@
 // Order flow on the isolated test database with a fresh customer and a visible product.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import jwt from "jsonwebtoken";
 import { prisma } from "../src/prisma.js";
 import { hasPhoto } from "../src/uploads/providerFiles.js";
 import { customerCancel, parsePlace, placeOrder, shopMove } from "../src/services/parts-orders.js";
@@ -97,4 +98,26 @@ test("stock never goes below 0: the second accept of the same free units fails a
   await shopMove(ownerId, b.id, "REJECTED", "Out of stock");
   await shopMove(ownerId, a.id, "CANCELLED", "Test");
   assert.deepEqual(await stockNow(), s);
+});
+
+test("Parts Admin delivery detail and history redact the exact pin and note on final orders", async () => {
+  const admin = await prisma.user.findFirstOrThrow({ where: { role: "SUPER_ADMIN", status: "ACTIVE" } });
+  const token = jwt.sign({ sub: admin.id, sessionVersion: admin.sessionVersion }, process.env.JWT_SECRET!, { expiresIn: "5m" });
+  const point = { lat: 32.22152, lng: 35.24518 };
+  const o = await prisma.partsOrder.create({ data: {
+    shopId: product.shopId, customerId, fulfilment: "DELIVERY", payment: "CASH_ON_DELIVERY", subtotal: 35, total: 35,
+    deliveryLat: point.lat, deliveryLng: point.lng, deliveryArea: "Nablus", deliveryNote: "Exact delivery directions",
+  } });
+  orders.push(o.id);
+  const get = async (path: string) => {
+    const response = await fetch(`${process.env.API_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  assert.deepEqual((await get(`/parts/admin/orders/${o.id}`)).order.delivery, { ...point, area: "Nablus", note: "Exact delivery directions" });
+  await customerCancel(customerId, o.id, "Test delivery redaction");
+  const masked = { lat: null, lng: null, area: "Nablus", note: null };
+  assert.deepEqual((await get(`/parts/admin/orders/${o.id}`)).order.delivery, masked);
+  const list = await get("/parts/admin/orders?status=CANCELLED");
+  assert.deepEqual(list.orders.find((x: { id: string }) => x.id === o.id)?.delivery, masked);
 });

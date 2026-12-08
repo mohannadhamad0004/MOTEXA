@@ -151,7 +151,7 @@ export const mechanicInbox = {
 // ---- garage mechanics: Online switch + point while Online ----
 export type GarageMechanicStatus = "FREE" | "BUSY" | "OFFLINE" | "UNAPPROVED";
 export type StaffApproval = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
-export type Duty = { id: string; garage: { id: string; name: string; nameAr: string | null }; skills: string[]; offline: boolean; approval: StaffApproval; approvalReason: string | null; status: GarageMechanicStatus; live: LivePoint | null };
+export type Duty = { id: string; garage: { id: string; name: string; nameAr: string | null }; skills: string[]; offline: boolean; approval: StaffApproval; approvalReason: string | null; status: GarageMechanicStatus };
 export const mechanicDuty = {
   /** null for an independent mechanic (no garage, no Online switch) */
   get: () => api<{ duty: Duty | null }>("GET", "/mechanic/me/duty").then((r) => r.duty),

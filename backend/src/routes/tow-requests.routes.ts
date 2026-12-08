@@ -7,7 +7,8 @@ import { prisma } from "../prisma.js";
 import { readPair } from "../geo.js";
 import { requireAuth, requireCustomer, requireTowProvider } from "../middleware/auth.middleware.js";
 import { notify, requireApprovedProvider } from "../services/provider-onboarding.js";
-import { DispatchError, checkRequestedDriver, endTrail, livePoint, routeNewRequest, stageOf } from "../services/tow-dispatch.js";
+import { DispatchError, checkRequestedDriver, endTrail, routeNewRequest, stageOf } from "../services/tow-dispatch.js";
+import { isActiveTow, towJobPoint, towLocationForStaff } from "../services/tow-privacy.js";
 import { driverCards, freeDriversNear } from "../services/tow-cards.js";
 import { haversineKm } from "../geo.js";
 
@@ -68,10 +69,11 @@ const include = {
   company: { select: { id: true, companyName: true, city: true, verificationStatus: true } },
   customer: { select: { id: true, fullName: true } }, // never the email
   assignedTruck: { select: { id: true, plateNumber: true } },
-  driver: { select: { id: true, phone: true, userId: true, lastLat: true, lastLng: true, lastAt: true, user: { select: { fullName: true } } } },
+  driver: { select: { id: true, phone: true, userId: true, user: { select: { fullName: true } } } },
+  trail: { select: { lat: true, lng: true, at: true }, orderBy: { at: "desc" }, take: 1 },
   requestedDriver: { select: { id: true, user: { select: { fullName: true } } } },
   review: { select: { stars: true, comment: true } },
-};
+} satisfies Prisma.TowRequestInclude;
 type Row = Prisma.TowRequestGetPayload<{ include: typeof include }>;
 
 const timeline = (r: Row) =>
@@ -120,8 +122,7 @@ const common = (r: Row) => ({
 });
 
 type Cards = Awaited<ReturnType<typeof driverCards>>;
-const WORKING_NOW = ["ACCEPTED", "EN_ROUTE", "IN_PROGRESS"];
-/** What the customer sees: the driver's card (photo, rating, truck, plate masked until assigned) and always the responsible company. Never a phone number. */
+/** The customer sees the responsible company's name and the driver's public card. */
 const customerView = (r: Row, cards: Cards) => {
   const card = r.driverId ? cards.get(r.driverId) ?? null : null;
   return {
@@ -136,28 +137,27 @@ const customerView = (r: Row, cards: Cards) => {
     offerExpiresAt: r.status === "REQUESTED" ? r.offerExpiresAt : null,
     timedOut: r.status === "CANCELLED" && r.cancelledBy === "SYSTEM",
     distanceMeters: r.distanceMeters,
-    canChat: !!r.driverId && WORKING_NOW.includes(r.status),
+    canChat: !!r.driverId && isActiveTow(r.status),
     canReview: r.status === "COMPLETED" && !!r.driverId && !r.review,
     reviewed: r.review ? { stars: r.review.stars, comment: r.review.comment } : null,
     choiceMode: r.choiceMode,
     distanceKm: r.pickupLat !== null && r.pickupLng !== null && r.dropoffLat !== null && r.dropoffLng !== null ? Math.round(haversineKm({ lat: r.pickupLat, lng: r.pickupLng }, { lat: r.dropoffLat, lng: r.dropoffLng }) * 10) / 10 : null, // straight line, not the road
-    driver: card ? { ...card, live: WORKING_NOW.includes(r.status) ? livePoint(r.driver) : null } : null,
+    driver: card ? { ...card, live: towJobPoint(r) } : null,
     requestedDriver: r.requestedDriver ? { id: r.requestedDriver.id, firstName: r.requestedDriver.user.fullName.trim().split(/\s+/)[0] } : null,
   };
 };
-/** Plates are shown in full only for jobs that are assigned to the viewer. */
 const viewAll = async (rows: Row[]) => {
-  const full = new Set(rows.filter((r) => r.driverId && r.status !== "REQUESTED").map((r) => r.driverId!));
-  const cards = await driverCards(rows.map((r) => r.driverId).filter((x): x is string => !!x), full);
+  const cards = await driverCards(rows.map((r) => r.driverId).filter((x): x is string => !!x));
   return rows.map((r) => customerView(r, cards));
 };
 
 /** What the company sees: the customer's name (not email) and its own truck, plate included. */
 const companyView = (r: Row) => ({
   ...common(r),
-  customerName: r.customer.fullName,
+  ...towLocationForStaff(r),
+  customerName: isActiveTow(r.status) ? r.customer.fullName : r.customer.fullName.trim().split(/\s+/)[0],
   truck: truckSnapshot(r) ? { ...truckSnapshot(r), id: r.assignedTruck?.id ?? null, plateNumber: r.assignedTruck?.plateNumber ?? null } : null,
-  driver: r.driver ? { id: r.driver.id, name: r.driver.user.fullName, phone: r.driver.phone, live: ["ACCEPTED", "EN_ROUTE", "IN_PROGRESS"].includes(r.status) ? livePoint(r.driver) : null } : null,
+  driver: r.driver ? { id: r.driver.id, name: r.driver.user.fullName, phone: r.driver.phone, live: towJobPoint(r) } : null,
   requestedDriver: r.requestedDriver ? { id: r.requestedDriver.id, name: r.requestedDriver.user.fullName } : null,
   canReassign: r.status === "REQUESTED" || r.status === "ACCEPTED" || r.status === "EN_ROUTE",
 });

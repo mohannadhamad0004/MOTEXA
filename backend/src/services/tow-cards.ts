@@ -1,10 +1,9 @@
 // What a customer may see of a tow driver and his company ("driver card"), built from real data only.
-// Never: phone, email, licence, exact position outside an active job. Plate: masked until the job is assigned.
+// Private provider contact information and truck plates stay out of these cards.
 import { prisma } from "../prisma.js";
 import { haversineKm, round3, cityCentre } from "../geo.js";
 import { driverStatus } from "./tow-dispatch.js";
 
-export const maskPlate = (p: string) => `•••• ${p.replace(/\s/g, "").slice(-2)}`;
 /** "Ahmad K." */
 export const shortName = (full: string) => {
   const w = full.trim().split(/\s+/);
@@ -15,8 +14,7 @@ const avg1 = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10)
 
 export type DriverCard = Awaited<ReturnType<typeof driverCards>> extends Map<string, infer V> ? V : never;
 
-/** Cards for these drivers. `fullPlate` ids = jobs already assigned to the viewer (plate in full). */
-export async function driverCards(ids: string[], fullPlate: Set<string> = new Set()) {
+export async function driverCards(ids: string[]) {
   const unique = [...new Set(ids)];
   const out = new Map<string, Awaited<ReturnType<typeof build>>>();
   if (!unique.length) return out;
@@ -25,7 +23,7 @@ export async function driverCards(ids: string[], fullPlate: Set<string> = new Se
     include: {
       user: { select: { fullName: true } },
       company: { select: { id: true, companyName: true, city: true, verificationStatus: true } },
-      truck: { select: { truckType: true, make: true, model: true, plateNumber: true, files: { where: { purpose: "TRUCK_PHOTO", visibility: "PUBLIC" }, select: { id: true } } } },
+      truck: { select: { truckType: true, make: true, model: true, files: { where: { purpose: "TRUCK_PHOTO", visibility: "PUBLIC" }, select: { id: true } } } },
       files: { where: { purpose: "DRIVER_PHOTO", visibility: "PUBLIC" }, select: { id: true } },
     },
   });
@@ -43,7 +41,7 @@ export async function driverCards(ids: string[], fullPlate: Set<string> = new Se
       photoUri: d.files[0] ? pub(d.files[0].id) : null,
       rating: { avg: avg1(dr?._avg.stars ?? null), count: dr?._count._all ?? 0 }, // avg null = "New"
       completedTows: done.find((x) => x.driverId === d.id)?._count._all ?? 0,
-      truck: d.truck ? { type: d.truck.truckType, make: d.truck.make, model: d.truck.model, photoUri: d.truck.files[0] ? pub(d.truck.files[0].id) : null, plate: fullPlate.has(d.id) ? d.truck.plateNumber : maskPlate(d.truck.plateNumber) } : null,
+      truck: d.truck ? { type: d.truck.truckType, make: d.truck.make, model: d.truck.model, photoUri: d.truck.files[0] ? pub(d.truck.files[0].id) : null } : null,
       company: { id: d.company.id, name: d.company.companyName, city: d.company.city, verified: d.company.verificationStatus === "APPROVED", rating: { avg: avg1(cr?._avg.stars ?? null), count: cr?._count._all ?? 0 } },
     };
   }

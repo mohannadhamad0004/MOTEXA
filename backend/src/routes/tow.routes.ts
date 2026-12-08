@@ -11,6 +11,7 @@ import {
   filePath,
   parseExpiry,
   parseUpload,
+  parsePhotoUpload,
   removeStoredFiles,
   storeFile,
 } from "../uploads/providerFiles.js";
@@ -278,10 +279,10 @@ const plateTaken = async (plate: string, exceptId?: string) =>
 type DocChange = { kind: DocKind; file: ParsedUpload | null; expiry: { set: boolean; date: Date | null } };
 type FileInput = { photo: ParsedUpload | null; docs: DocChange[] };
 
-function parseFiles(body: any): FileInput | { error: string } {
+async function parseFiles(body: any): Promise<FileInput | { error: string }> {
   const out: FileInput = { photo: null, docs: [] };
   if (body?.photo !== undefined && body.photo !== null) {
-    const p = parseUpload(body.photo, "truck-photo");
+    const p = await parsePhotoUpload(body.photo, "truck-photo");
     if ("error" in p) return { error: `Truck photo: ${p.error}` };
     out.photo = p.file;
   }
@@ -463,7 +464,7 @@ const createTruck = async (req: any, res: any) => {
     const v = parsed.data as Vehicle;
     const locIn = asAdmin ? adminTruckLocation(req.body) : { loc: {} };
     if ("error" in locIn) return bad(res, 400, locIn.error);
-    const files = parseFiles(req.body);
+    const files = await parseFiles(req.body);
     if ("error" in files) return bad(res, 400, files.error);
     for (const d of files.docs) if (!d.file) return bad(res, 400, `A new truck needs the ${d.kind} file, not only a date.`);
     if (await plateTaken(v.plateNumber)) return bad(res, 409, "A truck with this plate already exists.");
@@ -535,7 +536,7 @@ const editTruck = async (req: any, res: any) => {
     }
     if (L.locationAddress !== undefined && L.locationAddress === t.locationAddress) delete L.locationAddress;
     const locKeys = Object.keys(locIn.loc);
-    const files = parseFiles(req.body);
+    const files = await parseFiles(req.body);
     if ("error" in files) return bad(res, 400, files.error);
     if (!Object.keys(data).length && !files.photo && !files.docs.length && !locKeys.length) return bad(res, 400, "Nothing to update.");
 

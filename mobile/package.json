@@ -58,5 +58,11 @@
     "web": "expo start --web",
     "lint": "expo lint"
   },
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "node-forge": "1.4.4",
+    "ws@7": "7.5.14",
+    "ws@8": "8.23.1"
+  },
   "private": true
 }

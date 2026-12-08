@@ -81,7 +81,7 @@ async function staffView(m: Staff) {
     photoUri: photo ? fileUri(photo) : null,
     idUri: idFile ? fileUri(idFile) : null,
     job: job ? { id: job.id, status: job.status, customerFirstName: firstName(job.customer.fullName) } : null,
-    live: m.offline ? null : presenceOf(m),
+    live: m.approval === "APPROVED" ? presenceOf(m) : null,
     createdAt: m.createdAt,
   };
 }
@@ -238,7 +238,7 @@ router.get("/mechanic/me/duty", ...mechanicSide, async (_req, res) => {
     if (!m) return res.json({ success: true, duty: null }); // an independent mechanic: no garage, no Online switch
     return res.json({
       success: true,
-      duty: { id: m.id, garage: { id: m.garage.id, name: m.garage.garageName, nameAr: m.garage.garageNameAr }, skills: m.skills, offline: m.offline, approval: m.approval, approvalReason: m.approvalReason, status: await garageMechanicStatus(prisma, m), live: m.offline ? null : presenceOf(m) },
+      duty: { id: m.id, garage: { id: m.garage.id, name: m.garage.garageName, nameAr: m.garage.garageNameAr }, skills: m.skills, offline: m.offline, approval: m.approval, approvalReason: m.approvalReason, status: await garageMechanicStatus(prisma, m) },
     });
   } catch (e) {
     return send(res, e, "Mechanic duty error");

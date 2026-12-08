@@ -93,16 +93,19 @@ const shopInfo = (o: Row) => ({
 const onlineRefundStatus = (o: Row) => o.onlinePayment?.status === "REFUND_PENDING" || o.onlinePayment?.status === "REFUNDED" ? o.onlinePayment.status : null;
 const forCustomer = (o: Row, unread = 0) => ({ ...common(o, unread), shop: shopInfo(o), canCancel: customerCanCancel(o.status),
   shopCanSee: isShopVisible(o), onlineRefundStatus: onlineRefundStatus(o) });
-// The customer's delivery pin and note are the shop's only while the order is open; afterwards just the area stays.
+// Staff only receive the customer's exact delivery pin and note while the order is open.
+const staffDelivery = (o: Row) => o.fulfilment === "DELIVERY" && FINAL.includes(o.status)
+  ? { delivery: { lat: null, lng: null, area: o.deliveryArea, note: null } }
+  : {};
 const forShop = (o: Row, unread = 0) => ({
   ...common(o, unread),
-  ...(o.fulfilment === "DELIVERY" && FINAL.includes(o.status) ? { delivery: { lat: null, lng: null, area: o.deliveryArea, note: null } } : {}),
+  ...staffDelivery(o),
   customer: { firstName: firstName(o.customer.fullName) },
   // the shop's exact point, for the owner's own route
   shopPoint: o.shop.baseLat !== null && o.shop.baseLng !== null ? { lat: o.shop.baseLat, lng: o.shop.baseLng } : null,
   next: shopNext(o.status, o.fulfilment),
 });
-const forAdmin = (o: Row) => ({ ...common(o, 0), shop: shopInfo(o), customer: { firstName: firstName(o.customer.fullName) },
+const forAdmin = (o: Row) => ({ ...common(o, 0), ...staffDelivery(o), shop: shopInfo(o), customer: { firstName: firstName(o.customer.fullName) },
   onlineRefundStatus: onlineRefundStatus(o), shopCanSee: isShopVisible(o), paymentReference: o.onlinePayment?.reference ?? null,
   refund: o.onlinePayment?.status === "REFUND_PENDING" ? {
     lastError: o.onlinePayment.refundLastError,
