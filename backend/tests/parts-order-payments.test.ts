@@ -1,0 +1,371 @@
+import { after, afterEach, before, beforeEach, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import type { Server } from "node:http";
+import { once } from "node:events";
+import express from "express";
+import jwt from "jsonwebtoken";
+import { prisma } from "../src/prisma.js";
+import partsOrderRoutes from "../src/routes/parts-orders.routes.js";
+import { providerSummary } from "../src/services/provider-portal.js";
+import { reconcileRefund } from "../src/services/parts-order-payments.js";
+import { hasPhoto } from "../src/uploads/providerFiles.js";
+import { createOrderCustomer, removeOrderCustomer } from "./order-customer-fixture.js";
+
+const TEST_KEY = "sk_test_local-fixture";
+const LIVE_KEY = "sk_live_local-fixture";
+const totalCalls = { initialize: 0, verify: 0, refund: 0 };
+const attempts = new Map<string, { amount: number; currency: string }>();
+const verifyChanges = new Map<string, Record<string, unknown>>();
+let refundStatus = "processed";
+let refundError = false;
+let server: Server;
+let base: string;
+let customer: string;
+let customerId: string;
+let owner: string;
+let admin: string;
+let notificationUsers: string[];
+let started: Date;
+let product: { id: string; shopId: string; amount: number };
+const created: string[] = [];
+const jsonData = (data: unknown) => Response.json({ status: true, data });
+const realFetch = globalThis.fetch;
+
+before(async () => {
+  assert.equal(process.env.NODE_ENV, "test");
+  const select = { id: true, sessionVersion: true };
+  const [adminUser, p] = await Promise.all([
+    prisma.user.findUniqueOrThrow({ where: { email: "admin.parts@motexa.test" }, select }),
+    prisma.partsProduct.findFirstOrThrow({ where: { isHidden: false, stock: { gt: prisma.partsProduct.fields.reservedStock }, price: { gt: 0 }, ...hasPhoto,
+      shop: { verificationStatus: "APPROVED", user: { status: "ACTIVE", role: "PARTS_PROVIDER" } } },
+      include: { shop: { include: { user: { select } } } } }),
+  ]);
+  const customerUser = await createOrderCustomer();
+  customerId = customerUser.id;
+  const sign = (user: typeof customerUser) => jwt.sign({ sessionVersion: user.sessionVersion }, process.env.JWT_SECRET!, { subject: user.id, expiresIn: "20m" });
+  customer = sign(customerUser);
+  owner = sign(p.shop.user);
+  notificationUsers = [customerUser.id, p.shop.user.id];
+  admin = sign(adminUser);
+  product = { id: p.id, shopId: p.shopId, amount: Math.round(Number(p.price) * 100) };
+
+  const app = express();
+  app.use("/api", partsOrderRoutes);
+  server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api`;
+
+  mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
+    const url = new URL(input);
+    if (url.origin !== "https://api.lahza.io") return realFetch(input, init);
+    const authorization = new Headers(init?.headers).get("authorization");
+    assert.ok(authorization === `Bearer ${TEST_KEY}` || authorization === `Bearer ${LIVE_KEY}`);
+    const domain = authorization === `Bearer ${TEST_KEY}` ? "test" : "live";
+    if (url.pathname === "/transaction/initialize") {
+      totalCalls.initialize++;
+      const data = JSON.parse(String(init?.body));
+      assert.deepEqual(data.channels, ["card"]);
+      assert.equal(typeof data.amount, "string");
+      assert.equal(data.currency, "ILS");
+      assert.equal(data.callback_url, "https://motexa.test/api/payments/lahza/callback");
+      assert.ok(!attempts.has(data.reference), "a hosted reference must be initialized once");
+      attempts.set(data.reference, { amount: Number(data.amount), currency: data.currency });
+      return jsonData({ reference: data.reference, authorization_url: `https://checkout.lahza.io/${data.reference}` });
+    }
+    const verifyPrefix = "/transaction/verify/";
+    if (url.pathname.startsWith(verifyPrefix)) {
+      totalCalls.verify++;
+      const reference = url.pathname.slice(verifyPrefix.length);
+      const stored = attempts.get(reference);
+      if (!stored) return Response.json({ status: false }, { status: 404 });
+      return jsonData({ id: 13, ...stored, reference, domain, status: "pending", authorization: { authorization_code: "private-authorization" }, ...verifyChanges.get(reference) });
+    }
+    if (url.pathname === "/refund") {
+      const entries = [...verifyChanges].reverse();
+      const [reference, change] = entries.find(([, result]) => result.status === "success")!;
+      const charged = { ...attempts.get(reference)!, ...change };
+      if (init?.method === "GET") {
+        assert.equal(url.searchParams.get("reference"), charged.reference ?? reference);
+        return jsonData([{ transaction: "13", amount: String(charged.amount), currency: charged.currency, domain, status: refundStatus }]);
+      }
+      totalCalls.refund++;
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        transaction: charged.reference && charged.reference !== reference ? "13" : reference,
+        currency: charged.currency,
+      });
+      if (refundError) return Response.json({ status: false }, { status: 502 });
+      return jsonData({ transaction: { id: 13, reference: charged.reference ?? reference }, domain, amount: charged.amount, currency: charged.currency, status: refundStatus });
+    }
+    throw new Error(`Unexpected fixture call ${url.pathname}`);
+  });
+});
+
+beforeEach(() => {
+  started = new Date();
+  process.env.LAHZA_SECRET_KEY = TEST_KEY;
+  process.env.LAHZA_CURRENCY = "";
+  process.env.LAHZA_CALLBACK_URL = "";
+  attempts.clear();
+  verifyChanges.clear();
+  refundStatus = "processed";
+  refundError = false;
+  Object.assign(totalCalls, { initialize: 0, verify: 0, refund: 0 });
+});
+
+afterEach(async () => {
+  // This suite uses the isolated database created by the runner. Preserve the audit history there.
+  if (created.length) {
+    await prisma.$transaction(async (tx) => {
+      const notices = await tx.notification.findMany({ where: { userId: { in: notificationUsers }, createdAt: { gte: started } }, select: { id: true } });
+      const noticeIds = notices.map(n => n.id);
+      await tx.notification.deleteMany({ where: { id: { in: noticeIds } } });
+      await tx.partsOrder.deleteMany({ where: { id: { in: created } } });
+      await tx.auditLog.createMany({ data: [...created, ...noticeIds].map(targetId => ({
+        actorId: null, action: "TEST_DATA_REMOVED", targetId, details: { by: "Codex" },
+      })) });
+    });
+    created.length = 0;
+  }
+});
+
+after(async () => {
+  mock.restoreAll();
+  if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+  if (customerId) await removeOrderCustomer(customerId);
+  await prisma.$disconnect();
+});
+
+function request(path: string, token?: string, method = "GET", body?: unknown) {
+  return realFetch(`${base}${path}`, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body) });
+}
+
+const orderBody = () => ({ shopId: product.shopId, items: [{ productId: product.id, quantity: 1 }], fulfilment: "PICKUP", payment: "ONLINE_CARD" });
+const orderPath = (id: string) => `/parts-orders/${id}/pay`;
+const orderDetail = (id: string) => `/catalog/orders/${id}`;
+const audit = (id: string, action: string) => prisma.auditLog.count({ where: { targetId: id, action } });
+const payment = (id: string) => prisma.partsOrderPayment.findUniqueOrThrow({ where: { orderId: id } });
+
+async function place(extra?: object) {
+  const r = await request("/catalog/orders", customer, "POST", { ...orderBody(), ...extra });
+  assert.equal(r.status, 201, await r.clone().text());
+  const { order } = await r.json();
+  created.push(order.id);
+  return order;
+}
+
+async function open(id: string) {
+  const r = await request(orderPath(id), customer, "POST");
+  assert.equal(r.status, 200, await r.clone().text());
+  return r.json();
+}
+
+function webhook(reference: string, signature?: string) {
+  const body = `{ "event": "charge.success", "data": { "reference": "${reference}" } }\n`;
+  const signed = createHmac("sha256", process.env.LAHZA_SECRET_KEY!).update(body).digest("hex");
+  return realFetch(`${base}/payments/lahza/webhook`, { method: "POST", headers: { "content-type": "application/json", "x-lahza-signature": signature ?? signed }, body });
+}
+
+test("missing key hides card payment and fails online placement, while cash still places normally", async () => {
+  process.env.LAHZA_SECRET_KEY = "";
+  assert.deepEqual(await (await request("/parts-orders/payment-options", customer)).json(), { onlineCard: false });
+  assert.equal((await request("/catalog/orders", customer, "POST", orderBody())).status, 503);
+  const cash = await place({ payment: undefined });
+  assert.equal(cash.payment, "PAY_AT_SHOP");
+  assert.equal(cash.paymentStatus, "NOT_REQUIRED");
+  assert.equal((await request(`/parts/me/orders/${cash.id}`, owner)).status, 200);
+});
+
+test("rejects client amounts and references, and initializes concurrent retries with the server amount once", async () => {
+  assert.equal((await request("/catalog/orders", customer, "POST", { ...orderBody(), total: 0.01 })).status, 400);
+  assert.equal((await request("/catalog/orders", customer, "POST", { ...orderBody(), items: [{ productId: product.id, quantity: 1, unitPrice: 0.01 }] })).status, 400);
+  const o = await place();
+  assert.equal((await request(orderPath(o.id), customer, "POST", { amount: 1 })).status, 400);
+  assert.equal((await request(`${orderPath(o.id)}/confirm`, customer, "POST", { reference: "other" })).status, 400);
+  const [a, b] = await Promise.all([open(o.id), open(o.id)]);
+  assert.deepEqual(a, b);
+  assert.equal(totalCalls.initialize, 1);
+  assert.equal(attempts.get(a.reference)?.amount, product.amount);
+  assert.equal(a.closeUrl, "https://api.lahza.io/close");
+});
+
+test("pending order is hidden throughout the shop portal, and signed webhook plus double confirmation deliver value once", async () => {
+  const ownerId = jwt.decode(owner, { json: true })!.sub as string;
+  const before = await prisma.notification.count({ where: { userId: ownerId } });
+  const o = await place();
+  assert.equal(o.paymentStatus, "PENDING");
+  const shopPath = `/parts/me/orders/${o.id}`;
+  assert.equal((await request(shopPath, owner)).status, 404);
+  assert.equal((await request(`${shopPath}/messages`, owner)).status, 404);
+  assert.equal((await request(`${shopPath}/status`, owner, "POST", { to: "ACCEPTED" })).status, 404);
+  assert.equal((await request(`${orderDetail(o.id)}/messages`, customer, "POST", { body: "Pending" })).status, 409);
+  const list = await (await request("/parts/me/orders", owner)).json();
+  assert.ok(!list.orders.some((row: { id: string }) => row.id === o.id));
+  assert.ok(!(await providerSummary(ownerId, "parts")).recent.some((row) => row.id === o.id));
+  assert.equal(await prisma.notification.count({ where: { userId: ownerId } }), before);
+  const { reference } = await open(o.id);
+  verifyChanges.set(reference, { status: "success" });
+  assert.equal((await webhook(reference, "0".repeat(64))).status, 401);
+  assert.equal(totalCalls.verify, 0);
+  const responses = await Promise.all([request(`${orderPath(o.id)}/confirm`, customer, "POST"), request(`${orderPath(o.id)}/confirm`, customer, "POST"), webhook(reference)]);
+  assert.ok(responses.every((r) => r.status === 200));
+  assert.equal(await audit(o.id, "PARTS_PAYMENT_PAID"), 1);
+  assert.equal(await prisma.partsOrderMessage.count({ where: { orderId: o.id } }), 1);
+  assert.equal(await prisma.notification.count({ where: { userId: ownerId } }), before + 1);
+  const paid = await (await request(shopPath, owner)).json();
+  assert.equal(paid.order.paymentStatus, "PAID");
+  assert.ok(!JSON.stringify(paid).includes(reference));
+  assert.equal((await payment(o.id)).status, "PAID");
+});
+
+for (const [field, change] of Object.entries({ amount: { amount: 1 }, currency: { currency: "USD" }, reference: { reference: "unexpected-ref" }, mode: { domain: "live" } })) {
+  test(`a successful verification with a mismatched ${field} is audited and refunded without showing the order`, async () => {
+    const o = await place();
+    const { reference } = await open(o.id);
+    verifyChanges.set(reference, { status: "success", ...change });
+    const response = await request(`${orderPath(o.id)}/confirm`, customer, "POST");
+    const { order } = await response.json();
+    assert.equal(order.paymentStatus, "REFUNDED");
+    assert.equal(response.status, 200);
+    assert.equal(await audit(o.id, "PARTS_PAYMENT_VERIFY_MISMATCH"), 1);
+    assert.equal(await audit(o.id, "PARTS_PAYMENT_PAID"), 0);
+    assert.equal(totalCalls.refund, 1);
+    assert.equal((await request(`/parts/me/orders/${o.id}`, owner)).status, 404);
+  });
+}
+
+test("a configured live key accepts a matching live verification", async () => {
+  process.env.LAHZA_SECRET_KEY = LIVE_KEY;
+  const o = await place();
+  const { reference } = await open(o.id);
+  verifyChanges.set(reference, { status: "success", amount: String(product.amount) });
+  const { order } = await (await request(`${orderPath(o.id)}/confirm`, customer, "POST")).json();
+  assert.equal(order.paymentStatus, "PAID");
+});
+
+for (const [key, expected] of [[TEST_KEY, "PAID"], [LIVE_KEY, "REFUNDED"]] as const) {
+  test(`Verify without a domain and with a string amount under ${key === TEST_KEY ? "test" : "live"} credentials`, async () => {
+    process.env.LAHZA_SECRET_KEY = key;
+    const order = await place();
+    const { reference } = await open(order.id);
+    verifyChanges.set(reference, { status: "success", amount: String(product.amount), domain: undefined });
+    const response = await request(`${orderPath(order.id)}/confirm`, customer, "POST");
+    assert.equal((await response.json()).order.paymentStatus, expected);
+  });
+}
+
+test("delivery charges the saved fee including zero and keeps agreement pricing cash-only", async () => {
+  const where = { id: product.shopId };
+  const original = await prisma.partsShopProfile.findUniqueOrThrow({ where, select: { deliveryEnabled: true, deliveryFee: true } });
+  const delivery = { fulfilment: "DELIVERY", deliveryLat: 32.22, deliveryLng: 35.26 };
+  try {
+    for (const fee of [0, 3.25]) {
+      await prisma.partsShopProfile.update({ where, data: { deliveryEnabled: true, deliveryFee: fee } });
+      const order = await place(delivery);
+      const { reference } = await open(order.id);
+      assert.equal(attempts.get(reference)?.amount, product.amount + Math.round(fee * 100));
+    }
+    await prisma.partsShopProfile.update({ where, data: { deliveryFee: null } });
+    assert.equal((await request("/catalog/orders", customer, "POST", { ...orderBody(), ...delivery })).status, 400);
+    assert.equal((await place({ ...delivery, payment: "CASH_ON_DELIVERY" })).paymentStatus, "NOT_REQUIRED");
+  } finally {
+    await prisma.partsShopProfile.update({ where, data: original });
+  }
+});
+
+test("a pending mismatch is audited without a refund and can later verify correctly", async () => {
+  const order = await place();
+  const { reference } = await open(order.id);
+  verifyChanges.set(reference, { status: "pending", currency: "USD" });
+  const response = await request(`${orderPath(order.id)}/confirm`, customer, "POST");
+  assert.equal((await response.json()).order.paymentStatus, "PENDING");
+  await request(`${orderPath(order.id)}/confirm`, customer, "POST");
+  assert.equal(await audit(order.id, "PARTS_PAYMENT_VERIFY_MISMATCH"), 1);
+  assert.equal(totalCalls.refund, 0);
+  assert.equal((await request(`/parts/me/orders/${order.id}`, owner)).status, 404);
+  verifyChanges.set(reference, { status: "success" });
+  assert.equal((await webhook(reference)).status, 200);
+  assert.equal((await payment(order.id)).status, "PAID");
+});
+
+for (const lostResponse of [false, true]) test(`refund reconciles when Verify omitted its ID (lost refund response: ${lostResponse})`, async () => {
+  const order = await place();
+  const { reference } = await open(order.id);
+  refundStatus = "pending";
+  refundError = lostResponse;
+  verifyChanges.set(reference, { status: "success", id: null, amount: product.amount + 1 });
+  await webhook(reference);
+  assert.equal((await payment(order.id)).status, "REFUND_PENDING");
+  assert.equal((await payment(order.id)).providerTxnId, lostResponse ? null : "13");
+  refundStatus = "processed";
+  await reconcileRefund(order.id);
+  assert.equal((await payment(order.id)).status, "REFUNDED");
+  assert.equal(totalCalls.refund, 1);
+});
+
+test("read expires unpaid orders and a later signed charge is refunded", async () => {
+  const o = await place();
+  const { reference } = await open(o.id);
+  await prisma.partsOrder.update({ where: { id: o.id }, data: { createdAt: new Date(Date.now() - 31 * 60_000) } });
+  verifyChanges.set(reference, { status: "success" });
+  const [detail, lateCharge] = await Promise.all([request(orderDetail(o.id), customer), webhook(reference)]);
+  assert.equal(lateCharge.status, 200);
+  const { order } = await detail.json();
+  assert.equal(order.status, "CANCELLED");
+  assert.ok(["FAILED", "REFUND_PENDING", "REFUNDED"].includes(order.paymentStatus));
+  assert.equal(order.cancelReason, "Payment not completed");
+  assert.equal(await audit(o.id, "PARTS_PAYMENT_EXPIRED"), 1);
+  assert.equal((await request(orderPath(o.id), customer, "POST")).status, 409);
+  assert.equal((await webhook(reference)).status, 200);
+  assert.equal((await payment(o.id)).status, "REFUNDED");
+  assert.equal(totalCalls.refund, 1);
+  assert.equal(await audit(o.id, "PARTS_PAYMENT_PAID"), 0);
+  assert.equal((await request(`/parts/me/orders/${o.id}`, owner)).status, 404);
+});
+
+test("shop rejection refunds a paid order and keeps the order visible as rejected", async () => {
+  const o = await place();
+  const { reference } = await open(o.id);
+  verifyChanges.set(reference, { status: "success" });
+  await webhook(reference);
+  const response = await request(`/parts/me/orders/${o.id}/status`, owner, "POST", { to: "REJECTED", reason: "Part unavailable" });
+  const { order } = await response.json();
+  assert.equal(order.status, "REJECTED");
+  assert.equal(order.paymentStatus, "REFUNDED");
+  assert.equal(totalCalls.refund, 1);
+});
+
+test("failure remains in the admin refund list and a processed refund reconciles without a second POST", async () => {
+  const o = await place();
+  const { reference } = await open(o.id);
+  verifyChanges.set(reference, { status: "success" });
+  await webhook(reference);
+  refundError = true;
+  refundStatus = "pending";
+  const { order } = await (await request(`${orderDetail(o.id)}/cancel`, customer, "POST")).json();
+  assert.equal(order.status, "CANCELLED");
+  assert.equal(order.paymentStatus, "REFUND_PENDING");
+  const { orders } = await (await request("/parts/admin/orders?paymentStatus=REFUND_PENDING", admin)).json();
+  assert.ok(orders.some((row: { id: string }) => row.id === o.id));
+  assert.equal(await audit(o.id, "PARTS_PAYMENT_REFUND_FAILED"), 1);
+  refundStatus = "processed";
+  await reconcileRefund(o.id);
+  assert.equal((await payment(o.id)).status, "REFUNDED");
+  assert.equal(totalCalls.refund, 1);
+});
+
+test("switch to cash keeps a late charge attached for refund while the cash order can proceed", async () => {
+  const o = await place();
+  const { reference } = await open(o.id);
+  const { order } = await (await request(`${orderPath(o.id)}/cash`, customer, "POST")).json();
+  assert.equal(order.payment, "PAY_AT_SHOP");
+  assert.equal(order.paymentStatus, "NOT_REQUIRED");
+  assert.equal((await request(`/parts/me/orders/${o.id}`, owner)).status, 200);
+  verifyChanges.set(reference, { status: "success" });
+  refundStatus = "pending";
+  assert.equal((await webhook(reference)).status, 200);
+  const { order: latest } = await (await request(orderDetail(o.id), customer)).json();
+  assert.equal(latest.paymentStatus, "NOT_REQUIRED");
+  assert.equal(latest.onlineRefundStatus, "REFUND_PENDING");
+});

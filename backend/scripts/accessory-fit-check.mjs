@@ -3,6 +3,8 @@
 //   node scripts/accessory-fit-check.mjs --car=<car.glb> --config=<viewerConfig.json> --part=<part.glb> --kit=<kit.json> --out=<dir> [--views=six|test] [--color=#rrggbb]
 // kit.json = { type, size?, paintMatch?, adj?, baseAdj?, fit? } (fit = a stored auto-fit to replay). Prints {valid, fit, screenshots}. Never changes catalog files.
 // --views=rims: both sides, 3/4 front, front-left wheel close-up, then the same with the rims OFF. --views=wheels: no images, the car's wheel pieces.
+// --cover-wheels[=FR]: test aid (all wheels, or one), a stock "brake" disc 1 cm outboard of each tyre (never taken off): a rim behind it must be refused as not seen.
+// --views=seen: no images, the attached part (kit.fit replayed) seen from outside + rims on the wheels (as fitQA measures it).
 // --views=check: no images, the replaced zone's visible body vertices with the part on / off.
 // --views=zone: no part, the Parts Admin zone preview of kit.type (red = hidden stock part, green = where the part goes).
 // --views=segment: no part / kit, prints { pieces, dims, proposal } (the part-map segmentation + auto-label, written to <out>/pieces.json).
@@ -97,6 +99,15 @@ const hook = `window.fitCheck = async function (model, kit, color) {
       car.root.traverse(function (m) { if (!m.isMesh || !box.containsBox(new THREE.Box3().setFromObject(m))) return; m.updateMatrixWorld(true);
         m.geometry = m.geometry.clone(); m.geometry.applyMatrix4(new THREE.Matrix4().copy(m.matrixWorld).invert().multiply(R).multiply(m.matrixWorld)); SEG.delete(m); n++; }); });
     car.rimPieces = car.wheelParts = car.rimNear = null; return n; };
+  // test aid: a thin stock disc 1 cm outboard of each tyre face, named like a brake part (never taken as a wheel piece, so never hidden):
+  // what a stock rim face the wheel detection missed looks like. Any rim fitted behind it must be refused as not seen.
+  window.coverWheels = function (only) { return wheelParts(car).filter(function (q) { return !q.refusal && (!only || q.wheel === only); }).map(function (q) {
+      var m = new THREE.Mesh(new THREE.CylinderGeometry(q.ro * 0.8, q.ro * 0.8, 0.004, 48), new THREE.MeshStandardMaterial({ name: 'test_brake_cover' }));
+      m.name = 'test_brake_cover_' + q.wheel; m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), q.axis); m.position.copy(q.center).addScaledVector(q.axis, q.outer + 0.01);
+      car.root.add(m); m.updateMatrixWorld(true); return m.name; }); };
+  // the attached part (a stored fit replayed) measured like fitQA does: how much of it can be seen, rims on the wheels
+  window.seenCheck = function () { var a = car.acc;
+    return { seen: qaVisible(car, a.place, a.zone ? a.zone.hide : [], a.group, a.fit.type), onWheels: a.fit.type === 'RIMS' ? qaOnWheels(car, a.place) : null }; };
   window.rimDiagParts = function () { return wheelParts(car); }; window.rimDiagVia = function () { return rimPieces(car).via; };
   window.wheelProbe = function () { var W = car.wheels, ms = (car.parts.WHEELS || W.meshes), r3 = function (n) { return Math.round(n * 1000); };
     return { found: W.found, viaPartMap: !!car.parts.WHEELS, centres: W.list.map(function (w) { return w.center.toArray().map(r3).concat([r3(w.r)]); }),
@@ -125,6 +136,7 @@ try {
   const vm = modelForViewer(config); if (noPart && !keepMap) delete vm.partMap; // segment / editor: the whole car in pieces, as in the Parts Admin editor
   const car = await page.evaluate(([m, k, c]) => window.fitCheck(m, k, c), [vm, kit, color]);
   if (arg('steer')) car.steered = await page.evaluate(d => window.steerFront(d), Number(arg('steer')));
+  const cover = process.argv.find(a => a === '--cover-wheels' || a.startsWith('--cover-wheels=')); if (cover) car.covered = await page.evaluate(w => window.coverWheels(w), cover.split('=')[1] ?? null);
   mkdirSync(out, { recursive: true }); const shots = [];
   const shot = async (name, dir, target, d) => { await page.evaluate(([a, b, c]) => window.view(a, b, c), [dir, target ?? null, d ?? null]); const p = resolve(out, name + '.png'); await page.screenshot({ path: p }); shots.push({ name, sha256: hash(p) }); };
   let fit;
@@ -203,6 +215,8 @@ try {
   } else if (arg('views') === 'wheels') { fit = { info: await page.evaluate(() => Object.assign(window.wheelProbe(), { low: window.lowProbe() })) }; // no part: the car's wheel pieces
   } else if (arg('views') === 'fit') { fit = await page.evaluate(() => window.attach()); // numbers only: the auto-fit to store
   } else if (arg('views') === 'profile') { fit = await page.evaluate(() => window.attach()); fit.info = { ...fit.info, profile: await page.evaluate(() => window.profile()) };
+  } else if (arg('views') === 'seen') { // numbers only: the part (kit.fit = a stored fit to replay) seen from outside, rims on the wheels
+    fit = await page.evaluate(() => window.attach()); fit.info = { ...fit.info, seenNow: await page.evaluate(() => window.seenCheck()) };
   } else if (arg('views') === 'visibility') {
     fit = { info: await page.evaluate(() => window.visibilityCheck()) };
   } else if (arg('views') === 'check') { // numbers only: the replaced zone while the part is on, then off again

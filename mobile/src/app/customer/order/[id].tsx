@@ -5,7 +5,7 @@ import { Badge, Card, ErrorState, Field, GarageHero, GaragePage, GButton, GText,
 import { cityLabel } from "../../../core/constants/cities";
 import { useL } from "../../../core/hooks/useL";
 import { CustomerOrder, ORDER_REFRESH_MS, customerOrders } from "../../../features/orders/ordersService";
-import { MoneyCard, OrderTimeline, orderTone, useOrderLabels } from "../../../features/orders/orderBits";
+import { MoneyCard, OrderTimeline, PaymentBadge, orderTone, useOrderLabels } from "../../../features/orders/orderBits";
 import { gShape, gType, useGarageTheme } from "../../../theme/garage";
 
 const shortId = (id: string) => id.slice(0, 8).toUpperCase();
@@ -55,7 +55,7 @@ export default function CustomerOrderDetail() {
       onRefresh={load}
       hero={
         <GarageHero variant="detail" onBack={back} title={t("Your order", "طلبك")} line={o ? `${(isArabic && o.shop.nameAr) || o.shop.name} · ${shortId(o.id)}` : shortId(id)}>
-          {o ? <StatusChip tone={orderTone(o.status)} label={L.status[o.status]} /> : null}
+          {o && (o.shopCanSee || o.status === "CANCELLED") ? <StatusChip tone={orderTone(o.status)} label={L.status[o.status]} /> : null}
         </GarageHero>
       }
     >
@@ -68,13 +68,16 @@ export default function CustomerOrderDetail() {
             <GButton icon="navigate" label={t("Track the delivery", "تتبع التوصيل")} onPress={() => router.push({ pathname: "/customer/order/track/[id]", params: { id: o.id } })} style={{ marginBottom: 12 }} />
           ) : null}
 
-          <Card>
+          {o.shopCanSee || o.status === "CANCELLED" ? <Card>
             <OrderTimeline o={o} />
-          </Card>
+          </Card> : <Note>{t("The shop will receive this order after you pay or switch to cash.", "سيستلم المتجر طلبك بعد الدفع أو اختيار الدفع نقدًا.")}</Note>}
 
-          <Card style={{ marginTop: 12 }} pad={12}>
+          {!o.shopCanSee && o.status === "PLACED" ? <GButton icon="card-outline" label={t("Payment options", "خيارات الدفع")}
+            onPress={() => router.push({ pathname: "/customer/order/pay/[id]", params: { id: o.id } })} style={{ marginTop: 12 }} /> : null}
+
+          {o.shopCanSee ? <Card style={{ marginTop: 12 }} pad={12}>
             <ListRow icon="chatbubbles-outline" title={t("Chat with the shop", "محادثة المتجر")} sub={t("Agree on the time and place", "اتفق على الوقت والمكان")} end={o.unread ? <Badge label={String(o.unread)} /> : undefined} onPress={() => router.push({ pathname: "/customer/order/chat/[id]", params: { id: o.id } })} />
-          </Card>
+          </Card> : null}
 
           <Section title={L.fulfilment[o.fulfilment]}>
             <Card pad={12}>
@@ -90,7 +93,11 @@ export default function CustomerOrderDetail() {
                   {o.delivery?.lat != null ? <ListRow divider icon="map-outline" title={t("View on map", "عرض على الخريطة")} onPress={() => router.push({ pathname: "/customer/order/track/[id]", params: { id: o.id } })} /> : null}
                 </>
               )}
-              <ListRow divider icon="cash-outline" title={L.payment[o.payment]} />
+              <ListRow divider icon={o.payment === "ONLINE_CARD" ? "card-outline" : "cash-outline"} title={L.payment[o.payment]} />
+              <View style={{ alignSelf: "flex-start", paddingTop: 6, gap: 6 }}>
+                <PaymentBadge status={o.paymentStatus} />
+                {o.onlineRefundStatus && o.onlineRefundStatus !== o.paymentStatus ? <PaymentBadge status={o.onlineRefundStatus} /> : null}
+              </View>
             </Card>
           </Section>
 

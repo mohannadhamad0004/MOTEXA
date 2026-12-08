@@ -27,7 +27,9 @@ var PART_WORDS = {
 };
 var NOT_BODY = /interior|seat|dash|engine|motor|gauge|needle|steer|radio|door.?panel|carpet|glass|window|light|lamp|signal|repeater|indicator|brake|disc|caliper|susp|exhaust|chassis|underbody|floor|plate|logo|letter|emblem|badge/i;
 var MECHANICAL = /engine|motor|exhaust|diff|susp|fuel|tank|radiator|cool|subframe|shaft|strut|hub|transmission|gearbox/i;
-var NOT_WHEEL_PART = /steer|lenk|volant|spare|brake|disc|caliper|bremse|hub|susp|engine|motor|exhaust|strut|coil|shaft|swaybar|subframe/i;
+// no "hub": on some models the stock rim face is called a hub (W210 import: "Tire_Hub"); wheelParts tells a real hub (inboard, small) from a
+// rim face by its shape, and keeps it
+var NOT_WHEEL_PART = /steer|lenk|volant|spare|brake|disc|caliper|bremse|susp|engine|motor|exhaust|strut|coil|shaft|swaybar|subframe/i;
 function partShape(L, b, D) {
   var w = b[3] - b[0], h = b[4] - b[1], l = b[5] - b[2], cx = (b[0] + b[3]) / 2, cz = (b[2] + b[5]) / 2;
   if (L === "FRONT_BUMPER") return b[5] > 0.96 && b[2] > 0.72 && w > 0.6 && b[1] < 0.3 && b[4] < 0.62 && Math.abs(cx - 0.5) < 0.1;
@@ -1209,6 +1211,41 @@ var qaPerfect = function (m) { return m.clipMm <= QA_CLIP_MM && m.gapMm <= QA_GA
 var qaGood = function (m, lim) { return m.clipMm <= lim && m.gapMm <= lim; };
 var qaTier = function (m, lim) { return qaPerfect(m) ? "PERFECT" : qaGood(m, lim) ? "GOOD" : "REFUSED"; };
 var qaScore = function (m) { return Math.max(0, m.clipMm - QA_CLIP_MM) + Math.max(0, m.gapMm - QA_GAP_MM); };
+// Seen: can the part be seen from outside? Rays from 2.5 m out (a rim along its axle; any other part from the car's centre out through
+// it) to points on each placed copy: the ray is the part's when the first thing it hits is the part (or the part's own tyre / pieces),
+// the car's when it is a stock mesh that is still shown. Clip / gap cannot see this (inside a wheel nothing counts for rims): a rim
+// behind a stock rim face that was not taken off measures PERFECT. Every copy must show (one hidden wheel is a bad fit too).
+// (ponytail: plain ray casts, no BVH; 40 points per copy and only the meshes in the rays' way keep it about a second)
+var QA_SEEN_MIN = 0.6;
+function qaVisible(car, place, skip, group, type) {
+  var mid = car.rb.getCenter(new THREE.Vector3()), half = car.rb.getSize(new THREE.Vector3()).multiplyScalar(0.5), targets = [], by = new Map(), seen = 0, total = 0;
+  car.root.updateMatrixWorld(true); group.updateMatrixWorld(true);
+  var rays = place.map(function (p) { var n = p.o.node; n.updateMatrixWorld(true); var b = new THREE.Box3().setFromObject(n), c = b.getCenter(new THREE.Vector3());
+    var d = (type === "RIMS" ? new THREE.Vector3(p.side, 0.1, 0) : new THREE.Vector3((c.x - mid.x) / half.x, (c.y - mid.y) / half.y, (c.z - mid.z) / half.z)).normalize();
+    return { n: n, d: d, vol: b.clone().union(b.clone().translate(d.clone().multiplyScalar(2.5))), pts: qaSamples(n, 40), seen: 0 }; });
+  var add = function (m, own) { if (!rays.some(function (r) { return r.vol.intersectsBox(new THREE.Box3().setFromObject(m)); })) return;
+    var pr = new THREE.Mesh(m.geometry, RAY_MAT); pr.matrixAutoUpdate = false; pr.matrixWorld.copy(m.matrixWorld); pr.userData.by = own ? null : meshName(m); targets.push(pr); };
+  car.root.traverse(function (m) { if (m.isMesh && m.visible && skip.indexOf(m) < 0 && m.geometry.attributes.position) add(m, false); });
+  group.traverse(function (m) { if (m.isMesh && m.geometry.attributes.position && (m.userData.residual || !(m.userData.seam || (m.userData.shadow && !m.userData.tyre)))) add(m, !m.userData.residual); });
+  rays.forEach(function (r) { r.pts.forEach(function (q) { var p = q.clone().applyMatrix4(r.n.matrixWorld); total++;
+    RAY.set(p.clone().addScaledVector(r.d, 2.5), r.d.clone().negate()); RAY.far = 2.51; var h = RAY.intersectObjects(targets, false)[0], who = h && h.object.userData.by;
+    if (!who) { seen++; r.seen++; } else by.set(who, (by.get(who) || 0) + 1); }); });
+  RAY.far = Infinity;
+  return { seen: total ? round3(seen / total) : 1, copies: rays.map(function (r) { return r.pts.length ? round3(r.seen / r.pts.length) : 1; }),
+    hiddenBy: Array.from(by.entries()).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 3).map(function (e) { return e[0].slice(0, 60); }) };
+}
+// Rims on the wheels: each placed rim (as drawn) centred on a detected wheel (<= 15 mm, or 5 % of the tyre radius, off the axle) and sized
+// for it (rim radius 50-95 % of the tyre's outer radius). Wrong pivots / scales show here even when clip, gap and Seen pass.
+function qaOnWheels(car, place) {
+  var P = wheelParts(car).filter(function (q) { return !q.refusal; }), d = new THREE.Vector3(), bad = [];
+  var wheels = place.map(function (p) { var n = p.o.node; n.updateMatrixWorld(true); var b = new THREE.Box3().setFromObject(n), c = b.getCenter(new THREE.Vector3());
+    var q = P.reduce(function (a, w) { return !a || w.center.distanceTo(c) < a.center.distanceTo(c) ? w : a; }, null); if (!q) { bad.push("no wheel"); return null; }
+    d.subVectors(c, q.center); var ax = d.dot(q.axis), off = Math.sqrt(Math.max(0, d.lengthSq() - ax * ax)), r = b.getSize(new THREE.Vector3()).y / 2, ratio = r / q.ro;
+    if (off > Math.max(0.015, 0.05 * q.ro)) bad.push(q.wheel + " " + round1(off * 1000) + " mm off the wheel centre");
+    if (ratio < 0.5 || ratio > 0.95) bad.push(q.wheel + " rim " + Math.round(2 * r * 1000) + " mm on a " + Math.round(2 * q.ro * 1000) + " mm tyre");
+    return { wheel: q.wheel, offMm: round1(off * 1000), sizeRatio: round3(ratio) }; });
+  return { wheels: wheels, bad: bad };
+}
 // Bumper corners: each end of the part bent on its own (x / y / z, <= 15 mm), fading in from 40 % of the half width to the end (part space;
 // w = [[x, y, z] for the -x end, [x, y, z] for the +x end] in metres, divided by the placement's scale).
 function cornerT(x, hw) { var a = clamp((Math.abs(x) / hw - 0.4) / 0.6, 0, 1); return a * a * (3 - 2 * a); }
@@ -1292,10 +1329,16 @@ function fitQA(car, type, f, place, zone, group, baseAdj, noRefuse, raw) { // ra
   if (sm) info.stock = { clipMm: sm.clipMm, clipAt: sm.clipAt };
   info.clipTop = best.m.clipTop || []; info.gapTop = best.m.gapTop || [];
   info.before = { clipMm: m0.clipMm, gapMm: type === "RIMS" ? info.gapMm : m0.gapMm, clipTop: m0.clipTop, gapTop: type === "RIMS" ? [] : m0.gapTop }; info.ok = qaGood(best.m, lim); info.tier = qaTier(best.m, lim);
+  // the part must also show: not hidden behind the car's own pieces, and rims on the wheels at a wheel's size
+  info.seen = qaVisible(car, place, skip, group, type); var wheelBad = [];
+  if (type === "RIMS") { var ow = qaOnWheels(car, place); info.onWheels = ow.wheels; wheelBad = ow.bad; }
+  var seenMin = Math.min.apply(null, info.seen.copies), worst = info.onWheels && info.onWheels[info.seen.copies.indexOf(seenMin)]; // every copy must show
+  if (seenMin < QA_SEEN_MIN || wheelBad.length) { info.ok = false; info.tier = "REFUSED"; }
   if (!info.ok) { info.clipMm = best.m.clipMm; info.gapMm = best.m.gapMm; info.clipAt = best.m.clipAt; info.gapAt = best.m.gapAt; info.bestTryMm = best.d.slice(0, 3).map(function (x) { return round1(x * 1000); }).concat([best.d[3]]); if (best.w) info.bestCornersMm = best.w.map(function (e) { return e.map(function (x) { return round1(x * 1000); }); }); } // the closest it gets
   f.info.qa = info;
   if (!info.ok) { var why = []; if (best.m.clipMm > lim) why.push("goes " + best.m.clipMm + " mm into the car body"); if (best.m.gapMm > lim) why.push("floats " + best.m.gapMm + " mm off the car along a contact edge");
-    var msg = "this part does not look fitted on this car (" + why.join(", ") + "; limit " + lim + " mm)"; if (noRefuse) f.info.qa.wouldRefuse = msg; else { var err = new Error(msg); err.info = f.info; throw err; } }
+    if (seenMin < QA_SEEN_MIN) why.push("only " + Math.round(seenMin * 100) + " % of it can be seen" + (worst ? " (" + worst.wheel + ")" : "") + (info.seen.hiddenBy.length ? ", the rest is behind the car's own " + info.seen.hiddenBy.join(", ") : "")); why = why.concat(wheelBad);
+    var msg = "this part does not look fitted on this car (" + why.join(", ") + (best.m.clipMm > lim || best.m.gapMm > lim ? "; limit " + lim + " mm" : "") + ")"; if (noRefuse) f.info.qa.wouldRefuse = msg; else { var err = new Error(msg); err.info = f.info; throw err; } }
   if (type !== "RIMS") { var seams = qaSeams(best.m, nodes.slice(0, place.length)); f.placements.forEach(function (p, i) { if (seams[i].length) p.seam = seams[i]; }); }
   if (baseAdj) { setPl(addAdj(none, baseAdj), 0, 0, 0, 1); var mc = qaMeasure(body, nodes, warpOf(f.placements[0].warp, f.placements[0].sc), IW); if (type === "RIMS") mc.gapMm = best.m.gapMm; f.info.qa.correction = { adj: baseAdj, clipMm: mc.clipMm, gapMm: mc.gapMm, ok: qaGood(mc, lim), tier: qaTier(mc, lim) }; }
   setPl(none, 0, 0, 0, 1);

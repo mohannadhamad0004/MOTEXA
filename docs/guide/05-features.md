@@ -157,8 +157,8 @@ model's licence credit. Otherwise a "coming soon" card. The list of models comes
   per shop; the shop sees the customer's name, never the email.
 - **Cart** (`features/orders/cart.ts`): one shop at a time, kept in memory; prices there are only a preview.
 - **Checkout** (`app/customer/checkout.tsx`) → `POST /catalog/orders` (`routes/parts-orders.routes.ts`, `services/parts-orders.ts`):
-  - 1–20 lines, quantity 1–99; pickup, or delivery with a pin inside the map area (only if the shop delivers). Payment is
-    **cash only**: `PAY_AT_SHOP` or `CASH_ON_DELIVERY`. "Card" shows "Coming soon".
+  - 1–20 lines, quantity 1–99. Choose pickup or delivery with a pin inside the map area if the shop delivers. Cash is
+    `PAY_AT_SHOP` or `CASH_ON_DELIVERY`. Card is available when Lahza is configured and the amount is known at checkout.
   - The **server reads its own prices**, checks free stock, computes subtotal + fee, and copies name / part number / price into the
     order lines. Max 5 orders waiting at one shop.
 - **Shop handles it** (`app/provider/parts/(tabs)/orders.tsx`, `orders/[id].tsx`; `POST /parts/me/orders/:id/status`):
@@ -171,7 +171,33 @@ model's licence credit. Otherwise a "coming soon" card. The list of models comes
 - Parts admins read every order (`/parts/admin/orders`, active deliveries), read only.
 
 **Tables**: `PartsShopProfile`, `PartsProduct`, `PartsFitment`, `ProviderFile`, `PartInquiry(+Message)`, `PartsOrder`,
-`PartsOrderItem`, `PartsOrderMessage`, `Notification`, `AuditLog`.
+`PartsOrderItem`, `PartsOrderMessage`, `PartsOrderPayment`, `Notification`, `AuditLog`.
+
+#### Online payment
+
+Put your Lahza test secret key in `backend/.env` as `LAHZA_SECRET_KEY` and set `LAHZA_CURRENCY=ILS`. ILS is the default and matches the parts catalog. The backend takes the mode from the key prefix (`sk_test_` or `sk_live_`) and checks it against Lahza Verify. The hosted test API can omit the mode. For a server-created test order, the backend accepts that omission on a Verify response authenticated with its test key. An explicit mismatch always fails, and a live order requires an explicit live mode. A missing key hides card checkout. Use a fixed delivery fee for online delivery, including `0` for free delivery.
+
+The app displays the saved total and opens Lahza’s hosted WebView. The callback and Lahza close URL both bring the app back to verify. The backend checks the exact reference, currency and amount in agorot, and then tells the shop about the order. Unpaid orders expire after 30 minutes. A paid rejection, shop cancellation or customer cancellation while Placed triggers a full refund. Parts admins can find queued or failed refunds under **Parts orders → Refund pending** and use the reference to look up the transaction in Lahza. The backend checks refund progress without resubmitting an uncertain refund request.
+
+If verification returns a different amount, currency, reference or mode, the shop cannot see the card order. MOTEXA records the discrepancy and requests a full refund if the transaction succeeded and the charge can be identified. Pending refunds stay in the admin view until Lahza confirms settlement. The backend normally checks every five minutes for the first 72 hours and every six hours thereafter.
+
+Expo Go intercepts the default `https://motexa.test/api/payments/lahza/callback` URL on the device. For a hosted backend, you can set `LAHZA_CALLBACK_URL` to your public HTTPS `/api/payments/lahza/callback` URL and register `/api/payments/lahza/webhook` in the Lahza dashboard. Local phone tests use Verify over the LAN and require internet access from the backend and phone.
+
+| Test case | Test card | Expiry | CVV |
+|---|---|---|---|
+| Visa success | `4111 1111 1111 1111` | `03/30` | `004` |
+| Mastercard success | `5424 0000 0000 0015` | `03/30` | `004` |
+| Insufficient funds | `4000 0000 0000 9995` | `03/30` | `004` |
+| Do not honour | `4000 0000 0000 9979` | `03/30` | `004` |
+| Authentication failed | `4000 0000 0000 0002` | `03/30` | `004` |
+
+Cards from [Lahza test payments](https://docs.lahza.io/payments/test-payments.md).
+
+1. From `backend`, run `npx prisma migrate deploy`, `npx prisma generate`, then `npm run dev` with the test key configured.
+2. On the same Wi‑Fi network, point `mobile/.env` at `http://<LAN-IP>:5000/api` using `EXPO_PUBLIC_API_URL`. From `mobile`, run `npx expo start -c --offline` and scan the QR code in Expo Go on Android.
+3. Sign in as a customer. Add an in-stock part from an approved shop. At checkout choose **Pick up from shop → Pay online (card) → Continue to payment**. Check the amount, then tap **Continue to Lahza** and enter a success test card. Verify the app shows **Paid** and the shop sees **Paid online**.
+4. Repeat with a decline card. Close the Lahza page if it stays open. Check **Payment not completed** and try **Try again**, **Pay cash instead** or **Cancel order**. Confirm the shop only sees the order when payment succeeds or you switch to cash. Repeat with **Delivery** at a shop with a fixed fee to check that the charge includes delivery.
+5. As the shop owner, reject a paid test order with a reason. Check the customer’s badge and the parts admin’s **Refund pending** filter while Lahza processes the refund. An order left unpaid for 30 minutes should show **Cancelled** with **Payment not completed**.
 
 ---
 

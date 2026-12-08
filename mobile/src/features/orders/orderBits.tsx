@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pingWarning } from "../shared/locationPolicy";
 import { View } from "react-native";
-import { Card, GIcon, GText, Tap, Timeline, TimelineStep, Tone } from "../../components/garage";
+import { Card, GIcon, GText, StatusChip, Tap, Timeline, TimelineStep, Tone } from "../../components/garage";
 import { formatPrice } from "../../core/constants/money";
 import { Point, haversineKm } from "../../core/constants/geo";
 import { useL } from "../../core/hooks/useL";
@@ -12,7 +12,7 @@ import { fmtDateTime } from "../requests/requestBits";
 import { MAPS_AVAILABLE, ServiceMap, ServicePin } from "../shared/maps";
 import { RouteSummary, useRoute } from "../shared/useRoute";
 import { useForegroundLocationWatch } from "../shared/useCurrentLocation";
-import { Fulfilment, OrderStatus } from "./ordersService";
+import { Fulfilment, OrderStatus, PaymentMethod, PaymentStatus } from "./ordersService";
 
 type AnyOrder = {
   status: OrderStatus;
@@ -24,7 +24,8 @@ type AnyOrder = {
   timeline: Record<string, string | null>;
   rejectReason: string | null;
   cancelReason: string | null;
-  cancelledBy: "CUSTOMER" | "SHOP" | null;
+  cancelledBy: "CUSTOMER" | "SHOP" | "SYSTEM" | null;
+  shopCanSee?: boolean;
 };
 
 export function useOrderLabels() {
@@ -41,8 +42,22 @@ export function useOrderLabels() {
     REJECTED: t("Rejected", "مرفوض"),
   };
   const fulfilment: Record<Fulfilment, string> = { PICKUP: t("Pick up from the shop", "الاستلام من المتجر"), DELIVERY: t("Delivery", "توصيل") };
-  const payment = { CASH_ON_DELIVERY: t("Cash on delivery", "الدفع نقدًا عند التوصيل"), PAY_AT_SHOP: t("Pay at the shop", "الدفع في المتجر") };
-  return { status, fulfilment, payment };
+  const payment: Record<PaymentMethod, string> = {
+    CASH_ON_DELIVERY: t("Cash on delivery", "الدفع نقدًا عند التوصيل"), PAY_AT_SHOP: t("Pay at the shop", "الدفع في المتجر"),
+    ONLINE_CARD: t("Pay online (card)", "الدفع عبر الإنترنت (بطاقة)"),
+  };
+  const paymentStatus: Record<PaymentStatus, string> = {
+    NOT_REQUIRED: t("Cash", "نقدًا"), PENDING: t("Payment pending", "الدفع قيد الانتظار"), PAID: t("Paid online", "مدفوع عبر الإنترنت"),
+    FAILED: t("Payment not completed", "لم يكتمل الدفع"), REFUND_PENDING: t("Refund pending", "الاسترداد قيد الانتظار"),
+    REFUNDED: t("Refunded", "تم الاسترداد"),
+  };
+  return { status, fulfilment, payment, paymentStatus };
+}
+
+export function PaymentBadge({ status }: { status: PaymentStatus }) {
+  const labels = useOrderLabels().paymentStatus;
+  const tone: Record<PaymentStatus, Tone> = { NOT_REQUIRED: "neutral", PENDING: "warning", PAID: "success", FAILED: "danger", REFUND_PENDING: "warning", REFUNDED: "success" };
+  return <StatusChip label={labels[status]} tone={tone[status]} icon={status === "PAID" ? "checkmark" : undefined} />;
 }
 
 export const orderTone = (s: OrderStatus): Tone =>
@@ -54,7 +69,7 @@ export function OrderTimeline({ o }: { o: AnyOrder }) {
   const L = useOrderLabels().status;
   const pickup = o.fulfilment === "PICKUP";
   const path: [OrderStatus, string | null][] = [
-    ["PLACED", o.timeline.placedAt],
+    ["PLACED", o.shopCanSee === false ? null : o.timeline.placedAt],
     ["ACCEPTED", o.timeline.acceptedAt],
     ["PREPARING", o.timeline.preparingAt],
     [pickup ? "READY_FOR_PICKUP" : "OUT_FOR_DELIVERY", pickup ? o.timeline.readyAt : o.timeline.outAt],
@@ -68,10 +83,10 @@ export function OrderTimeline({ o }: { o: AnyOrder }) {
     state: at ? (!stopped && i === reached - 1 && !["PICKED_UP", "DELIVERED"].includes(s) ? "current" : "done") : "todo",
   }));
   if (stopped) {
-    const why = o.status === "REJECTED" ? o.rejectReason : o.cancelReason;
-    const who = o.status === "CANCELLED" ? (o.cancelledBy === "CUSTOMER" ? t("by you", "من قبلك") : t("by the shop", "من المتجر")) : "";
+    const why = o.status === "REJECTED" ? o.rejectReason : o.cancelledBy === "SYSTEM" ? t("Payment not completed", "لم يكتمل الدفع") : o.cancelReason;
+    const who = o.cancelledBy === "CUSTOMER" ? t("by you", "من قبلك") : o.cancelledBy === "SHOP" ? t("by the shop", "من المتجر") : "";
     // a stopped order shows what really happened, then the stop
-    return <Timeline steps={[...steps.slice(0, Math.max(1, reached)), { label: [L[o.status], who].filter(Boolean).join(" "), at: [fmtDateTime(o.timeline.cancelledAt ?? o.timeline.rejectedAt), why].filter(Boolean).join(" · "), state: "failed" }]} />;
+    return <Timeline steps={[...steps.slice(0, o.shopCanSee === false ? reached : Math.max(1, reached)), { label: [L[o.status], who].filter(Boolean).join(" "), at: [fmtDateTime(o.timeline.cancelledAt ?? o.timeline.rejectedAt), why].filter(Boolean).join(" · "), state: "failed" }]} />;
   }
   return <Timeline steps={steps} />;
 }

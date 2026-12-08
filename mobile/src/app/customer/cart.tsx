@@ -20,7 +20,7 @@ export default function CustomerCart() {
       hero={<GarageHero variant="detail" onBack={back} title={t("Your cart", "سلتك")} line={cart ? `${cart.shopName} · ${cartCount(cart)} ${cartCount(cart) === 1 ? t("item", "قطعة") : t("items", "قطع")}` : undefined} />}
       bottom={
         cart ? (
-          <StickyActionBar note={t("Cash only: you pay at the shop or when the order is delivered.", "الدفع نقدًا فقط: تدفع في المتجر أو عند التوصيل.")}>
+          <StickyActionBar>
             <View style={{ justifyContent: "center", paddingHorizontal: 4 }}>
               <GText soft style={gType.caption}>{t("Subtotal", "المجموع الفرعي")}</GText>
               <GText style={[gType.title, { writingDirection: "ltr" }]}>{formatPrice(cartSubtotal(cart))}</GText>

@@ -1,6 +1,6 @@
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { useRef, useState } from "react";
+import { Platform, View } from "react-native";
 import { Card, ErrorState, Field, GarageHero, GaragePage, GButton, GIcon, GText, ListRow, Note, Section, SkeletonBlock, StickyActionBar, Tap } from "../../components/garage";
 import { cityCentre, cityLabel } from "../../core/constants/cities";
 import { Point } from "../../core/constants/geo";
@@ -17,7 +17,7 @@ import { gShape, gType, useGarageTheme } from "../../theme/garage";
 
 /**
  * Checkout for the one-shop cart: pickup (shop, area, hours, "View on map" with the in-app route) or delivery (a pin on our map
- * + a note), cash payment (card is "coming soon"), the delivery fee or "agreed with the shop", review, place order.
+ * + a note), the payment method, delivery fee, and review.
  */
 export default function CustomerCheckout() {
   const user = useSessionUser();
@@ -26,21 +26,20 @@ export default function CustomerCheckout() {
   const cart = useCart();
   const shop = useLoad(() => (cart ? catalogService.getShop(cart.shopId) : Promise.resolve(null)), [cart?.shopId]);
   const s = shop.data?.shop ?? null;
+  const paymentOptions = useLoad(() => Platform.OS === "web" ? Promise.resolve(null) : customerOrders.paymentOptions(), []);
   const delivers = !!s?.delivery?.enabled;
   const [mode, setMode] = useState<Fulfilment>("PICKUP");
-  const [pin, setPin] = useState<Point | null>(null);
+  const [chosenPin, setPin] = useState<Point | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const placing = useRef(false);
+  const [wantsCard, setWantsCard] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const loc = useCurrentLocation("directions", user.id);
   const back = () => (router.canGoBack() ? router.back() : router.navigate("/customer/cart"));
 
-  // the pin starts at your known position, else at the shop's city centre
-  useEffect(() => {
-    if (!pin && s) setPin(cityCentre(s.city) ?? (s.baseLat !== null && s.baseLng !== null ? { lat: s.baseLat, lng: s.baseLng } : null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s?.id]);
-  const useMine = async () => {
+  const pin = chosenPin ?? (s ? cityCentre(s.city) ?? (s.baseLat !== null && s.baseLng !== null ? { lat: s.baseLat, lng: s.baseLng } : null) : null);
+  const findMyLocation = async () => {
     const p = await loc.locate();
     if (p) setPin(p);
   };
@@ -56,9 +55,13 @@ export default function CustomerCheckout() {
   const subtotal = cartSubtotal(cart);
   const fee = mode === "DELIVERY" ? (s?.delivery?.fee ?? null) : null;
   const total = subtotal + (fee ?? 0);
+  const showCard = paymentOptions.data?.onlineCard === true;
+  const canPayOnline = showCard && (mode === "PICKUP" || fee !== null) && total > 0;
+  const online = canPayOnline && wantsCard;
   const canPlace = !!s && (mode === "PICKUP" || (delivers && !!pin));
   const place = async () => {
-    if (!s) return;
+    if (!s || placing.current) return;
+    placing.current = true;
     setBusy(true);
     setErr(null);
     try {
@@ -66,13 +69,16 @@ export default function CustomerCheckout() {
         shopId: cart.shopId,
         items: cart.lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
         fulfilment: mode,
+        ...(online ? { payment: "ONLINE_CARD" } : {}),
         ...(mode === "DELIVERY" && pin ? { deliveryLat: pin.lat, deliveryLng: pin.lng, deliveryNote: note.trim() || undefined } : {}),
       });
       clearCart();
-      router.replace({ pathname: "/customer/order/[id]", params: { id: o.id } });
+      if (online) router.replace({ pathname: "/customer/order/pay/[id]", params: { id: o.id } });
+      else router.replace({ pathname: "/customer/order/[id]", params: { id: o.id } });
     } catch (e: any) {
       setErr(e.message);
     } finally {
+      placing.current = false;
       setBusy(false);
     }
   };
@@ -100,7 +106,7 @@ export default function CustomerCheckout() {
             <GText soft style={gType.caption}>{t("Total", "الإجمالي")}</GText>
             <GText style={[gType.title, { writingDirection: "ltr" }]}>{formatPrice(total)}</GText>
           </View>
-          <GButton flex icon="checkmark" label={t("Place order", "إرسال الطلب")} busy={busy} disabled={!canPlace} onPress={() => void place()} />
+          <GButton flex icon={online ? "card-outline" : "checkmark"} label={online ? t("Continue to payment", "متابعة الدفع") : t("Place order", "إرسال الطلب")} busy={busy} disabled={!canPlace} onPress={() => void place()} />
         </StickyActionBar>
       }
     >
@@ -113,7 +119,7 @@ export default function CustomerCheckout() {
           {loc.dialog}
           <Section title={t("How do you get it?", "كيف تستلم طلبك؟")} style={{ marginTop: 4 }}>
             <View style={[row, { gap: 10 }]}>
-              {option("PICKUP", "storefront-outline", t("Pick up from shop", "الاستلام من المتجر"), t("Pay at the shop", "الدفع في المتجر"))}
+              {option("PICKUP", "storefront-outline", t("Pick up from shop", "الاستلام من المتجر"), t("Collect your order in person", "استلم طلبك بنفسك"))}
               {option("DELIVERY", "bicycle-outline", t("Delivery", "توصيل"), delivers ? t("The owner delivers", "يوصله صاحب المتجر") : t("This shop does not deliver", "هذا المتجر لا يوصل"), !delivers)}
             </View>
           </Section>
@@ -133,7 +139,7 @@ export default function CustomerCheckout() {
                 </View>
               ) : null}
               <GText soft style={[gType.caption, align, { marginTop: 6 }]}>{t("Drag the pin or tap the map to set the exact place.", "اسحب الدبوس أو اضغط على الخريطة لتحديد المكان بدقة.")}</GText>
-              <GButton variant="secondary" icon="navigate-outline" label={loc.locating ? t("Finding your location…", "جارٍ تحديد موقعك…") : t("Use my location", "استخدم موقعي")} busy={loc.locating} onPress={() => void useMine()} style={{ marginTop: 10 }} />
+              <GButton variant="secondary" icon="navigate-outline" label={loc.locating ? t("Finding your location…", "جارٍ تحديد موقعك…") : t("Use my location", "استخدم موقعي")} busy={loc.locating} onPress={() => void findMyLocation()} style={{ marginTop: 10 }} />
               <LocationProblem loc={loc} />
               {loc.dialog}
               <View style={{ marginTop: 12 }}>
@@ -144,8 +150,11 @@ export default function CustomerCheckout() {
 
           <Section title={t("Payment", "الدفع")}>
             <Card pad={12}>
-              <ListRow icon="cash-outline" title={mode === "DELIVERY" ? t("Cash on delivery", "الدفع نقدًا عند التوصيل") : t("Pay at the shop", "الدفع في المتجر")} end={<GIcon name="radio-button-on" size={18} color={g.accent} />} />
-              <ListRow divider icon="card-outline" title={t("Card", "البطاقة")} sub={t("Coming soon", "قريبًا")} end={<GIcon name="radio-button-off" size={18} color={g.line} />} />
+              <ListRow icon="cash-outline" title={mode === "DELIVERY" ? t("Cash on delivery", "الدفع نقدًا عند التوصيل") : t("Cash at the shop", "الدفع نقدًا في المتجر")}
+                onPress={canPayOnline ? () => setWantsCard(false) : undefined} end={<GIcon name={!online ? "radio-button-on" : "radio-button-off"} size={18} color={!online ? g.accent : g.soft} />} />
+              {showCard ? <ListRow divider icon="card-outline" title={t("Pay online (card)", "الدفع عبر الإنترنت (بطاقة)")}
+                sub={!canPayOnline ? (mode === "DELIVERY" && fee === null ? t("Requires a fixed delivery fee", "يتطلب رسوم توصيل محددة") : t("Unavailable for this total", "غير متاح لهذا الإجمالي")) : undefined}
+                onPress={canPayOnline ? () => setWantsCard(true) : undefined} end={<GIcon name={online ? "radio-button-on" : "radio-button-off"} size={18} color={online ? g.accent : g.soft} />} /> : null}
             </Card>
           </Section>
 
@@ -168,7 +177,8 @@ export default function CustomerCheckout() {
                 </View>
               ) : null}
               <GText soft style={[gType.caption, align, { marginTop: 10 }]}>
-                {t("The shop confirms prices and stock when it accepts. You can cancel until then, and agree on the time in the order chat.", "يؤكد المتجر الأسعار والمخزون عند القبول. يمكنك الإلغاء حتى ذلك الحين، والاتفاق على الوقت في محادثة الطلب.")}
+                {online ? t("You’ll see the final total before paying. The shop receives the order after payment is confirmed.", "سترى الإجمالي النهائي قبل الدفع. يستلم المتجر طلبك بعد تأكيد الدفع.") :
+                  t("The shop confirms prices and stock when it accepts. You can cancel until then, and agree on the time in the order chat.", "يؤكد المتجر الأسعار والمخزون عند القبول. يمكنك الإلغاء حتى ذلك الحين، والاتفاق على الوقت في محادثة الطلب.")}
               </GText>
             </Card>
           </Section>

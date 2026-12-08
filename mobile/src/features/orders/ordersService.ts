@@ -5,13 +5,17 @@ import type { Message } from "../provider/api";
 
 export type OrderStatus = "PLACED" | "ACCEPTED" | "PREPARING" | "READY_FOR_PICKUP" | "OUT_FOR_DELIVERY" | "PICKED_UP" | "DELIVERED" | "CANCELLED" | "REJECTED";
 export type Fulfilment = "PICKUP" | "DELIVERY";
+export type PaymentMethod = "CASH_ON_DELIVERY" | "PAY_AT_SHOP" | "ONLINE_CARD";
+export type PaymentStatus = "NOT_REQUIRED" | "PENDING" | "PAID" | "FAILED" | "REFUND_PENDING" | "REFUNDED";
+type RefundStatus = "REFUND_PENDING" | "REFUNDED" | null;
 export type LivePoint = { lat: number; lng: number; at: string };
 
 type Base = {
   id: string;
   status: OrderStatus;
   fulfilment: Fulfilment;
-  payment: "CASH_ON_DELIVERY" | "PAY_AT_SHOP";
+  payment: PaymentMethod;
+  paymentStatus: PaymentStatus;
   subtotal: number;
   /** null = agreed with the shop */
   deliveryFee: number | null;
@@ -20,7 +24,7 @@ type Base = {
   delivery: { lat: number | null; lng: number | null; area: string | null; note: string | null } | null;
   rejectReason: string | null;
   cancelReason: string | null;
-  cancelledBy: "CUSTOMER" | "SHOP" | null;
+  cancelledBy: "CUSTOMER" | "SHOP" | "SYSTEM" | null;
   /** the owner's position while out for delivery and his screen is open (null otherwise) */
   live: LivePoint | null;
   timeline: { placedAt: string; acceptedAt: string | null; preparingAt: string | null; readyAt: string | null; outAt: string | null; completedAt: string | null; cancelledAt: string | null; rejectedAt: string | null };
@@ -28,16 +32,21 @@ type Base = {
   updatedAt: string;
 };
 export type ShopRef = { id: string; name: string; nameAr: string | null; city: string; address: string | null; hours: string | null; lat: number | null; lng: number | null };
-export type CustomerOrder = Base & { shop: ShopRef; canCancel: boolean };
+export type CustomerOrder = Base & { shop: ShopRef; canCancel: boolean; shopCanSee: boolean; onlineRefundStatus: RefundStatus };
 export type ShopOrder = Base & { customer: { firstName: string }; shopPoint: { lat: number; lng: number } | null; next: OrderStatus[] };
-export type AdminOrder = Base & { shop: ShopRef; customer: { firstName: string } };
+export type AdminOrder = Base & { shop: ShopRef; customer: { firstName: string }; onlineRefundStatus: RefundStatus; shopCanSee: boolean; paymentReference: string | null };
 export type Bucket = "new" | "active" | "done";
 export type DeliverySettings = { enabled: boolean; fee: number | null; areaNote: string | null };
-export type PlaceOrder = { shopId: string; items: { productId: string; quantity: number }[]; fulfilment: Fulfilment; deliveryLat?: number; deliveryLng?: number; deliveryNote?: string };
+export type PlaceOrder = { shopId: string; items: { productId: string; quantity: number }[]; fulfilment: Fulfilment; payment?: PaymentMethod; deliveryLat?: number; deliveryLng?: number; deliveryNote?: string };
+export type CardCheckout = { authorizationUrl: string; reference: string; callbackUrl: string; closeUrl: string };
 
 type Chat = { messages: Message[]; unread: number };
 
 export const customerOrders = {
+  paymentOptions: () => api<{ onlineCard: boolean }>("GET", "/parts-orders/payment-options"),
+  pay: (id: string) => api<CardCheckout>("POST", `/parts-orders/${id}/pay`),
+  confirmPayment: (id: string) => api<{ order: CustomerOrder }>("POST", `/parts-orders/${id}/pay/confirm`).then((r) => r.order),
+  payCash: (id: string) => api<{ order: CustomerOrder }>("POST", `/parts-orders/${id}/pay/cash`).then((r) => r.order),
   place: (b: PlaceOrder) => api<{ order: CustomerOrder }>("POST", "/catalog/orders", b).then((r) => r.order),
   list: () => api<{ orders: CustomerOrder[] }>("GET", "/catalog/orders").then((r) => r.orders),
   get: (id: string) => api<{ order: CustomerOrder }>("GET", `/catalog/orders/${id}`).then((r) => r.order),
@@ -60,7 +69,13 @@ export const shopOrders = {
 };
 
 export const adminOrders = {
-  list: (status?: OrderStatus) => api<{ orders: AdminOrder[] }>("GET", `/parts/admin/orders${status ? `?status=${status}` : ""}`).then((r) => r.orders),
+  list: (status?: OrderStatus, paymentStatus?: PaymentStatus) => {
+    const query = new URLSearchParams();
+    if (status) query.set("status", status);
+    if (paymentStatus) query.set("paymentStatus", paymentStatus);
+    const search = query.toString();
+    return api<{ orders: AdminOrder[] }>("GET", `/parts/admin/orders${search ? `?${search}` : ""}`).then((r) => r.orders);
+  },
   active: () => api<{ orders: AdminOrder[] }>("GET", "/parts/admin/orders/active-deliveries").then((r) => r.orders),
   get: (id: string) => api<{ order: AdminOrder; messages: Message[] }>("GET", `/parts/admin/orders/${id}`),
 };

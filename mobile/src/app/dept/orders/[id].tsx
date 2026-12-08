@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 import { Card, ErrorState, GText, Note, Section, SkeletonBlock, StatusChip } from "../../../components/garage";
 import { Block, Facts, Page } from "../../../components/manage/Page";
@@ -6,7 +6,7 @@ import { cityLabel } from "../../../core/constants/cities";
 import { useL } from "../../../core/hooks/useL";
 import { useLoad } from "../../../core/hooks/useLoad";
 import { adminOrders } from "../../../features/orders/ordersService";
-import { MoneyCard, OrderMap, OrderTimeline, orderTone, useOrderLabels } from "../../../features/orders/orderBits";
+import { MoneyCard, OrderMap, OrderTimeline, PaymentBadge, orderTone, useOrderLabels } from "../../../features/orders/orderBits";
 import { bi } from "../../../features/provider/labels";
 import { fmtDateTime } from "../../../features/requests/requestBits";
 import { gShape, gType, useGarageTheme } from "../../../theme/garage";
@@ -24,7 +24,11 @@ export default function AdminOrderDetail() {
 
   return (
     <Page title={o ? o.shop.name : t("Order", "الطلب")} line={o ? `${o.customer.firstName} · ${o.id.slice(0, 8).toUpperCase()}` : undefined} onRefresh={state.reload} refreshing={state.loading && !!o}>
-      {o ? <View style={[row]}><StatusChip tone={orderTone(o.status)} label={L.status[o.status]} /></View> : null}
+      {o ? <View style={[row, { gap: 6, flexWrap: "wrap" }]}>
+        <StatusChip tone={orderTone(o.status)} label={L.status[o.status]} />
+        <PaymentBadge status={o.paymentStatus} />
+        {o.onlineRefundStatus && o.onlineRefundStatus !== o.paymentStatus ? <PaymentBadge status={o.onlineRefundStatus} /> : null}
+      </View> : null}
       {state.error && !o ? <ErrorState text={state.error} onRetry={state.reload} retryLabel={t("Retry", "إعادة المحاولة")} /> : null}
       {!o && !state.error ? <SkeletonBlock height={220} radius={gShape.card} /> : null}
       {o ? (
@@ -38,6 +42,9 @@ export default function AdminOrderDetail() {
           <Block title={L.fulfilment[o.fulfilment]}>
             <Facts rows={[[t("Shop", "المتجر"), `${o.shop.name} · ${cityLabel(o.shop.city, isArabic)}`], [t("Customer", "الزبون"), [o.customer.firstName, o.delivery?.area ? cityLabel(o.delivery.area, isArabic) : null].filter(Boolean).join(" · ")], [t("Payment", "الدفع"), L.payment[o.payment]]]} />
           </Block>
+          {o.paymentReference && o.onlineRefundStatus === "REFUND_PENDING" ? <Block title={t("Lahza transaction reference", "مرجع المعاملة في لحظة")}>
+            <GText selectable style={[gType.bodySm, { writingDirection: "ltr", paddingVertical: 8 }]}>{o.paymentReference}</GText>
+          </Block> : null}
           {o.fulfilment === "DELIVERY" ? (
             <Section title={t("Map", "الخريطة")}>
               <OrderMap orderId={o.id} height={260} delivery={delivery} shop={shop} courier={o.live ? { lat: o.live.lat, lng: o.live.lng } : null} />

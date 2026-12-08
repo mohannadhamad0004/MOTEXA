@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { ACCESSORY_CATEGORIES, modelWithZones, accessoryLifecycle } from "./accessory3d.js";
 import { modelFileSha } from "./car-part-map.js";
 import { accessoryTargets, fitEligibility } from "./accessory-autofit.js";
+import { shopVisibleOrders } from "./parts-order-shared.js";
 
 export type PortalArea = "tow" | "parts";
 export const activeTow = ["ACCEPTED", "EN_ROUTE", "IN_PROGRESS"] as const;
@@ -42,12 +43,12 @@ export async function providerSummary(uid: string, area: PortalArea) {
     prisma.partsProduct.count({where:{...where,isHidden:true}}),
     prisma.partsProduct.count({where:{...where,...hasPhoto}}),
     prisma.$queryRaw<{ units: bigint; reserved: bigint; low: bigint; out: bigint }[]>`SELECT COALESCE(SUM(stock),0)::bigint AS units, COALESCE(SUM("reservedStock"),0)::bigint AS reserved, COUNT(*) FILTER (WHERE stock - "reservedStock" BETWEEN 1 AND 5) AS low, COUNT(*) FILTER (WHERE stock - "reservedStock" <= 0) AS out FROM "PartsProduct" WHERE "shopId" = ${p.id}`,
-    prisma.partsOrder.groupBy({by:["status"],where,_count:true}),
+    prisma.partsOrder.groupBy({by:["status"],where:{...where,...shopVisibleOrders},_count:true}),
     prisma.partInquiry.groupBy({by:["status"],where,_count:true}),
     prisma.productAccessory3D.groupBy({by:["status"],where,_count:true}),
     prisma.partsProduct.count({where:{...where,accessory3d:{some:{status:"PUBLISHED",deactivatedAt:null,publishedFile:{not:null}}}}}),
     prisma.partsProduct.count({where:{...where,OR:[{isUniversal:true},{fitments:{some:{}}}]}}),
-    prisma.partsOrder.findMany({where,orderBy:[{updatedAt:"desc"},{id:"desc"}],take:4,select:{id:true,status:true,updatedAt:true,items:{take:1,select:{name:true}}}}),
+    prisma.partsOrder.findMany({where:{...where,...shopVisibleOrders},orderBy:[{updatedAt:"desc"},{id:"desc"}],take:4,select:{id:true,status:true,updatedAt:true,items:{take:1,select:{name:true}}}}),
   ]);
   const counts=Object.fromEntries(orders.map(x=>[x.status,x._count]));
   const s=stock[0];

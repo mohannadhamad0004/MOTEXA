@@ -11,7 +11,7 @@ import { cityLabel } from "../../../../core/constants/cities";
 import { useL } from "../../../../core/hooks/useL";
 import { useLoad } from "../../../../core/hooks/useLoad";
 import { ORDER_REFRESH_MS, OrderStatus, shopOrders } from "../../../../features/orders/ordersService";
-import { MoneyCard, OrderTimeline, orderTone, useOrderLabels } from "../../../../features/orders/orderBits";
+import { MoneyCard, OrderTimeline, PaymentBadge, orderTone, useOrderLabels } from "../../../../features/orders/orderBits";
 import { useState } from "react";
 
 export default function ShopOrderDetail() {
@@ -46,7 +46,10 @@ export default function ShopOrderDetail() {
       footer={first ? <GButton icon="checkmark" label={stepLabel[first] ?? L.status[first]} busy={busy} disabled={busy} onPress={() => void move(first).catch(() => undefined)} /> : undefined}>
       <Loaded state={state}>{(o) => (
         <>
-          <View style={{ alignSelf: "flex-start" }}><StatusChip tone={orderTone(o.status)} label={L.status[o.status]} /></View>
+          <View style={{ alignSelf: "flex-start", gap: 6 }}>
+            <StatusChip tone={orderTone(o.status)} label={L.status[o.status]} />
+            <PaymentBadge status={o.paymentStatus} />
+          </View>
           {error ? <Note tone="danger" icon="alert-circle-outline">{error}</Note> : null}
           {o.status === "PLACED" ? <Note>{t("Accepting reserves the parts in your stock until the order is handed over or cancelled.", "القبول يحجز القطع في مخزونك حتى يتم التسليم أو الإلغاء.")}</Note> : null}
           <View style={{ gap: 8 }}>

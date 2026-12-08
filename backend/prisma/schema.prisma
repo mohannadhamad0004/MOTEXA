@@ -781,6 +781,16 @@ enum PartsFulfilment {
 enum PartsPayment {
   CASH_ON_DELIVERY
   PAY_AT_SHOP
+  ONLINE_CARD
+}
+
+enum PaymentStatus {
+  NOT_REQUIRED
+  PENDING
+  PAID
+  FAILED
+  REFUND_PENDING
+  REFUNDED
 }
 
 model PartsOrder {
@@ -793,6 +803,8 @@ model PartsOrder {
   fulfilment PartsFulfilment
   payment    PartsPayment
   status     PartsOrderStatus @default(PLACED)
+  paymentStatus PaymentStatus @default(NOT_REQUIRED)
+  onlinePaidAt DateTime?
 
   // money is computed by the server from its own prices when the order is placed, then kept as it was
   subtotal    Decimal  @db.Decimal(12, 2)
@@ -831,10 +843,39 @@ model PartsOrder {
 
   items    PartsOrderItem[]
   messages PartsOrderMessage[]
+  onlinePayment PartsOrderPayment?
 
   @@index([customerId, status])
   @@index([shopId, status])
   @@index([status])
+  @@index([payment, status, createdAt])
+}
+
+model PartsOrderPayment {
+  id                 String        @id @default(uuid())
+  orderId            String        @unique
+  order              PartsOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider           String        @default("LAHZA")
+  reference          String        @unique
+  amountMinor        Int
+  currency           String
+  mode               String
+  status             PaymentStatus @default(PENDING)
+  authorizationUrl   String?
+  callbackUrl        String?
+  providerTxnId      String?
+  rawVerify          Json?
+  paidAt             DateTime?
+  refundedAt         DateTime?
+  refundReference    String?
+  refundAmountMinor  Int?
+  refundCurrency     String?
+  refundRequestedAt  DateTime?
+  nextCheckAt        DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@index([nextCheckAt])
 }
 
 model PartsOrderItem {

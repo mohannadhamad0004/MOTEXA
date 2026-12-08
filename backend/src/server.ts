@@ -13,6 +13,7 @@ import authRoutes from "./routes/auth.routes.js";
 import towRoutes from "./routes/tow.routes.js";
 import partsRoutes from "./routes/parts.routes.js";
 import partsOrderRoutes from "./routes/parts-orders.routes.js";
+import { startPaymentSweeper } from "./services/parts-order-payments.js";
 import towDriverRoutes from "./routes/tow-drivers.routes.js";
 import filesRoutes from "./routes/files.routes.js";
 import catalogRoutes from "./routes/catalog.routes.js";
@@ -96,4 +97,5 @@ app.listen(PORT, () => {
 });
 
 startOfferSweeper(); // tow offers nobody answered in time
+startPaymentSweeper();
 void startVehicle3DWorker().catch(() => console.error("Vehicle 3D worker startup failed; check migrations and storage."));

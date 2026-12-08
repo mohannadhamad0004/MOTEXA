@@ -288,10 +288,10 @@ export const cleanCities = (v: unknown, max = 10): string[] => {
 /** Notification text is stored as "English||العربية"; the app shows the part for the current language. */
 const both = (en: string, ar: string) => `${en}||${ar}`;
 
-export async function notify(userIds: string[], title: [string, string], body: [string, string]) {
+export async function notify(userIds: string[], title: [string, string], body: [string, string], db: Pick<typeof prisma, "notification"> = prisma) {
   const ids = [...new Set(userIds)];
   if (!ids.length) return;
-  await prisma.notification.createMany({ data: ids.map((userId) => ({ userId, title: both(...title), body: both(...body) })) });
+  await db.notification.createMany({ data: ids.map((userId) => ({ userId, title: both(...title), body: both(...body) })) });
 }
 
 /** Active admins of the department + every active super admin. */

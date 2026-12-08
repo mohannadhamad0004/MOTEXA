@@ -7,8 +7,11 @@ import { requireAuth, requireCustomer, requirePartsAdmin, requirePartsProvider }
 import { requireApprovedProvider } from "../services/provider-onboarding.js";
 import { notify } from "../services/provider-onboarding.js";
 import { FINAL, ORDER_STATUSES, OrderError, OrderStatus, courierPing, customerCanCancel, customerCancel, livePoint, parsePlace, placeOrder, shopMove, shopNext } from "../services/parts-orders.js";
+import { isShopVisible, shopVisibleOrders } from "../services/parts-order-shared.js";
+import { PAYMENT_NOT_COMPLETED, confirmCustomerPayment, confirmReference, expirePayments, startPayment, switchToCash } from "../services/parts-order-payments.js";
+import { CALLBACK_PATH, lahzaConfig, verifyWebhookSignature } from "../services/payments/lahza.js";
 
-// Parts orders (cash only; pickup or the owner delivers himself). Rules live in services/parts-orders.ts.
+// Parts orders for pickup or delivery by the owner.
 //  - /api/catalog/orders/*        CUSTOMER, only their own orders.
 //  - /api/parts/me/orders/*       PARTS_PROVIDER of an approved shop, only that shop's orders.
 //  - /api/parts/admin/orders/*    Parts admins, read only.
@@ -36,6 +39,7 @@ const BUCKET: Record<string, OrderStatus[]> = {
 
 const include = {
   items: true,
+  onlinePayment: { select: { status: true, reference: true } },
   shop: { select: { id: true, userId: true, shopName: true, shopNameAr: true, city: true, address: true, locationAddress: true, workingHours: true, baseLat: true, baseLng: true } },
   customer: { select: { id: true, fullName: true } },
 } satisfies Prisma.PartsOrderInclude;
@@ -61,6 +65,7 @@ const common = (o: Row, unread: number) => ({
   status: o.status,
   fulfilment: o.fulfilment,
   payment: o.payment,
+  paymentStatus: o.paymentStatus,
   subtotal: Number(o.subtotal),
   deliveryFee: num(o.deliveryFee), // null = agreed with the shop
   total: Number(o.total),
@@ -70,7 +75,7 @@ const common = (o: Row, unread: number) => ({
   cancelReason: o.cancelReason,
   cancelledBy: o.cancelledBy,
   live: livePoint(o),
-  timeline: { placedAt: o.createdAt, acceptedAt: o.acceptedAt, preparingAt: o.preparingAt, readyAt: o.readyAt, outAt: o.outAt, completedAt: o.completedAt, cancelledAt: o.cancelledAt, rejectedAt: o.rejectedAt },
+  timeline: { placedAt: o.onlinePaidAt ?? o.createdAt, acceptedAt: o.acceptedAt, preparingAt: o.preparingAt, readyAt: o.readyAt, outAt: o.outAt, completedAt: o.completedAt, cancelledAt: o.cancelledAt, rejectedAt: o.rejectedAt },
   unread,
   updatedAt: o.updatedAt,
 });
@@ -85,7 +90,9 @@ const shopInfo = (o: Row) => ({
   lat: o.shop.baseLat === null ? null : Math.round(o.shop.baseLat * 1000) / 1000,
   lng: o.shop.baseLng === null ? null : Math.round(o.shop.baseLng * 1000) / 1000,
 });
-const forCustomer = (o: Row, unread = 0) => ({ ...common(o, unread), shop: shopInfo(o), canCancel: customerCanCancel(o.status) });
+const onlineRefundStatus = (o: Row) => o.onlinePayment?.status === "REFUND_PENDING" || o.onlinePayment?.status === "REFUNDED" ? o.onlinePayment.status : null;
+const forCustomer = (o: Row, unread = 0) => ({ ...common(o, unread), shop: shopInfo(o), canCancel: customerCanCancel(o.status),
+  shopCanSee: isShopVisible(o), onlineRefundStatus: onlineRefundStatus(o) });
 // The customer's delivery pin and note are the shop's only while the order is open; afterwards just the area stays.
 const forShop = (o: Row, unread = 0) => ({
   ...common(o, unread),
@@ -95,7 +102,8 @@ const forShop = (o: Row, unread = 0) => ({
   shopPoint: o.shop.baseLat !== null && o.shop.baseLng !== null ? { lat: o.shop.baseLat, lng: o.shop.baseLng } : null,
   next: shopNext(o.status, o.fulfilment),
 });
-const forAdmin = (o: Row) => ({ ...common(o, 0), shop: shopInfo(o), customer: { firstName: firstName(o.customer.fullName) } });
+const forAdmin = (o: Row) => ({ ...common(o, 0), shop: shopInfo(o), customer: { firstName: firstName(o.customer.fullName) },
+  onlineRefundStatus: onlineRefundStatus(o), shopCanSee: isShopVisible(o), paymentReference: o.onlinePayment?.reference ?? null });
 
 /** Chat lines in the shape of the app's chat screen: shop owner = PROVIDER, customer = ADMIN, status lines = SYSTEM. */
 async function chatOf(orderId: string, customerId: string) {
@@ -134,6 +142,7 @@ router.post("/catalog/orders", ...customer, async (req, res) => {
 router.get("/catalog/orders", ...customer, async (_req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
+    await expirePayments({ customerId: me.id });
     const rows = await prisma.partsOrder.findMany({ where: { customerId: me.id }, include, orderBy: { updatedAt: "desc" }, take: 100 });
     const unread = await unreadOf(rows.map((r) => r.id), "customer");
     return res.json({ success: true, orders: rows.map((r) => forCustomer(r, unread.get(r.id) ?? 0)) });
@@ -144,10 +153,78 @@ router.get("/catalog/orders", ...customer, async (_req, res) => {
 
 const myOrder = async (res: any, orderId: string) => {
   const me = res.locals.authUser as { id: string };
+  await expirePayments({ id: orderId, customerId: me.id });
   const o = await prisma.partsOrder.findFirst({ where: { id: orderId, customerId: me.id }, include });
   if (!o) throw new OrderError(404, "Order not found.");
   return o;
 };
+
+router.get("/parts-orders/payment-options", ...customer, (_req, res) => {
+  res.json({ onlineCard: lahzaConfig() !== null });
+});
+
+function requireEmptyPaymentBody(body: unknown) {
+  if (body !== undefined && (body === null || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length > 0)) {
+    throw new OrderError(400, "Online payment amounts are set by the server.");
+  }
+}
+
+router.post("/parts-orders/:id/pay", ...customer, async (req, res) => {
+  try {
+    requireEmptyPaymentBody(req.body);
+    return res.json(await startPayment(res.locals.authUser.id, id(req.params.id)));
+  } catch (e) {
+    return send(res, e, "Start order payment error");
+  }
+});
+
+router.post("/parts-orders/:id/pay/confirm", ...customer, async (req, res) => {
+  try {
+    requireEmptyPaymentBody(req.body);
+    const orderId = id(req.params.id);
+    await confirmCustomerPayment(res.locals.authUser.id, orderId);
+    const order = forCustomer(await myOrder(res, orderId));
+    return res.json({ order, message: order.paymentStatus === "PAID" ? "Paid" : PAYMENT_NOT_COMPLETED });
+  } catch (e) {
+    return send(res, e, "Confirm order payment error");
+  }
+});
+
+router.post("/parts-orders/:id/pay/cash", ...customer, async (req, res) => {
+  try {
+    requireEmptyPaymentBody(req.body);
+    const orderId = id(req.params.id);
+    await switchToCash(res.locals.authUser.id, orderId);
+    return res.json({ order: forCustomer(await myOrder(res, orderId)) });
+  } catch (e) {
+    return send(res, e, "Switch order payment error");
+  }
+});
+
+router.get(CALLBACK_PATH, (_req, res) => {
+  res.type("text/plain").send("Return to MOTEXA to check your payment. ارجع إلى تطبيق موتكسا للتحقق من الدفع.");
+});
+
+router.post("/payments/lahza/webhook", express.raw({ type: "application/json", limit: "128kb", inflate: false }), async (req, res) => {
+  if (!Buffer.isBuffer(req.body) || !verifyWebhookSignature(req.body, req.get("x-lahza-signature"))) return res.sendStatus(401);
+  let event: { event?: unknown; data?: { reference?: unknown } };
+  try {
+    event = JSON.parse(req.body.toString("utf8"));
+  } catch {
+    return res.sendStatus(400);
+  }
+  try {
+    const reference = event?.data?.reference;
+    if (event?.event === "charge.success" && typeof reference === "string" && /^motexa-[a-f0-9-]{36}$/.test(reference)) {
+      await confirmReference(reference);
+    }
+    return res.sendStatus(200);
+  } catch {
+    // An unprocessed charge should be redelivered. Keep the raw payload out of logs.
+    return res.sendStatus(503);
+  }
+});
+
 router.get("/catalog/orders/:id", ...customer, async (req, res) => {
   try {
     const o = await myOrder(res, id(req.params.id));
@@ -178,6 +255,7 @@ router.get("/catalog/orders/:id/messages", ...customer, async (req, res) => {
 router.post("/catalog/orders/:id/messages", ...customer, async (req, res) => {
   try {
     const o = await myOrder(res, id(req.params.id));
+    if (!isShopVisible(o)) throw new OrderError(409, "Order chat opens when the payment is complete.");
     const body = chatBody(req.body);
     await prisma.partsOrderMessage.create({ data: { orderId: o.id, senderId: o.customerId, body } });
     await prisma.partsOrder.update({ where: { id: o.id }, data: { customerReadAt: new Date() } });
@@ -202,7 +280,7 @@ router.post("/catalog/orders/:id/read", ...customer, async (req, res) => {
 // =====================================================================
 const ownOrder = async (res: any, orderId: string) => {
   const me = res.locals.authUser as { id: string };
-  const o = await prisma.partsOrder.findFirst({ where: { id: orderId, shop: { userId: me.id } }, include });
+  const o = await prisma.partsOrder.findFirst({ where: { id: orderId, shop: { userId: me.id }, ...shopVisibleOrders }, include });
   if (!o) throw new OrderError(404, "Order not found.");
   return o;
 };
@@ -211,7 +289,7 @@ router.get("/parts/me/orders", ...shopSide, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     const bucket = typeof req.query.bucket === "string" && BUCKET[req.query.bucket] ? req.query.bucket : "new";
-    const where = { shop: { userId: me.id } };
+    const where = { shop: { userId: me.id }, ...shopVisibleOrders };
     const [rows, ...counts] = await Promise.all([
       prisma.partsOrder.findMany({ where: { ...where, status: { in: BUCKET[bucket] } }, include, orderBy: { updatedAt: "desc" }, take: 100 }),
       ...Object.values(BUCKET).map((s) => prisma.partsOrder.count({ where: { ...where, status: { in: s } } })),
@@ -322,8 +400,16 @@ router.put("/parts/me/delivery", ...shopSide, async (req, res) => {
 // =====================================================================
 router.get("/parts/admin/orders", ...admin, async (req, res) => {
   try {
+    await expirePayments();
     const status = typeof req.query.status === "string" && ORDER_STATUSES.includes(req.query.status as OrderStatus) ? (req.query.status as OrderStatus) : null;
-    const rows = await prisma.partsOrder.findMany({ where: status ? { status } : {}, include, orderBy: { updatedAt: "desc" }, take: 200 });
+    const paymentStatus = req.query.paymentStatus;
+    const validPayment = paymentStatus === "NOT_REQUIRED" || paymentStatus === "PENDING" || paymentStatus === "PAID" || paymentStatus === "FAILED" || paymentStatus === "REFUND_PENDING" || paymentStatus === "REFUNDED";
+    const where: Prisma.PartsOrderWhereInput = { ...(status ? { status } : {}), ...(validPayment ? { paymentStatus } : {}) };
+    if (paymentStatus === "REFUND_PENDING" || paymentStatus === "REFUNDED") {
+      delete where.paymentStatus;
+      where.onlinePayment = { status: paymentStatus };
+    }
+    const rows = await prisma.partsOrder.findMany({ where, include, orderBy: { updatedAt: "desc" }, take: 200 });
     return res.json({ success: true, orders: rows.map(forAdmin) });
   } catch (e) {
     return send(res, e, "Admin orders error");
@@ -339,7 +425,9 @@ router.get("/parts/admin/orders/active-deliveries", ...admin, async (_req, res) 
 });
 router.get("/parts/admin/orders/:id", ...admin, async (req, res) => {
   try {
-    const o = await prisma.partsOrder.findUnique({ where: { id: id(req.params.id) }, include });
+    const orderId = id(req.params.id);
+    await expirePayments({ id: orderId });
+    const o = await prisma.partsOrder.findUnique({ where: { id: orderId }, include });
     if (!o) throw new OrderError(404, "Order not found.");
     return res.json({ success: true, order: forAdmin(o), messages: await chatOf(o.id, o.customerId) });
   } catch (e) {

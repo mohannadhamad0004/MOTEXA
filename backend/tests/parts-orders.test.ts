@@ -1,10 +1,10 @@
-// Order flow against the dev database (like password-reset-db.test.ts): a real visible product, the test customer and two shop
-// owners. Everything it creates is deleted and the product's stock is put back at the end.
+// Order flow on the isolated test database with a fresh customer and a visible product.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/prisma.js";
 import { hasPhoto } from "../src/uploads/providerFiles.js";
 import { customerCancel, parsePlace, placeOrder, shopMove } from "../src/services/parts-orders.js";
+import { createOrderCustomer, removeOrderCustomer } from "./order-customer-fixture.js";
 
 const started = new Date();
 const orders: string[] = [];
@@ -29,7 +29,6 @@ const code = async (p: Promise<unknown>) => {
 };
 
 before(async () => {
-  customerId = (await prisma.user.findUniqueOrThrow({ where: { email: "customer@motexa.test" } })).id;
   const p = await prisma.partsProduct.findFirstOrThrow({
     where: { isHidden: false, shop: { verificationStatus: "APPROVED" }, ...hasPhoto, stock: { gte: 3 } },
     include: { shop: { select: { userId: true } } },
@@ -37,19 +36,28 @@ before(async () => {
   product = { id: p.id, shopId: p.shopId, price: Number(p.price), stock: p.stock, reservedStock: p.reservedStock };
   ownerId = p.shop.userId;
   otherOwnerId = (await prisma.partsShopProfile.findFirstOrThrow({ where: { id: { not: p.shopId } } })).userId;
+  customerId = (await createOrderCustomer()).id;
 });
 
 after(async () => {
   await prisma.partsOrder.deleteMany({ where: { id: { in: orders } } });
   await prisma.partsProduct.update({ where: { id: product.id }, data: { stock: product.stock, reservedStock: product.reservedStock } });
-  await prisma.notification.deleteMany({ where: { userId: { in: [customerId, ownerId] }, createdAt: { gte: started } } });
-  await prisma.auditLog.deleteMany({ where: { targetId: { in: orders } } });
+  const notices = await prisma.notification.findMany({ where: { userId: { in: [customerId, ownerId] }, createdAt: { gte: started } }, select: { id: true } });
+  const noticeIds = notices.map(n => n.id);
+  await prisma.notification.deleteMany({ where: { id: { in: noticeIds } } });
+  const removed = [...orders, ...noticeIds];
+  if (removed.length) await prisma.auditLog.createMany({ data: removed.map((targetId) => ({
+    actorId: null, action: "TEST_DATA_REMOVED", targetId, details: { by: "Codex" },
+  })) });
+  if (customerId) await removeOrderCustomer(customerId);
   await prisma.$disconnect();
 });
 
 test("place -> accept -> ready -> picked up: server price, stock reserved then taken out", async () => {
   const o = await place(2, { unitPrice: 0.01 }); // a price sent by the client is ignored
   assert.equal(o.status, "PLACED");
+  assert.equal(o.paymentStatus, "NOT_REQUIRED");
+  assert.equal(await prisma.partsOrderPayment.count({ where: { orderId: o.id } }), 0);
   assert.equal(Number(o.total), Math.round(product.price * 2 * 100) / 100);
   const s0 = await stockNow();
   await shopMove(ownerId, o.id, "ACCEPTED");

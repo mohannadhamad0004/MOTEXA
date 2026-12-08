@@ -42,8 +42,12 @@ await to.query("SET session_replication_role = replica");
 await to.query(`TRUNCATE ${tables.map(t => 'public.' + q(t.tablename)).join(', ')} CASCADE`);
 let copied = 0;
 for (const { tablename: t } of tables) {
-  const { rows: [{ data }] } = await from.query(`SELECT coalesce(json_agg(r), '[]'::json)::text AS data FROM public.${q(t)} r`);
-  const r = await to.query(`INSERT INTO public.${q(t)} SELECT * FROM json_populate_recordset(NULL::public.${q(t)}, $1::json)`, [data]);
+  const table = `public.${q(t)}`;
+  const { fields } = await from.query(`SELECT * FROM ${table} LIMIT 0`);
+  const columns = fields.map(({ name }) => q(name)).join(', ');
+  const { rows: [{ data }] } = await from.query(`SELECT coalesce(json_agg(r), '[]'::json)::text AS data FROM ${table} r`);
+  // Insert only source columns so defaults apply when a new migration is still pending in dev.
+  const r = await to.query(`INSERT INTO ${table} (${columns}) SELECT ${columns} FROM json_populate_recordset(NULL::${table}, $1::json)`, [data]);
   copied += r.rowCount;
 }
 await to.query("SET session_replication_role = DEFAULT");
@@ -55,7 +59,8 @@ console.log(`Test database "${testDb}" ready (${tables.length} tables, ${copied}
 const devPort = Number(process.env.PORT) || 5000;
 const port = await new Promise(res => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 const childEnv = { ...env, OTP_HASH_SECRET: randomBytes(32).toString('hex'), JWT_SECRET: randomBytes(32).toString('hex'), VEHICLE3D_MODE: 'mock',
-  MESHY_ALLOW_PAID_GENERATION: '0', MESHY_API_KEY: '', SKETCHFAB_API_TOKEN: '', API_URL: `http://127.0.0.1:${port}/api`, MOTEXA_DEV_PORT: String(devPort) };
+  MESHY_ALLOW_PAID_GENERATION: '0', MESHY_API_KEY: '', SKETCHFAB_API_TOKEN: '', LAHZA_SECRET_KEY: '', LAHZA_CURRENCY: '', LAHZA_CALLBACK_URL: '',
+  API_URL: `http://127.0.0.1:${port}/api`, MOTEXA_DEV_PORT: String(devPort) };
 const cwd = new URL('../', import.meta.url);
 const server = spawn(process.execPath, ['--import', './scripts/register-typescript.mjs', '--import', './scripts/test-no-paid-provider.mjs', 'src/server.ts'],
   { cwd, env: { ...childEnv, PORT: String(port) }, stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true });
