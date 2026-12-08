@@ -33,15 +33,19 @@ type ResponseData = Record<string, unknown>;
 const record = (value: unknown): ResponseData | null =>
   value && typeof value === "object" && !Array.isArray(value) ? value as ResponseData : null;
 
+async function responseFor(config: Config, path: string, body?: object) {
+  return fetch(`${API}${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { Authorization: `Bearer ${config.key}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+    redirect: "error",
+    signal: AbortSignal.timeout(6000),
+  });
+}
+
 async function request(config: Config, path: string, body?: object, allowMissing = false) {
   try {
-    const response = await fetch(`${API}${path}`, {
-      method: body ? "POST" : "GET",
-      headers: { Authorization: `Bearer ${config.key}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-      redirect: "error",
-      signal: AbortSignal.timeout(6000),
-    });
+    const response = await responseFor(config, path, body);
     if (allowMissing && response.status === 404) return null;
     const json = record(await response.json());
     if (response.ok && json?.status === true) return json.data;
@@ -106,14 +110,45 @@ function refundResult(data: ResponseData | null, config: Config, input: RefundIn
 }
 
 export async function refund(config: Config, input: RefundInput, transaction: string) {
-  // Omitting amount requests the full original charge, including when the charged amount differs from the order.
-  return refundResult(record(await request(config, "/refund", { transaction, currency: input.currency ?? config.currency })), config, input);
+  try {
+    // Omitting amount requests the full original charge.
+    const response = await responseFor(config, "/refund", { transaction, currency: input.currency ?? config.currency });
+    const json = record(await response.json());
+    const message = publicRefundMessage(config, json?.message);
+    if (response.ok && json?.status === true) {
+      const result = refundResult(record(json.data), config, input);
+      return { outcome: "EXISTS" as const, result, message, httpStatus: response.status };
+    }
+    // Timeouts and conflicts can represent an already accepted submission.
+    if (response.status >= 400 && response.status < 500 && ![408, 409, 425].includes(response.status) && json?.status === false) {
+      return { outcome: "REJECTED" as const, result: null, message, httpStatus: response.status };
+    }
+    return { outcome: "UNKNOWN" as const, result: null, message, httpStatus: response.status };
+  } catch {
+    return { outcome: "UNKNOWN" as const, result: null, message: null, httpStatus: null };
+  }
+}
+
+function publicRefundMessage(config: Config, value: unknown) {
+  if (typeof value !== "string") return null;
+  return value.replaceAll(config.key, "[redacted]")
+    .replace(/\b(?:Bearer\s+\S+|(?:sk|pk)_(?:test|live)_\S+)\b/gi, "[redacted]")
+    .replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 240) || null;
 }
 
 export async function findRefund(config: Config, input: RefundInput) {
-  const data = await request(config, `/refund?reference=${encodeURIComponent(input.reference)}`);
-  if (!Array.isArray(data)) return null;
-  return data.map((row) => refundResult(record(row), config, input, true)).find((result) => result?.processed) ?? null;
+  const response = await responseFor(config, `/refund?reference=${encodeURIComponent(input.reference)}`);
+  const json = record(await response.json());
+  if (!response.ok || json?.status !== true || !Array.isArray(json.data)) throw new Error("Refund lookup unavailable.");
+  const meta = record(json.meta);
+  // Any returned row blocks a new submission, even if we cannot verify a full refund from it.
+  if (json.data.length) return {
+    exists: true,
+    result: json.data.map((row) => refundResult(record(row), config, input, true)).find((result) => result?.processed)
+      ?? refundResult(record(json.data[0]), config, input, true),
+  };
+  if (meta && (Number(meta.total ?? 0) !== 0 || Number(meta.pageCount ?? 0) > 1)) throw new Error("Incomplete refund lookup.");
+  return { exists: false, result: null };
 }
 
 export function verifyWebhookSignature(body: Buffer, signature: string | undefined) {

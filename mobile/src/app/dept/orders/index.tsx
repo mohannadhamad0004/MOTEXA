@@ -6,6 +6,7 @@ import { FilterChips, ManagePage, ManageRow } from "../../../components/manage/M
 import { formatPrice } from "../../../core/constants/money";
 import { useL } from "../../../core/hooks/useL";
 import { useLoad } from "../../../core/hooks/useLoad";
+import { AdminRefundAction } from "../../../features/orders/AdminRefundAction";
 import { type OrderStatus, type PaymentStatus, adminOrders } from "../../../features/orders/ordersService";
 import { orderTone, useOrderLabels } from "../../../features/orders/orderBits";
 import { fmtDateTime } from "../../../features/requests/requestBits";
@@ -22,7 +23,7 @@ const GROUPS: { key: string; en: string; ar: string; of: OrderStatus[] | null }[
 const OPEN: OrderStatus[] = ["PLACED", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "PICKED_UP"];
 const PAYMENT_FILTERS: PaymentStatus[] = ["REFUND_PENDING", "PAID", "PENDING", "NOT_REQUIRED", "REFUNDED", "FAILED"];
 
-/** Parts admins: every order (read only), what is still moving first; the active-deliveries map is in ⋮. */
+/** Parts admins: every order, with active orders first. */
 export default function AdminOrdersList() {
   const { t } = useL();
   const { align, row } = useGarageTheme();
@@ -57,7 +58,8 @@ export default function AdminOrdersList() {
         const orderTitle = `${o.shop.name} · ${formatPrice(o.total)}`;
         const details = [o.customer.firstName, L.fulfilment[o.fulfilment], fmtDateTime(o.updatedAt)].join(" · ");
         const paymentLabel = L.paymentStatus[o.onlineRefundStatus ?? o.paymentStatus];
-        return <ManageRow title={orderTitle} sub={details} pressLabel={[orderTitle, details, paymentLabel, L.status[o.status]].join(". ")}
+        return <View style={{ gap: 8 }}>
+          <ManageRow title={orderTitle} sub={details} pressLabel={[orderTitle, details, paymentLabel, L.status[o.status]].join(". ")}
           status={{ label: L.status[o.status], tone: orderTone(o.status) }}
           columns={<View style={[row, { flex: 1, minWidth: 0, gap: 8, alignItems: "center" }]}>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -66,7 +68,9 @@ export default function AdminOrdersList() {
             </View>
             <GText numberOfLines={2} style={[gType.caption, align, { width: 85 }]}>{paymentLabel}</GText>
           </View>}
-          onPress={() => router.push({ pathname: "/dept/orders/[id]", params: { id: o.id } })} />;
+          onPress={() => router.push({ pathname: "/dept/orders/[id]", params: { id: o.id } })} />
+          <AdminRefundAction order={o} reload={state.reload} />
+        </View>;
       }}
       loading={!state.data && !state.error} error={state.error} onRetry={() => void state.reload()}
       empty={{ text: filtered ? t("No orders here.", "لا توجد طلبات هنا.") : t("No orders yet.", "لا توجد طلبات بعد."), action: filtered ? { label: t("Clear filters", "مسح الفلاتر"), onPress: () => { setQ(""); setGroup("ALL"); setPayment("ALL"); } } : undefined }}

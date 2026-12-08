@@ -7,6 +7,8 @@ import * as lahza from "./payments/lahza.js";
 const PAYMENT_WINDOW = 30 * 60_000;
 const RECHECK_WINDOW = 72 * 60 * 60_000;
 const CHECK_INTERVAL = 60_000;
+const REFUND_RETRY_DELAY = 5 * CHECK_INTERVAL;
+export const MAX_AUTOMATIC_REFUND_RETRIES = 3;
 export const PAYMENT_NOT_COMPLETED = "Payment not completed";
 const WAITING = ["PENDING", "FAILED"] as const;
 
@@ -130,43 +132,113 @@ export async function queueRefund(tx: Tx, orderId: string) {
   await tx.auditLog.create({ data: { actorId: null, targetId: orderId, action: "PARTS_PAYMENT_REFUND_PENDING" } });
 }
 
-async function refundSettled(p: PartsOrderPayment) {
+async function refundSettled(p: PartsOrderPayment, actorId: string | null) {
   await prisma.$transaction(async (tx) => {
     const o = await lockOrder(tx, p.orderId);
     if (o.onlinePayment?.status !== "REFUND_PENDING") return;
-    await tx.partsOrderPayment.update({ where: { id: p.id }, data: { status: "REFUNDED", refundedAt: new Date(), nextCheckAt: null } });
+    await tx.partsOrderPayment.update({ where: { id: p.id }, data: { status: "REFUNDED", refundedAt: new Date(), nextCheckAt: null, refundSubmission: "EXISTS", refundLastError: null } });
     if (o.payment === "ONLINE_CARD") await tx.partsOrder.update({ where: { id: o.id }, data: { paymentStatus: "REFUNDED" } });
-    await tx.auditLog.create({ data: { actorId: null, targetId: o.id, action: "PARTS_PAYMENT_REFUNDED" } });
+    await tx.auditLog.create({ data: { actorId, targetId: o.id, action: "PARTS_PAYMENT_REFUNDED" } });
   });
 }
 
-export async function reconcileRefund(orderId: string) {
-  const config = lahza.lahzaConfig();
+export async function reconcileRefund(orderId: string, actorId: string | null = null) {
   const p = await prisma.partsOrderPayment.findUnique({ where: { orderId } });
-  if (!config || !p || p.status !== "REFUND_PENDING" || p.mode !== config.mode) return;
-  const reference = p.refundReference ?? p.reference;
-  const transaction = p.providerTxnId ?? (reference === p.reference ? p.reference : null);
-  if (!transaction) return;
-  const input = { transaction, reference, amountMinor: p.refundAmountMinor, currency: p.refundCurrency };
-  if (p.refundRequestedAt) {
-    const result = await lahza.findRefund(config, input).catch(() => null);
-    if (result?.processed) await refundSettled(p);
+  if (!p || p.status !== "REFUND_PENDING") return;
+  const config = lahza.lahzaConfig();
+  if (!config || p.mode !== config.mode) {
+    if (actorId) throw new OrderError(503, "Online card payment is unavailable.");
     return;
   }
-  // A POST that timed out might have reached Lahza. Claim once, then reconcile through the read endpoint.
-  const claim = await prisma.partsOrderPayment.updateMany({ where: { id: p.id, status: "REFUND_PENDING", refundRequestedAt: null },
-    data: { refundRequestedAt: new Date(), nextCheckAt: addCheck() } });
-  if (!claim.count) return;
+  const reference = p.refundReference ?? p.reference;
+  const transaction = p.providerTxnId ?? (reference === p.reference ? p.reference : null);
+  if (!transaction) {
+    if (actorId) throw new OrderError(409, "The refund transaction could not be verified.");
+    return;
+  }
+  const input = { transaction, reference, amountMinor: p.refundAmountMinor, currency: p.refundCurrency };
+  const unchanged = { id: p.id, status: "REFUND_PENDING" as const, refundAttemptCount: p.refundAttemptCount,
+    refundSubmission: p.refundSubmission, refundRequestedAt: p.refundRequestedAt };
+  const auditCheck = async (result: string) => {
+    if (actorId) await prisma.auditLog.create({ data: {
+      actorId, targetId: orderId, action: "PARTS_PAYMENT_REFUND_CHECKED", details: { result },
+    } });
+  };
+
+  const lookup = await lahza.findRefund(config, input).catch(() => null);
+  if (!lookup) {
+    await auditCheck("LOOKUP_UNAVAILABLE");
+    if (actorId) throw new OrderError(502, "Lahza could not complete the payment request. Try again.");
+    return;
+  }
+  if (lookup.exists) {
+    if (lookup.result?.processed) {
+      await refundSettled(p, actorId);
+    } else {
+      await prisma.partsOrderPayment.updateMany({ where: unchanged, data: {
+        refundSubmission: "EXISTS",
+        refundLastError: lookup.result?.failed ? "Lahza reports that the refund failed."
+          : lookup.result ? null : "Lahza lists a refund, but its details could not be verified.",
+        nextCheckAt: addCheck(REFUND_RETRY_DELAY),
+      } });
+    }
+    await auditCheck(lookup.result?.processed ? "PROCESSED" : "REFUND_EXISTS");
+    return;
+  }
+
+  const isRetry = p.refundRequestedAt !== null;
+  const automaticRetry = isRetry && actorId === null;
+  const canSubmit = p.refundSubmission === "REJECTED" || (!isRetry && p.refundSubmission === null);
+  if (!canSubmit) {
+    await auditCheck("SUBMISSION_UNCONFIRMED");
+    return;
+  }
+  if (automaticRetry && p.refundAutoRetries >= MAX_AUTOMATIC_REFUND_RETRIES) return;
+  if (p.refundRequestedAt && Date.now() - p.refundRequestedAt.getTime() < REFUND_RETRY_DELAY) {
+    await auditCheck("RETRY_WAIT");
+    return;
+  }
+
+  // Claim durably before the network call. A crash or an ambiguous response leaves the claim in UNKNOWN.
+  const attempt = p.refundAttemptCount + 1;
+  const autoRetries = p.refundAutoRetries + (automaticRetry ? 1 : 0);
+  const claimed = await prisma.$transaction(async (tx) => {
+    const claim = await tx.partsOrderPayment.updateMany({ where: unchanged, data: {
+      refundRequestedAt: new Date(), refundSubmission: "UNKNOWN", refundAttemptCount: attempt,
+      refundAutoRetries: autoRetries, nextCheckAt: addCheck(REFUND_RETRY_DELAY),
+    } });
+    if (claim.count) await tx.auditLog.create({ data: { actorId, targetId: orderId,
+      action: "PARTS_PAYMENT_REFUND_ATTEMPTED", details: { attempt, result: "SUBMITTING" },
+    } });
+    return claim.count > 0;
+  });
+  if (!claimed) {
+    await auditCheck("CONCURRENT_ATTEMPT");
+    return;
+  }
+
   const verified = p.rawVerify;
   const refundTarget = verified && typeof verified === "object" && !Array.isArray(verified) && verified.reference === p.reference
     ? p.reference : transaction;
-  const result = await lahza.refund(config, input, refundTarget).catch(() => null);
-  if (!p.providerTxnId && result?.transactionId) {
-    await prisma.partsOrderPayment.updateMany({ where: { id: p.id, providerTxnId: null },
-      data: { providerTxnId: result.transactionId } });
-  }
-  if (result?.processed) await refundSettled(p);
-  else if (!result || result.failed) await prisma.auditLog.create({ data: { actorId: null, targetId: orderId, action: "PARTS_PAYMENT_REFUND_FAILED" } });
+  const { outcome, result, message, httpStatus } = await lahza.refund(config, input, refundTarget);
+  const lastError = outcome === "REJECTED" ? message ?? `Lahza rejected the refund (HTTP ${httpStatus}).`
+    : outcome === "UNKNOWN" ? message ?? "Lahza did not confirm the refund submission."
+    : result?.failed ? message ?? "Lahza reports that the refund failed."
+    : !result ? "Lahza accepted the request, but its refund details could not be verified." : null;
+  await prisma.$transaction(async (tx) => {
+    await tx.partsOrderPayment.updateMany({ where: { id: p.id, status: "REFUND_PENDING", refundAttemptCount: attempt, refundSubmission: "UNKNOWN" },
+      data: {
+        refundSubmission: outcome, refundLastError: lastError,
+        ...(p.providerTxnId === null && result?.transactionId ? { providerTxnId: result.transactionId } : {}),
+        nextCheckAt: outcome === "REJECTED" && autoRetries >= MAX_AUTOMATIC_REFUND_RETRIES ? null : addCheck(REFUND_RETRY_DELAY),
+      },
+    });
+    await tx.auditLog.create({ data: { actorId, targetId: orderId,
+      action: lastError ? "PARTS_PAYMENT_REFUND_FAILED" : "PARTS_PAYMENT_REFUND_SUBMITTED",
+      details: { attempt, result: result?.processed ? "PROCESSED" : outcome, httpStatus, message },
+    } });
+  });
+  if (result?.processed) await refundSettled(p, actorId);
 }
 
 export async function switchToCash(customerId: string, orderId: string) {
@@ -208,15 +280,13 @@ export function startPaymentSweeper() {
       await expirePayments();
       const config = lahza.lahzaConfig();
       if (!config) return;
-      const rows = await prisma.partsOrderPayment.findMany({ where: { mode: config.mode, OR: [
-        { nextCheckAt: { lte: new Date() } }, { status: "REFUND_PENDING", nextCheckAt: null },
-      ] },
+      const rows = await prisma.partsOrderPayment.findMany({ where: { mode: config.mode, nextCheckAt: { lte: new Date() } },
         orderBy: { nextCheckAt: "asc" }, take: 10 });
       for (const p of rows) {
         const wasRefund = p.status === "REFUND_PENDING";
         const withinWindow = Date.now() - (p.refundRequestedAt ?? p.createdAt).getTime() < RECHECK_WINDOW;
         const claimed = await prisma.partsOrderPayment.updateMany({ where: { id: p.id, nextCheckAt: p.nextCheckAt, status: p.status },
-          data: { nextCheckAt: wasRefund ? addCheck(withinWindow ? 5 * CHECK_INTERVAL : 6 * 60 * CHECK_INTERVAL)
+          data: { nextCheckAt: wasRefund ? addCheck(withinWindow || p.refundSubmission === "REJECTED" ? REFUND_RETRY_DELAY : 6 * 60 * CHECK_INTERVAL)
             : withinWindow ? addCheck() : null } });
         if (!claimed.count) continue;
         if (wasRefund) await reconcileRefund(p.orderId).catch(() => {});

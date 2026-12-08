@@ -1,17 +1,18 @@
 import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
-import { Card, ErrorState, GText, Note, Section, SkeletonBlock, StatusChip } from "../../../components/garage";
+import { Card, ErrorState, GText, Section, SkeletonBlock, StatusChip } from "../../../components/garage";
 import { Block, Facts, Page } from "../../../components/manage/Page";
 import { cityLabel } from "../../../core/constants/cities";
 import { useL } from "../../../core/hooks/useL";
 import { useLoad } from "../../../core/hooks/useLoad";
+import { AdminRefundAction } from "../../../features/orders/AdminRefundAction";
 import { adminOrders } from "../../../features/orders/ordersService";
 import { MoneyCard, OrderMap, OrderTimeline, PaymentBadge, orderTone, useOrderLabels } from "../../../features/orders/orderBits";
 import { bi } from "../../../features/provider/labels";
 import { fmtDateTime } from "../../../features/requests/requestBits";
 import { gShape, gType, useGarageTheme } from "../../../theme/garage";
 
-/** One order, read only for parts admins: timeline, shop, customer first name + area, money, the map and the chat transcript. */
+/** One order for parts admins, including refund status and reconciliation. */
 export default function AdminOrderDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { g, row, align } = useGarageTheme();
@@ -33,7 +34,6 @@ export default function AdminOrderDetail() {
       {!o && !state.error ? <SkeletonBlock height={220} radius={gShape.card} /> : null}
       {o ? (
         <>
-          <Note icon="eye-outline">{t("Read only. Only the shop moves its orders; the customer can cancel before it is accepted.", "للقراءة فقط. المتجر وحده يغيّر حالة طلباته؛ والزبون يمكنه الإلغاء قبل القبول.")}</Note>
           <Section title={t("Status", "الحالة")}>
             <Card>
               <OrderTimeline o={o} />
@@ -44,6 +44,7 @@ export default function AdminOrderDetail() {
           </Block>
           {o.paymentReference && o.onlineRefundStatus === "REFUND_PENDING" ? <Block title={t("Lahza transaction reference", "مرجع المعاملة في لحظة")}>
             <GText selectable style={[gType.bodySm, { writingDirection: "ltr", paddingVertical: 8 }]}>{o.paymentReference}</GText>
+            <AdminRefundAction order={o} reload={state.reload} />
           </Block> : null}
           {o.fulfilment === "DELIVERY" ? (
             <Section title={t("Map", "الخريطة")}>

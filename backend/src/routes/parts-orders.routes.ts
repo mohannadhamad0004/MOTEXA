@@ -8,13 +8,13 @@ import { requireApprovedProvider } from "../services/provider-onboarding.js";
 import { notify } from "../services/provider-onboarding.js";
 import { FINAL, ORDER_STATUSES, OrderError, OrderStatus, courierPing, customerCanCancel, customerCancel, livePoint, parsePlace, placeOrder, shopMove, shopNext } from "../services/parts-orders.js";
 import { isShopVisible, shopVisibleOrders } from "../services/parts-order-shared.js";
-import { PAYMENT_NOT_COMPLETED, confirmCustomerPayment, confirmReference, expirePayments, startPayment, switchToCash } from "../services/parts-order-payments.js";
+import { MAX_AUTOMATIC_REFUND_RETRIES, PAYMENT_NOT_COMPLETED, confirmCustomerPayment, confirmReference, expirePayments, reconcileRefund, startPayment, switchToCash } from "../services/parts-order-payments.js";
 import { CALLBACK_PATH, lahzaConfig, verifyWebhookSignature } from "../services/payments/lahza.js";
 
 // Parts orders for pickup or delivery by the owner.
 //  - /api/catalog/orders/*        CUSTOMER, only their own orders.
 //  - /api/parts/me/orders/*       PARTS_PROVIDER of an approved shop, only that shop's orders.
-//  - /api/parts/admin/orders/*    Parts admins, read only.
+//  - /api/parts/admin/orders/*    Parts admins, including refund reconciliation.
 // Privacy: the shop sees the customer's FIRST name, the area and (delivery) the pin + note; never the email or phone.
 // Mounted before the global JSON parser, so each write route parses its own (small) body.
 const router = Router();
@@ -39,7 +39,7 @@ const BUCKET: Record<string, OrderStatus[]> = {
 
 const include = {
   items: true,
-  onlinePayment: { select: { status: true, reference: true } },
+  onlinePayment: { select: { status: true, reference: true, refundSubmission: true, refundRequestedAt: true, refundAutoRetries: true, refundLastError: true } },
   shop: { select: { id: true, userId: true, shopName: true, shopNameAr: true, city: true, address: true, locationAddress: true, workingHours: true, baseLat: true, baseLng: true } },
   customer: { select: { id: true, fullName: true } },
 } satisfies Prisma.PartsOrderInclude;
@@ -103,7 +103,13 @@ const forShop = (o: Row, unread = 0) => ({
   next: shopNext(o.status, o.fulfilment),
 });
 const forAdmin = (o: Row) => ({ ...common(o, 0), shop: shopInfo(o), customer: { firstName: firstName(o.customer.fullName) },
-  onlineRefundStatus: onlineRefundStatus(o), shopCanSee: isShopVisible(o), paymentReference: o.onlinePayment?.reference ?? null });
+  onlineRefundStatus: onlineRefundStatus(o), shopCanSee: isShopVisible(o), paymentReference: o.onlinePayment?.reference ?? null,
+  refund: o.onlinePayment?.status === "REFUND_PENDING" ? {
+    lastError: o.onlinePayment.refundLastError,
+    needsAction: o.onlinePayment.refundSubmission === "REJECTED" && o.onlinePayment.refundAutoRetries >= MAX_AUTOMATIC_REFUND_RETRIES,
+    unconfirmed: !!o.onlinePayment.refundRequestedAt && (o.onlinePayment.refundSubmission === null || o.onlinePayment.refundSubmission === "UNKNOWN"),
+  } : null,
+});
 
 /** Chat lines in the shape of the app's chat screen: shop owner = PROVIDER, customer = ADMIN, status lines = SYSTEM. */
 async function chatOf(orderId: string, customerId: string) {
@@ -396,7 +402,7 @@ router.put("/parts/me/delivery", ...shopSide, async (req, res) => {
 });
 
 // =====================================================================
-// Parts admins (read only)
+// Parts admins
 // =====================================================================
 router.get("/parts/admin/orders", ...admin, async (req, res) => {
   try {
@@ -432,6 +438,18 @@ router.get("/parts/admin/orders/:id", ...admin, async (req, res) => {
     return res.json({ success: true, order: forAdmin(o), messages: await chatOf(o.id, o.customerId) });
   } catch (e) {
     return send(res, e, "Admin order error");
+  }
+});
+
+router.post("/parts/admin/orders/:id/refund/retry", ...admin, async (req, res) => {
+  try {
+    const orderId = id(req.params.id);
+    await reconcileRefund(orderId, res.locals.authUser.id);
+    const order = await prisma.partsOrder.findUnique({ where: { id: orderId }, include });
+    if (!order) throw new OrderError(404, "Order not found.");
+    return res.json({ success: true, order: forAdmin(order) });
+  } catch (e) {
+    return send(res, e, "Admin refund retry error");
   }
 });
 

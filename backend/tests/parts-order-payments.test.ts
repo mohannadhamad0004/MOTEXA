@@ -19,6 +19,10 @@ const attempts = new Map<string, { amount: number; currency: string }>();
 const verifyChanges = new Map<string, Record<string, unknown>>();
 let refundStatus = "processed";
 let refundError = false;
+let refundExists = false;
+let rejectRefund = false;
+let refundNetworkError = false;
+let refundLookupError = false;
 let server: Server;
 let base: string;
 let customer: string;
@@ -87,13 +91,17 @@ before(async () => {
       const charged = { ...attempts.get(reference)!, ...change };
       if (init?.method === "GET") {
         assert.equal(url.searchParams.get("reference"), charged.reference ?? reference);
-        return jsonData([{ transaction: "13", amount: String(charged.amount), currency: charged.currency, domain, status: refundStatus }]);
+        if (refundLookupError) return Response.json({ status: false }, { status: 502 });
+        return jsonData(refundExists ? [{ transaction: "13", amount: String(charged.amount), currency: charged.currency, domain, status: refundStatus }] : []);
       }
       totalCalls.refund++;
       assert.deepEqual(JSON.parse(String(init?.body)), {
         transaction: charged.reference && charged.reference !== reference ? "13" : reference,
         currency: charged.currency,
       });
+      if (rejectRefund) return Response.json({ status: false, message: `Currency rejected for ${TEST_KEY}` }, { status: 400 });
+      if (refundNetworkError) throw new TypeError("fetch failed");
+      refundExists = true;
       if (refundError) return Response.json({ status: false }, { status: 502 });
       return jsonData({ transaction: { id: 13, reference: charged.reference ?? reference }, domain, amount: charged.amount, currency: charged.currency, status: refundStatus });
     }
@@ -110,6 +118,10 @@ beforeEach(() => {
   verifyChanges.clear();
   refundStatus = "processed";
   refundError = false;
+  refundExists = false;
+  rejectRefund = false;
+  refundNetworkError = false;
+  refundLookupError = false;
   Object.assign(totalCalls, { initialize: 0, verify: 0, refund: 0 });
 });
 
@@ -368,4 +380,96 @@ test("switch to cash keeps a late charge attached for refund while the cash orde
   const { order: latest } = await (await request(orderDetail(o.id), customer)).json();
   assert.equal(latest.paymentStatus, "NOT_REQUIRED");
   assert.equal(latest.onlineRefundStatus, "REFUND_PENDING");
+});
+
+const retryPath = (id: string) => `/parts/admin/orders/${id}/refund/retry`;
+const retryAsAdmin = (id: string) => request(retryPath(id), admin, "POST");
+const passRetryDelay = (id: string) => prisma.partsOrderPayment.update({ where: { orderId: id },
+  data: { refundRequestedAt: new Date(Date.now() - 6 * 60_000), nextCheckAt: new Date() } });
+
+async function rejectPaidOrder() {
+  const order = await place();
+  const { reference } = await open(order.id);
+  verifyChanges.set(reference, { status: "success" });
+  await webhook(reference);
+  const response = await request(`/parts/me/orders/${order.id}/status`, owner, "POST", { to: "REJECTED", reason: "Part unavailable" });
+  assert.equal(response.status, 200);
+  return order.id as string;
+}
+
+test("an existing refund blocks submission while processing and settles when processed", async () => {
+  refundExists = true;
+  refundStatus = "processing";
+  const id = await rejectPaidOrder();
+  assert.equal((await payment(id)).status, "REFUND_PENDING");
+  assert.equal((await retryAsAdmin(id)).status, 200);
+  assert.equal(totalCalls.refund, 0);
+  refundExists = false;
+  assert.equal((await retryAsAdmin(id)).status, 200);
+  assert.equal(totalCalls.refund, 0);
+  refundExists = true;
+  refundStatus = "processed";
+  assert.equal((await (await retryAsAdmin(id)).json()).order.paymentStatus, "REFUNDED");
+  assert.equal(totalCalls.refund, 0);
+});
+
+test("Parts Admin can retry a confirmed rejection once across concurrent requests", async () => {
+  rejectRefund = true;
+  const id = await rejectPaidOrder();
+  assert.equal((await payment(id)).refundSubmission, "REJECTED");
+  assert.equal((await payment(id)).refundLastError, "Currency rejected for [redacted]");
+  assert.equal((await request(retryPath(id), customer, "POST")).status, 403);
+  assert.equal((await request(retryPath(id), owner, "POST")).status, 403);
+  assert.equal((await (await request(orderDetail(id), customer)).json()).order.refund, undefined);
+  await passRetryDelay(id);
+  rejectRefund = false;
+  const responses = await Promise.all([retryAsAdmin(id), retryAsAdmin(id)]);
+  assert.ok(responses.every(r => r.status === 200));
+  assert.equal(totalCalls.refund, 2);
+  assert.equal((await payment(id)).status, "REFUNDED");
+  const adminId = jwt.decode(admin, { json: true })!.sub;
+  assert.equal(await prisma.auditLog.count({ where: { targetId: id, actorId: adminId, action: "PARTS_PAYMENT_REFUND_ATTEMPTED" } }), 1);
+  const { orders } = await (await request("/parts/admin/orders?paymentStatus=REFUND_PENDING", admin)).json();
+  assert.ok(!orders.some((o: { id: string }) => o.id === id));
+});
+
+test("automatic retries wait and stop after three confirmed rejections while the admin can act", async () => {
+  rejectRefund = true;
+  const id = await rejectPaidOrder();
+  await reconcileRefund(id);
+  assert.equal(totalCalls.refund, 1);
+  for (let retry = 1; retry <= 3; retry++) {
+    await passRetryDelay(id);
+    await Promise.all([reconcileRefund(id), reconcileRefund(id)]);
+    assert.equal(totalCalls.refund, retry + 1);
+  }
+  assert.equal((await payment(id)).nextCheckAt, null);
+  const { orders } = await (await request("/parts/admin/orders?paymentStatus=REFUND_PENDING", admin)).json();
+  const order = orders.find((o: { id: string }) => o.id === id);
+  assert.equal(order.refund.needsAction, true);
+  await passRetryDelay(id);
+  await reconcileRefund(id);
+  assert.equal(totalCalls.refund, 4);
+  rejectRefund = false;
+  assert.equal((await (await retryAsAdmin(id)).json()).order.paymentStatus, "REFUNDED");
+  assert.equal(totalCalls.refund, 5);
+});
+
+test("an unavailable lookup blocks submission and an unknown network result cannot be retried blindly", async () => {
+  refundLookupError = true;
+  const id = await rejectPaidOrder();
+  assert.equal(totalCalls.refund, 0);
+  assert.equal((await retryAsAdmin(id)).status, 502);
+  refundLookupError = false;
+  refundNetworkError = true;
+  await retryAsAdmin(id);
+  assert.equal((await payment(id)).refundSubmission, "UNKNOWN");
+  refundNetworkError = false;
+  await passRetryDelay(id);
+  await retryAsAdmin(id);
+  await reconcileRefund(id);
+  assert.equal(totalCalls.refund, 1);
+  refundExists = true;
+  assert.equal((await (await retryAsAdmin(id)).json()).order.paymentStatus, "REFUNDED");
+  assert.equal(totalCalls.refund, 1);
 });

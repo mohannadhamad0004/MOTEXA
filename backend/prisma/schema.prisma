@@ -851,6 +851,12 @@ model PartsOrder {
   @@index([payment, status, createdAt])
 }
 
+enum RefundSubmission {
+  REJECTED
+  UNKNOWN
+  EXISTS
+}
+
 model PartsOrderPayment {
   id                 String        @id @default(uuid())
   orderId            String        @unique
@@ -871,6 +877,10 @@ model PartsOrderPayment {
   refundAmountMinor  Int?
   refundCurrency     String?
   refundRequestedAt  DateTime?
+  refundSubmission   RefundSubmission?
+  refundAttemptCount Int           @default(0)
+  refundAutoRetries  Int           @default(0)
+  refundLastError    String?
   nextCheckAt        DateTime?
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
