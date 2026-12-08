@@ -1,3 +1,4 @@
+import { ACCESSORY_FIT_UNAVAILABLE, CAR_3D_UNAVAILABLE } from "../car3d/availabilityText";
 // Feature 2 on the customer's product page: "View on my car" (published part + a 3D model of the customer's fitting generation),
 // "This part doesn't fit your <car>", and the always-visible "Installed look" gallery (drag-to-spin when the shop gave a 360° set).
 import { router } from "expo-router";
@@ -76,8 +77,8 @@ export function ProductAccessory3D({ productId, car, onPreview }: { productId: s
     {parts.length > 1 ? <View style={[row, { marginTop: 12 }]}><Badge label={`3D · ${t("Front + rear", "أمامي + خلفي")}`} tone="neutral" /></View> : null}
     {!onPreview?<View style={{gap:10,marginTop:12}}>
       {viewable&&parts.some(x=>x.model)?<GButton icon="cube-outline" label={t("View on my car","اعرضها على سيارتي")} onPress={()=>router.push({pathname:"/customer/car3d",params:{product:productId}})}/>:<>
-        <Note>{!parts.some(x=>x.model)?customerThreeDReason("NO_ACCESSORY_3D",t):chosen?.reason==="NO_VEHICLE_3D"?t("3D for your car is not available yet.","العرض ثلاثي الأبعاد لسيارتك غير متاح بعد."):t("Not available in 3D for your car yet","غير متاح بالثلاثي الأبعاد لسيارتك بعد")}</Note>
-        {chosen?.reason==="NO_VEHICLE_3D"?<GButton variant="secondary" label={t("Request my car in 3D","طلب سيارتي ثلاثية الأبعاد")} onPress={()=>router.push({pathname:"/customer/vehicle-requests/[id]",params:{id:"new",garageCarId:chosen.carId}} as never)}/>:!chosen?<GButton variant="secondary" label={t("Open Garage","فتح الكراج")} onPress={()=>router.push("/customer/garage" as never)}/>:null}
+        <Note>{chosen?.reason === "NO_VEHICLE_3D" ? t(...CAR_3D_UNAVAILABLE) : chosen ? t(...ACCESSORY_FIT_UNAVAILABLE) : customerThreeDReason("NO_ACCESSORY_3D", t)}</Note>
+        {!chosen?<GButton variant="secondary" label={t("Open Garage","فتح الكراج")} onPress={()=>router.push("/customer/garage" as never)}/>:null}
       </>}
       {choices.error?<Note tone="danger">{t("Could not check your Garage. Refresh to retry.","تعذّر فحص كراجك. حدّث لإعادة المحاولة.")}</Note>:null}
     </View>:null}

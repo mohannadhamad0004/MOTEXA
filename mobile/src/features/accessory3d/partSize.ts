@@ -1,3 +1,4 @@
+// REMOVED FROM UX (Dec 2026) – delete after the defense
 // Measured part size (8-point shape in the part-map editor) and its check against the shop's "Real size".
 import type { AccessoryType, PartLabel } from "../car3d/modelConfig";
 

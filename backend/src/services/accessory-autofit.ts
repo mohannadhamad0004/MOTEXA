@@ -45,13 +45,13 @@ const partRevision = (key: string | null) => {
 /** The car as the app sees it: file + runtime config (zones, confirmed part map). */
 async function carRevision(key: string, type: string): Promise<string | null> {
   const { modelWithZones } = await import("./accessory3d.js"); // lazy: accessory3d imports this module
-  const sha = modelFileSha(key), m = await modelWithZones(key);
+  const sha = modelFileSha(key), m = await modelWithZones(key, prisma, type);
   return sha && m ? revisionOf(sha, m, type) : null;
 }
 /** carRevision for many cars at once (one batched config read). */
 async function carRevisions(keys: string[], type: string): Promise<Map<string, string | null>> {
   const { modelsWithZones } = await import("./accessory3d.js");
-  const models = await modelsWithZones(keys), out = new Map<string, string | null>();
+  const models = await modelsWithZones(keys, type), out = new Map<string, string | null>();
   for (const key of new Set(keys)) { const sha = modelFileSha(key), m = models.get(key); out.set(key, sha && m ? revisionOf(sha, m, type) : null); }
   return out;
 }
@@ -199,7 +199,7 @@ export async function fitEligibility(accessoryId:string,generationId:string,priv
   if(!a)return no("NO_ACCESSORY_3D");
   if(a.accessoryType==="FRONT_BUMPER"||a.accessoryType==="REAR_BUMPER"){
     const map=await tx.carPartMap.findUnique({where:{model3dKey:g.model3dKey}});
-    const space=bumperSpace(map,g.model3dKey,a.accessoryType);if(space!=="PART_MAP"&&space!=="CUT")return no("PART_MAP_STALE"); // cut mode = usable on this car only
+    if(bumperSpace(map,g.model3dKey,a.accessoryType)!=="PART_MAP")return no("PART_MAP_STALE");
   }
   const r=await tx.accessoryAutoFit.findUnique({where:{accessoryId_generationId:{accessoryId,generationId}}});
   if(!r||r.model3dKey!==g.model3dKey||typeOf(r.fit)!==a.accessoryType||!validFit(r.fit)||!await currentFit(r,privateModelPath))return no("FIT_NOT_READY");
@@ -258,7 +258,7 @@ async function computeFitRows(accessoryId: string): Promise<RowSet> {
     const key = g.model3dKey!, r = fits.get(g.id) ?? null;
     const isCurrent = !!r && r.model3dKey === key && typeOf(r.fit) === type && r.fitVersion === version && validFit(r.fit, version) && r.partRevision === partRev && r.carRevision === revs.get(key);
     let blockedCode: string | null = null;
-    if (isCurrent && bumper && !(r!.fit as { failed?: string }).failed) { const space = bumperSpace(mapOf.get(key) ?? null, key, type); if (space !== "PART_MAP" && space !== "CUT") blockedCode = "PART_MAP_STALE"; }
+    if (isCurrent && bumper && !(r!.fit as { failed?: string }).failed && bumperSpace(mapOf.get(key) ?? null, key, type) !== "PART_MAP") blockedCode = "PART_MAP_STALE";
     const st = fitStatus({ row: r, isCurrent, blockedCode });
     return { generationId: g.id, make: g.vehicle.make, makeAr: g.vehicle.makeAr || g.vehicle.make, model: g.vehicle.model, modelAr: g.vehicle.modelAr || g.vehicle.model, code: g.code,
       nameEn: g.nameEn, nameAr: g.nameAr, yearFrom: g.yearFrom, yearTo: g.yearTo, model3dKey: key, photoUrl: g.photoUrl ?? null, bodyType: g.bodyType ?? g.vehicle.bodyType ?? null, status: st.status, reason: st.reason,

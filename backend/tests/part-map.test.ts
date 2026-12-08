@@ -2,17 +2,46 @@
 // of the EXACT served file. Uses a throwaway row for a key with no file, plus a temporary copy of an active model's file.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import express from "express";
+import jwt from "jsonwebtoken";
 import { copyFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { prisma } from "../src/prisma.js";
 import { REPO_ROOT } from "../src/services/vehicle3d-catalog.js";
-import { confirmedPartMaps, createPartMapService, modelFileSha, parsePartMap } from "../src/services/car-part-map.js";
+import { bumperSpace, confirmedPartMaps, createPartMapService, modelFileSha, parsePartMap } from "../src/services/car-part-map.js";
+import { createAccessory3DRouter } from "../src/routes/accessory3d.routes.js";
 
 const KEY = "test-part-map-tmp", FILE = path.join(REPO_ROOT, "backend/public/3d", `${KEY}.glb`), SRC = path.join(REPO_ROOT, "backend/public/3d/peugeot-308-2nd-gen-t9.glb");
 const pieces = [{ id: "m1c0", name: "body", mat: "paint", tris: 900, b: [0.15, 0.7, 0.01, 0.85, 0.8, 0.08] }, { id: "m1c1", name: "body", mat: "paint", tris: 900, b: [0, 0, 0, 1, 1, 1] }];
 const service = createPartMapService();
 const cleanup = async () => { rmSync(FILE, { force: true }); await prisma.carPartMap.deleteMany({ where: { model3dKey: KEY } }); await prisma.auditLog.deleteMany({ where: { targetId: KEY } }); };
 after(async () => { await cleanup(); await prisma.$disconnect(); });
+
+test("the retired cut and size endpoints return 410 to Parts Admin", async () => {
+  const admin = await prisma.user.findUniqueOrThrow({ where: { email: "admin.parts@motexa.test" } });
+  const token = jwt.sign({ sessionVersion: admin.sessionVersion }, process.env.JWT_SECRET!, { subject: admin.id, expiresIn: "2m" });
+  const app = express();
+  app.use("/api", createAccessory3DRouter());
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>(resolve => server.once("listening", resolve));
+  try {
+    for (const action of ["cuts", "sizes"]) {
+      const response = await fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/api/admin/parts/part-maps/${KEY}/${action}/REAR_BUMPER`,
+        { method: "PUT", headers: { Authorization: `Bearer ${token}` } });
+      assert.equal(response.status, 410);
+      assert.equal((await response.json()).message, "This feature was removed");
+    }
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
+
+test("a saved cut cannot make a rear bumper eligible without a confirmed mesh map", () => {
+  const model3dKey = "bmw-3-series-e36";
+  const sha = modelFileSha(model3dKey)!;
+  const row = { modelSha256: sha, confirmedAt: null, map: null, cuts: { REAR_BUMPER: { sha, pts: Array(8).fill([0, 0, 0]) } } };
+  assert.equal(bumperSpace(row, model3dKey, "REAR_BUMPER"), "MISSING");
+});
 
 test("parsePartMap: known labels, existing pieces, one label per piece", () => {
   const ids = new Set(["m1c0", "m1c1"]);

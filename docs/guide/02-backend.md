@@ -289,4 +289,5 @@ at most 60 items per owner, and are served at `/api/catalog/provider-media/:id`.
 | `sketchfab-client.ts` | Sketchfab URL parsing, license check (CC0 / CC BY / CC BY-SA only), download |
 | `generation-runtime.ts` | mock vs real mode, the paid-generation switch |
 | `vehicle3d-*.ts` (15 files) | customer car models: submissions, generation worker, validation, preparation, promotion into the catalog, revisions, imports, archive reader, private / public assets, management |
-| `vehicle-taxonomy.ts`, `vehicle-catalog-requests.ts` | managed brands / models / generations and the customer "request my car" flow |
+| `vehicle-taxonomy.ts` | managed brands, models and generations |
+| `vehicle-catalog-requests.ts`, `vehicle3d-submissions.ts` | retained code for the retired car generation flow |

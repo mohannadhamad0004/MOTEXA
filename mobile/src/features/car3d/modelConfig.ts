@@ -17,7 +17,8 @@ export const PART_LABELS=["FRONT_BUMPER","REAR_BUMPER","SPOILER","SIDE_SKIRTS","
 export type PartLabel=typeof PART_LABELS[number];
 /** A confirmed part map: label -> piece ids "m<mesh>c<component>" of one exact model file. */
 export type PartMap=Partial<Record<PartLabel,string[]>>;
-/** Cut mode: a bumper merged into the body, drawn by the Parts Admin as 8 world points (metres); the viewer clips the car inside their hull.
+// REMOVED FROM UX (Dec 2026) – delete after the defense
+/** Historical cut mode: a bumper merged into the body, drawn by the Parts Admin as 8 world points (metres).
  *  sideGrow (metres, 0-0.2) = the admin's extra "Corner grow" on the bumper's two side faces. */
 export const CUT_LABELS=["FRONT_BUMPER","REAR_BUMPER"] as const;
 export type PartCut={pts:number[][];sideGrow?:number};
@@ -73,7 +74,7 @@ export function parseCarModel(v:unknown):CarModel|null{
 /** This exact function is used by the native/WebView path and protocol tests/audit. */
 export function modelForViewer(m:CarModel){
   return {lengthM:m.lengthM,preRotateX:m.preRotateX,rotateY:m.rotateY,groundOffset:m.groundOffset,paintNodes:m.paintNodes,paintMaterials:m.paintMaterials,bakedPaint:m.bakedPaint,
-    centerX:m.centerX,keepBox:m.keepBox,zones:m.zones,partMap:m.partMap,...(m.partCuts?{partCuts:m.partCuts}:{}),...(m.rimProposal?{rimProposal:m.rimProposal}:{})};
+    centerX:m.centerX,keepBox:m.keepBox,zones:m.zones,partMap:m.partMap,...(m.rimProposal?{rimProposal:m.rimProposal}:{})};
 }
 /** A published shop accessory file (content-addressed, served under /api/3d/ only while its product is PUBLISHED). */
 export const ACCESSORY_FILE=/^accessories\/acc-[a-f0-9]{16}\.glb$/;

@@ -1,5 +1,7 @@
 # Managed vehicle catalog and customer missing-car workflow
 
+**Historical workflow.** Since December 2026, the app uses licensed imports for car models and the car photo submission routes return HTTP 410. [Removed features](../guide/05-features.md#53-part-maps-so-a-bumper-can-replace-the-stock-bumper)
+
 The current taxonomy/publication split, revision management, accessory lifecycle and validation results are documented in [WORKFLOW-REPAIR.md](WORKFLOW-REPAIR.md). Earlier phase results below are historical.
 
 Parts Admin can also use **Vehicle catalog → Import from Sketchfab**. Source inspection, private persistent preparation, review, attribution, publication and the live Volkswagen Beetle result are documented in [SKETCHFAB-IMPORT.md](SKETCHFAB-IMPORT.md). Published imports reach matching Garage vehicles through the same normal runtime catalog and **My car in 3D** path. The current library has 22 published models; the older baseline counts below are historical.

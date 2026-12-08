@@ -1,5 +1,31 @@
 import {test,after} from "node:test";
 import assert from "node:assert/strict";
+import { schedule3DWorkers } from "../src/services/vehicle3d-generation.js";
+
+test("the shared 3D scheduler runs Sketchfab imports, Meshy accessory jobs and bulk fits", async t => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const calls: string[] = [];
+  const job = (name: string) => async () => { calls.push(name); };
+  const stop = schedule3DWorkers({
+    importVehicle: job("sketchfab"),
+    generateAccessory: job("meshy accessory"),
+    fitAccessories: job("bulk fit"),
+  });
+  try {
+    t.mock.timers.tick(3000);
+    await Promise.resolve();
+    assert.deepEqual(calls, ["bulk fit"]);
+    t.mock.timers.tick(2000);
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(calls, ["bulk fit", "sketchfab", "meshy accessory"]);
+    stop();
+    t.mock.timers.tick(10000);
+    assert.equal(calls.length, 3);
+  } finally {
+    stop();
+  }
+});
 import {randomUUID} from "node:crypto";
 import {existsSync,readFileSync,readdirSync,unlinkSync,rmSync} from "node:fs";
 import path from "node:path";
@@ -100,7 +126,7 @@ test("real job lifecycle is idempotent, survives processor restart, downloads/pr
   await assert.rejects(f.service.submit(f.uid,f.id,false));await f.service.submit(f.uid,f.id,true);
   const result=await f.service.approve(f.admin,f.id,{notes:"All photos and orientation verified",visuallyVerified:true,modelRevision:ready.modelRevision});assert.equal(result.status,"APPROVED");
   const publicText=JSON.stringify(readManifest());assert.ok(!publicText.includes(task));assert.ok(!publicText.includes(f.uid));assert.ok(!publicText.includes(f.id));
-  const app=express();app.use("/api",createVehicle3DRouter(f.service,{auth:(_req,res,next)=>{res.locals.authUser={id:f.admin,role:"ADMIN",status:"ACTIVE"};next();},customer:(_req,_res,next)=>next(),admin:(_req,_res,next)=>next()}));
+  const app=express();app.use("/api",createVehicle3DRouter({auth:(_req,res,next)=>{res.locals.authUser={id:f.admin,role:"ADMIN",status:"ACTIVE"};next();},customer:(_req,_res,next)=>next(),admin:(_req,_res,next)=>next()}));
   const server=app.listen(0,"127.0.0.1");await new Promise<void>(r=>server.once("listening",r));
   try{const response=await fetch(`http://127.0.0.1:${(server.address()as{port:number}).port}/api/catalog/3d-models`);const catalog=await response.json()as any;
     assert.ok(catalog.models.some((m:any)=>m.key===result.approvedModel3dKey));assert.match(catalog.revision,/^[a-f0-9]{64}$/);assert.ok(!JSON.stringify(catalog).includes(task));

@@ -1,3 +1,4 @@
+// REMOVED FROM UX (Dec 2026) – delete after the defense
 import {router,useLocalSearchParams,type Href} from "expo-router";
 import {useEffect,useState} from "react";
 import {View} from "react-native";

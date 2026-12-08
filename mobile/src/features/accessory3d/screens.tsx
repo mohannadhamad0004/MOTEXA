@@ -22,7 +22,6 @@ import { refreshRuntimeModels, useCatalogModelKey } from "../car3d/runtimeModels
 import { normalizeNumberText } from "../../core/constants/numbers";
 import { ACCESSORY_TYPE_LABELS, FIT_STATE_LABELS, type FitState, KIT_PART_TYPE, PREVIEW_VIEWS, REPLACES_STOCK, STATUS_LABELS, adminAccessoryApi, isBumper, shopAccessoryApi, sizeField, typesForCategory, type KitPart,
   type Accessory, type AccessoryStatus, type AutoFitRow, type PartMapDetail, type PartMapListItem, type Preview, type ZoneBox, RIM_FINISHES, RIM_FINISH_LABELS, type RimFinish } from "./api";
-import { shapeSize } from "./partSize";
 import { NO_ADJUST, type FitAdjust } from "../car3d/car3d";
 import { GateSummary } from "./gate";
 import { ThreeDRequestsList } from "../department/partsAdmin";
@@ -531,18 +530,7 @@ const USED_BY: Record<PartLabel, [string, string]> = {
   SPOILER: ["wing / spoiler", "الجناح / السبويلر"], SIDE_SKIRTS: ["side skirts", "التنانير الجانبية"], MIRRORS: ["mirror covers", "أغطية المرايا"],
   WHEELS: ["rims (tyre-named pieces stay)", "الجنوط (تبقى القطع المسماة إطارًا)"], ROOF_RAILS: ["roof rack", "حامل السقف"],
 };
-/** The 8 points of a shape, in order: 4 where the part meets the car, then 4 on its outer edge. */
-const SHAPE_STEPS: [string, string][] = [
-  ["seam with the car, far left (e.g. the wheel-arch seam).", "خط التقاء القطعة بالسيارة، أقصى اليسار (مثل خط قوس العجلة)."],
-  ["seam with the car, top left (bonnet / boot line or light).", "خط التقاء القطعة بالسيارة، أعلى اليسار (خط غطاء المحرك / الصندوق أو الضوء)."],
-  ["seam with the car, top right (bonnet / boot line or light).", "خط التقاء القطعة بالسيارة، أعلى اليمين (خط غطاء المحرك / الصندوق أو الضوء)."],
-  ["seam with the car, far right (e.g. the wheel-arch seam).", "خط التقاء القطعة بالسيارة، أقصى اليمين (مثل خط قوس العجلة)."],
-  ["outer edge, bottom left corner of the part.", "الحافة الخارجية، الزاوية السفلية اليسرى للقطعة."],
-  ["outer edge, bottom right corner of the part.", "الحافة الخارجية، الزاوية السفلية اليمنى للقطعة."],
-  ["outer edge, the part's outermost point on the left.", "الحافة الخارجية، أبعد نقطة للقطعة على اليسار."],
-  ["outer edge, the part's outermost point on the right.", "الحافة الخارجية، أبعد نقطة للقطعة على اليمين."],
-];
-export const fmtSize = (z: { widthMm: number; heightMm: number; depthMm: number }) => `${z.widthMm} × ${z.heightMm} × ${z.depthMm}`;
+// REMOVED FROM UX (Dec 2026) – delete after the defense: eight-point sizing and cut controls.
 const fromProposal = (d: PartMapDetail): PartMap => d.map ?? Object.fromEntries(Object.entries(d.proposal ?? {}).map(([k, v]) => [k, v!.ids]));
 function PartMapEditor({ carKey: key }: { carKey: string }) {
   const { t } = useL(); const { g, row, align } = useGarageTheme();
@@ -560,86 +548,15 @@ function PartMapEditor({ carKey: key }: { carKey: string }) {
     for (const L of PART_LABELS) { const ids = (d[L] ?? []).filter(x => x !== id); if (L === label && !was) ids.push(id); if (ids.length) next[L] = ids; }
     return next;
   });
-  // shape mode: 8 taps on the car (4 seams with the car, then 4 on the part's outer edge) make a convex shape; "add / remove pieces inside"
-  // changes this label; each shape can be undone. The 8 points also give the part's real size (saved per label).
-  const [boxMode, setBoxMode] = useState(false), [turning, setTurning] = useState(false), [missed, setMissed] = useState(false), [pts, setPts] = useState<number[][]>([]), [inside, setInside] = useState<string[] | null>(null), [undo, setUndo] = useState<PartMap[]>([]);
-  // a bigger view: full screen (same label + points), and "Reset view" after zooming / panning / turning
   const [full, setFull] = useState(false), [resetView, setResetView] = useState(0);
-  useEffect(() => { setPts([]); setInside(null); setUndo([]); }, [key]);
-  const addPt = (p: number[]) => { setMissed(false); setInside(null); setPts(a => a.length >= 8 ? [p] : [...a, p]); };
-  const size = shapeSize(pts), saved = detail?.sizes?.[label];
-  // cut mode (WAY 2): a bumper merged into the body is drawn with the 8 points and cut out of the car while a replacement is on
-  const cutLabel = label === "FRONT_BUMPER" || label === "REAR_BUMPER" ? label : null, cutOn = !!(cutLabel && detail?.cuts?.[cutLabel]);
-  const merged = !!cutLabel && detail?.gate?.limited?.[cutLabel] === "NOT_SEPARATE";
-  const setCut = (on: boolean) => { if (!cutLabel || !detail) return; void work(async () => { const cuts = await adminAccessoryApi.savePartCut(detail.key, cutLabel, { pts: on ? pts : null }); setDetail(d => d && { ...d, cuts }); }); };
-  const applyBox = (add: boolean) => { if (!inside) return; const ids = new Set(inside); setUndo(u => [...u.slice(-19), draft]); setDraft(d => {
-    const next: PartMap = {};
-    for (const L of PART_LABELS) { let l = d[L] ?? []; if (add || L === label) l = l.filter(x => !ids.has(x)); if (add && L === label) l = [...l, ...inside]; if (l.length) next[L] = l; }
-    return next;
-  }); setPts([]); setInside(null); };
-  // "Corner grow" (whole cm, saved on each tap) and the live preview: the editor's car is cut exactly as the customer's viewer cuts it
-  const savedCut = cutLabel ? detail?.cuts?.[cutLabel] : undefined, [grow, setGrow] = useState(0), [preview, setPreview] = useState(false);
-  useEffect(() => { setGrow(Math.round((savedCut?.sideGrow ?? 0) * 100)); }, [savedCut]);
-  useEffect(() => { setPreview(false); }, [key, label]);
-  const changeGrow = (d: number) => { if (!cutLabel || !detail) return; const next = Math.min(20, Math.max(0, grow + d)); if (next === grow) return; setGrow(next);
-    void work(async () => { const cuts = await adminAccessoryApi.savePartCut(detail.key, cutLabel, { sideGrowCm: next }); setDetail(x => x && { ...x, cuts }); }); };
-  const cutPreview = useMemo(() => preview && cutLabel && savedCut ? { label: cutLabel, pts: savedCut.pts, ...(grow ? { sideGrow: grow / 100 } : {}) } : null, [preview, cutLabel, savedCut, grow]);
-  const partEdit = useMemo(() => ({ label, labels: draft, boxPts: boxMode ? pts : null, boxTurn: boxMode && turning, resetView, cutPreview }), [label, draft, boxMode, pts, turning, resetView, cutPreview]);
+  const partEdit = useMemo(() => ({ label, labels: draft, resetView }), [label, draft, resetView]);
   const changed = !!detail && JSON.stringify(draft) !== JSON.stringify(detail.map ?? null);
   const statusText = (st: string) => st === "confirmed" ? t("Confirmed: used for customers", "مؤكدة: تُستخدم للعملاء") : st === "proposed" ? t("Proposed: not used yet (zones until confirmed)", "مقترحة: غير مستخدمة بعد (المناطق حتى التأكيد)")
-    : st === "single" ? t("One piece (AI / scan model): accessories use the zone cut", "قطعة واحدة (نموذج ذكاء اصطناعي / مسح): تستخدم الإكسسوارات قص المناطق")
+    : st === "single" ? t("This model has no separate pieces to label.", "لا يحتوي هذا النموذج على قطع منفصلة يمكن تسميتها.")
     : st === "stale" ? t("The model file changed: splitting again…", "تغيّر ملف النموذج: جارٍ التقسيم من جديد…") : t("Splitting into parts… pull to refresh", "جارٍ التقسيم إلى قطع… اسحب للتحديث");
   const usable = detail?.status === "proposed" || detail?.status === "confirmed";
-  // one viewer at a time (inline or full screen): both read the same label + points, so switching keeps them
-  const viewer = (style: object) => car ? <Car3DView model={car} assetLoader={assetLoader} color="#c3c7cc" bg={g.cardSoft} partEdit={partEdit} onPick={pick} onPieces={setPieces} onBoxPoint={addPt} onBoxIds={setInside} onBoxMiss={() => setMissed(true)} interactive style={style} /> : null;
-  const boxControls = <>
-            {merged || cutOn ? <View style={{ gap: 8 }}>
-              {merged ? <Note tone="warning">{t(`This car's ${t(...PART_LABEL_NAMES[label]).toLowerCase()} isn't a separate piece. Draw it with 8 points to use cut mode.`, `${t(...PART_LABEL_NAMES[label])} في هذه السيارة ليس قطعة منفصلة. ارسمه بـ 8 نقاط لاستخدام وضع القص.`)}</Note> : null}
-              <Check label={t("Cut this region (cut mode)", "قص هذه المنطقة (وضع القص)")} checked={cutOn} disabled={busy || !detail || (!cutOn && pts.length < 8)} onPress={() => setCut(!cutOn)} />
-              <GText soft style={[gType.caption, align]}>{cutOn ? t("Cut mode is on: while a replacement bumper is shown, everything of the car inside the saved shape is cut away (lights, glass, wheels and exhaust stay).", "وضع القص مفعّل: أثناء عرض مصد بديل يُقص كل ما بداخل الشكل المحفوظ من السيارة (تبقى الأضواء والزجاج والعجلات والعادم).")
-                : t("Place all 8 points, then turn this on to save the shape.", "ضع النقاط الثماني ثم فعّل هذا لحفظ الشكل.")}</GText>
-              {cutOn ? <View style={{ gap: 8 }}>
-                <View style={[row, { gap: 10, alignItems: "center", flexWrap: "wrap" }]}>
-                  <GText style={[gType.label, align]}>{t("Corner grow", "توسيع الزوايا")}</GText>
-                  <GButton variant="secondary" label="–" disabled={busy || grow <= 0} onPress={() => changeGrow(-1)} />
-                  <GText style={{ minWidth: 56, textAlign: "center" }}>{`+${grow} ${t("cm", "سم")}`}</GText>
-                  <GButton variant="secondary" label="+" disabled={busy || grow >= 20} onPress={() => changeGrow(1)} />
-                </View>
-                <GText soft style={[gType.caption, align]}>{t("Cuts further at the two ends of the bumper (rounded corners). Turn on the preview to see it.", "يقص أبعد عند طرفي المصد (الزوايا المستديرة). فعّل المعاينة لرؤيته.")}</GText>
-                <Check label={t("Preview the cut on the car", "معاينة القص على السيارة")} checked={preview} onPress={() => setPreview(v => !v)} />
-              </View> : null}
-            </View> : null}
-            <View style={[row, { gap: 8 }]}>
-              <Chip label={t("Tap pieces", "اختيار بالضغط")} on={!boxMode} onPress={() => { setBoxMode(false); setPts([]); setInside(null); }} />
-              <Chip label={t("8-point shape", "شكل من 8 نقاط")} on={boxMode} onPress={() => { setBoxMode(true); setTurning(false); }} />
-            </View>
-            {boxMode ? <View style={{ gap: 8 }}>
-              <View style={[row, { gap: 8 }]}>
-                <Chip label={t("Place points", "وضع النقاط")} on={!turning} onPress={() => setTurning(false)} />
-                <Chip label={t("Turn the car", "تدوير السيارة")} on={turning} onPress={() => setTurning(true)} />
-              </View>
-              {missed && !turning ? <Note tone="warning">{t("That tap missed the car. Tap on the car body.", "لم تقع الضغطة على السيارة. اضغط على جسم السيارة.")}</Note> : null}
-              <Note>{pts.length < 8 ? `${t(`Point ${pts.length + 1} of 8`, `النقطة ${pts.length + 1} من 8`)}: ${t(...SHAPE_STEPS[pts.length]!)} ${turning ? t("Drag to turn the car, then choose Place points.", "اسحب لتدوير السيارة، ثم اختر وضع النقاط.") : t("One tap = one point. Pinch to zoom, drag with two fingers to move the view; to turn the car choose Turn the car.", "ضغطة واحدة = نقطة واحدة. قرّب بإصبعين واسحب بإصبعين لتحريك العرض؛ لتدوير السيارة اختر تدوير السيارة.")}`
-                : `${t("Pieces inside the shape", "القطع داخل الشكل")}: ${inside?.length ?? "…"}. ${t("Tap again to start a new shape.", "اضغط مجددًا لبدء شكل جديد.")}`}</Note>
-              {size ? <View style={{ gap: 8 }}>
-                <GText style={[gType.label, align]}>{`${t("Measured size", "المقاس المقاس")}: ${fmtSize(size)} ${t("(width × height × depth, mm)", "(العرض × الارتفاع × العمق، مم)")}`}</GText>
-                <GButton variant="secondary" icon="resize-outline" label={`${t("Save size for", "حفظ المقاس لـ")} ${t(...PART_LABEL_NAMES[label])}`} disabled={busy || !detail}
-                  onPress={() => void work(async () => { const sizes = await adminAccessoryApi.savePartSize(detail!.key, label, size); setDetail(d => d && { ...d, sizes }); })} />
-              </View> : null}
-              {saved ? <GText soft style={[gType.caption, align]}>{`${t("Saved size", "المقاس المحفوظ")}: ${fmtSize(saved)} ${t("mm", "مم")}`}</GText> : null}
-              <View style={{ gap: 10 }}>
-                <GButton label={t("Add pieces inside", "إضافة القطع داخل الشكل")} disabled={busy || !inside?.length} onPress={() => applyBox(true)} />
-                <GButton variant="secondary" label={t("Remove pieces inside", "إزالة القطع داخل الشكل")} disabled={busy || !inside?.length} onPress={() => applyBox(false)} />
-              </View>
-              <View style={[row, { gap: 10, flexWrap: "wrap" }]}>
-                <GButton flex variant="secondary" label={t("Undo last point", "تراجع عن آخر نقطة")} disabled={!pts.length} onPress={() => { setPts(a => a.slice(0, -1)); setInside(null); }} />
-                <GButton flex variant="secondary" label={t("Clear points", "مسح النقاط")} disabled={!pts.length} onPress={() => { setPts([]); setInside(null); }} />
-              </View>
-              <View style={[row, { gap: 10 }]}>
-                <GButton flex variant="secondary" label={t("Undo last shape", "التراجع عن آخر شكل")} disabled={!undo.length} onPress={() => { setDraft(undo[undo.length - 1]!); setUndo(u => u.slice(0, -1)); }} />
-              </View>
-            </View> : null}
-  </>;
+  // one viewer at a time (inline or full screen): both read the same selected label
+  const viewer = (style: object) => car ? <Car3DView model={car} assetLoader={assetLoader} color="#c3c7cc" bg={g.cardSoft} partEdit={partEdit} onPick={pick} onPieces={setPieces} interactive style={style} /> : null;
   const name = labelFor(labels, key, detail?.name ?? "", t);
   const short = !detail ? null : detail.status === "confirmed" ? { label: t("Confirmed", "مؤكدة"), tone: "success" as const } : detail.status === "proposed" ? { label: t("To confirm", "بانتظار التأكيد"), tone: "accent" as const }
     : detail.status === "single" ? { label: t("One piece", "قطعة واحدة"), tone: "neutral" as const } : { label: t("Splitting…", "جارٍ التقسيم…"), tone: "neutral" as const };
@@ -670,7 +587,6 @@ function PartMapEditor({ carKey: key }: { carKey: string }) {
             <GButton variant="secondary" icon="refresh" label={t("Reset view", "إعادة ضبط العرض")} onPress={() => setResetView(n => n + 1)} />
           </View>
           <View style={{ flex: 1 }}>{full ? viewer({ flex: 1 }) : null}</View>
-          <ScrollView style={{ maxHeight: "42%" }} contentContainerStyle={{ padding: 12, gap: 8 }}>{boxControls}</ScrollView>
         </SafeAreaView>
       </Modal>
       <View style={{ gap: 12 }}>
@@ -688,11 +604,10 @@ function PartMapEditor({ carKey: key }: { carKey: string }) {
             })}</Rail>
             {car ? (full ? <View style={{ height: 320, borderRadius: 16, backgroundColor: g.cardSoft, alignItems: "center", justifyContent: "center" }}><GText soft>{t("Open in full screen", "مفتوح بملء الشاشة")}</GText></View> : viewer({ height: 320, borderRadius: 16 }))
               : <Note>{t("This car's 3D model is not in the app catalog yet.", "نموذج هذه السيارة غير موجود في كتالوج التطبيق بعد.")}</Note>}
-            {boxControls}
-            <Swatch color={PART_LABEL_COLORS[label]} label={`${t(...PART_LABEL_NAMES[label])}: ${boxMode ? t("pieces fully inside the shape", "القطع الموجودة كليًا داخل الشكل") : t("tap a piece to add or remove it", "اضغط على قطعة لإضافتها أو إزالتها")} · ${t("used by the", "يستخدمها")} ${t(...USED_BY[label])}`} />
+            <Swatch color={PART_LABEL_COLORS[label]} label={`${t(...PART_LABEL_NAMES[label])}: ${t("tap a piece to add or remove it", "اضغط على قطعة لإضافتها أو إزالتها")} · ${t("used by the", "يستخدمها")} ${t(...USED_BY[label])}`} />
             <GText soft style={[gType.caption, align]}>{`${t("Other labels are dimmed, grey = not mapped", "التسميات الأخرى باهتة، الرمادي = غير محدد")} · ${pieces ?? detail.pieces} ${t("pieces", "قطعة")}`}</GText>
             {detail.proposal?.[label] ? <GText soft style={[gType.caption, align]}>{`${t("Proposal", "الاقتراح")}: ${detail.proposal[label]!.ids.length} ${t("pieces", "قطعة")} · ${Math.round(detail.proposal[label]!.confidence * 100)}% · ${detail.proposal[label]!.by === "name+shape" ? t("name and shape", "الاسم والشكل") : t("shape only", "الشكل فقط")}`}</GText>
-              : <GText soft style={[gType.caption, align]}>{t("No proposal for this label: tap the pieces, or leave it empty (the zone cut is used).", "لا يوجد اقتراح لهذه التسمية: اضغط على القطع، أو اتركها فارغة (يُستخدم قص المناطق).")}</GText>}
+              : <GText soft style={[gType.caption, align]}>{t("No proposal for this label. Tap the matching pieces to label them.", "لا يوجد اقتراح لهذه التسمية. اضغط على القطع المطابقة لتسميتها.")}</GText>}
           </> : null}
         </> : null}
         {error ? <Note tone="danger">{error}</Note> : null}
@@ -889,7 +804,7 @@ function FitReview({ fitKey, accessoryId, generationId, requestId }: { fitKey: s
             {measures ? <GText soft numberOfLines={2} style={[gType.caption, align, { flex: 1, minWidth: 160 }]}>{measures}</GText> : null}
           </View>
           {failed ? <View style={{ gap: 4 }}>
-            <Note tone="danger">{t("Customers get \"3D preview not available\". Fix the cause (cut, part map or part), then run the fit again.", "يرى العملاء «المعاينة غير متاحة». أصلح السبب (القص أو خريطة القطع أو القطعة) ثم شغّل التركيب مجددًا.")}</Note>
+            <Note tone="danger">{t("Customers see “Not available for this car”. Check the part map and the accessory model before running auto-fit again.", "يرى العملاء «غير متاح لهذه السيارة». تحقّق من خريطة القطع ونموذج الإكسسوار قبل تشغيل التركيب التلقائي مجددًا.")}</Note>
             {/* the viewer's own measurement text (English, technical): its own left-to-right line, never inside the Arabic sentence */}
             <GText soft style={[gType.tiny, { writingDirection: "ltr", textAlign: "left" }]}>{failed}</GText>
           </View> : null}

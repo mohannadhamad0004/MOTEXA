@@ -1,3 +1,4 @@
+import { featureRemoved } from "./feature-removed.js";
 // Feature 2 endpoints (mounted at /api, before the global JSON parser; every route carries its own guards and body limit).
 //   Shop      /parts/me/products/:productId/accessory-3d[...]   PARTS_PROVIDER, own shop, approved shop for writes
 //   Admin     /admin/parts/accessory-3d[...], /admin/parts/accessory-zones[...], /admin/parts/part-maps[...], /admin/parts/auto-fits[...], /admin/parts/shops/:id/accessory-3d-credits
@@ -70,8 +71,9 @@ export function createAccessory3DRouter(service = createAccessory3DService(), pa
   router.get("/admin/parts/part-maps/:key/model", ...admin, handle(async (req, res) => sendPrivate(res, { bytes: await partMaps.asset(p(req, "key")), mime: "model/gltf-binary" })));
   router.get("/admin/parts/part-maps/:key", ...admin, handle(async (req, res) => res.json({ partMap: await partMaps.get(p(req, "key")) })));
   router.post("/admin/parts/part-maps/:key/segment", ...admin, handle(async (req, res, uid) => res.json({ partMap: await partMaps.segment(uid, p(req, "key")) })));
-  router.put("/admin/parts/part-maps/:key/cuts/:label", ...admin, express.json({ limit: "8kb" }), handle(async (req, res, uid) => res.json({ cuts: await partMaps.saveCut(uid, p(req, "key"), p(req, "label"), req.body ?? {}) })));
-  router.put("/admin/parts/part-maps/:key/sizes/:label", ...admin, express.json({ limit: "4kb" }), handle(async (req, res, uid) => res.json({ sizes: await partMaps.saveSize(uid, p(req, "key"), p(req, "label"), req.body ?? {}) })));
+  // REMOVED FROM UX (Dec 2026) – delete after the defense
+  router.put("/admin/parts/part-maps/:key/cuts/:label", ...admin, featureRemoved);
+  router.put("/admin/parts/part-maps/:key/sizes/:label", ...admin, featureRemoved);
   router.put("/admin/parts/part-maps/:key", ...admin, mapJson, handle(async (req, res, uid) => res.json({ partMap: await partMaps.confirm(uid, p(req, "key"), req.body ?? {}) })));
 
   // auto-fits on one car model: list (+ background computing), approve with an optional correction (adj null = reset to auto-fit)

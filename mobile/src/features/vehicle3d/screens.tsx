@@ -1,3 +1,4 @@
+// REMOVED FROM UX (Dec 2026) – delete after the defense
 import { type Href, router, useLocalSearchParams } from "expo-router";
 import { photoErrorText, pickPhoto } from "../../core/hooks/pickPhoto";
 import { useCallback, useEffect, useMemo, useState } from "react";

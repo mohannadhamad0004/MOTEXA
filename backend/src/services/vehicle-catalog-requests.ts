@@ -1,3 +1,4 @@
+// REMOVED FROM UX (Dec 2026) – delete after the defense
 import {prisma} from "../prisma.js";
 import type {Prisma} from "../generated/prisma/client.js";
 import {createSubmissionService,submissionShape,type Runner} from "./vehicle3d-submissions.js";

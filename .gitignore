@@ -57,3 +57,8 @@ d-dark-menu.png
 3d-source/
 
 .playwright-mcp/
+
+# AI agent task logs (local only)
+docs/agents/logs/
+# Agent E2E screenshots and reports (local only)
+docs/agents/e2e-*/

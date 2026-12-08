@@ -109,7 +109,8 @@ export function accessoryGate(pieces: Piece[], dims: number[], proposal: Proposa
   return { verdict: problems.length ? "REJECTED" : Object.keys(limited).length ? "LIMITED" : "FULL", problems, warnings, limited, text,
     checks: { dimsM: dims, wheels, stockSpoilerSeparate: !!p.SPOILER?.ids?.length, singlePiece: blob } };
 }
-/** Cut mode: the admin's 8-point hull per bumper label, only for the exact model file it was drawn on. */
+// REMOVED FROM UX (Dec 2026) – delete after the defense
+/** Historical cut regions, retained for compatibility with stored fit revision hashes. */
 export const CUT_LABELS = ["FRONT_BUMPER", "REAR_BUMPER"] as const;
 /** Viewer form: { LABEL: { pts, sideGrow? (metres) } }; sideGrowCm = the admin's "Corner grow" on the bumper's two side faces. */
 export function currentCuts(map: { modelSha256: string; cuts?: unknown } | null, key: string): Partial<Record<(typeof CUT_LABELS)[number], { pts: number[][]; sideGrow?: number }>> {
@@ -117,10 +118,9 @@ export function currentCuts(map: { modelSha256: string; cuts?: unknown } | null,
   return Object.fromEntries(Object.entries(map.cuts as Record<string, { pts: number[][]; sha: string; sideGrowCm?: number }>).filter(([k, c]) => (CUT_LABELS as readonly string[]).includes(k) && c?.sha === map.modelSha256)
     .map(([k, c]) => [k, { pts: c.pts, ...(c.sideGrowCm ? { sideGrow: c.sideGrowCm / 100 } : {}) }]));
 }
-/** Where a replacement bumper goes on this car: its confirmed part-map piece(s) (WAY 1), the admin's cut region (WAY 2), or not usable. */
-export function bumperSpace(map: { modelSha256: string; confirmedAt: Date | null; map: unknown; cuts?: unknown } | null, key: string, type: string): "PART_MAP" | "CUT" | "STALE" | "MISSING" {
+/** A replacement bumper needs its own confirmed part-map pieces. */
+export function bumperSpace(map: { modelSha256: string; confirmedAt: Date | null; map: unknown } | null, key: string, type: string): "PART_MAP" | "STALE" | "MISSING" {
   if (map && map.modelSha256 !== modelFileSha(key)) return "STALE";
-  if (currentCuts(map, key)[type as (typeof CUT_LABELS)[number]]) return "CUT";
   const ids = (map?.map as Record<string, unknown[]> | null)?.[type];
   return map?.confirmedAt && Array.isArray(ids) && ids.length ? "PART_MAP" : "MISSING";
 }
@@ -128,7 +128,6 @@ export function bumperSpace(map: { modelSha256: string; confirmedAt: Date | null
  *  otherwise the automatic proposal's gate. Returns the reason it can't (e.g. NOT_SEPARATE), or null = supported / not known yet (no current map). */
 export function partLimit(map: { modelSha256: string; confirmedAt: Date | null; map: unknown; pieces: unknown; dims: unknown; proposal: unknown; cuts?: unknown } | null, key: string, type: string): string | null {
   if (!map || map.modelSha256 !== modelFileSha(key)) return null;
-  if (currentCuts(map, key)[type as (typeof CUT_LABELS)[number]]) return null; // cut mode: usable on this car
   if (map.confirmedAt && (type === "FRONT_BUMPER" || type === "REAR_BUMPER")) return (map.map as Record<string, unknown> | null)?.[type] ? null : "NOT_SEPARATE";
   return accessoryGate(map.pieces as never, map.dims as number[], map.proposal as never).limited[type as GateType] ?? null;
 }
@@ -195,7 +194,7 @@ export function createPartMapService() {
   const shape = (key: string, r: Awaited<ReturnType<typeof prisma.carPartMap.findUnique>>) => {
     const sha = modelFileSha(key), pieces = (r?.pieces ?? []) as Piece[];
     const status = !r ? "none" : r.modelSha256 !== sha ? "stale" : r.confirmedAt ? "confirmed" : singleBlob(pieces) ? "single" : "proposed";
-    return { key, status, modelSha256: r?.modelSha256 ?? null, pieces: pieces.length, dims: r?.dims ?? null, proposal: r?.proposal ?? null, map: r?.map ?? null, sizes: r?.sizes ?? null, cuts: r ? currentCuts(r, key) : {},
+    return { key, status, modelSha256: r?.modelSha256 ?? null, pieces: pieces.length, dims: r?.dims ?? null, proposal: r?.proposal ?? null, map: r?.map ?? null,
       confirmedAt: r?.confirmedAt ?? null, segmentedAt: r?.segmentedAt ?? null, proposalSummary: summary(r?.proposal as Proposal), mapSummary: summary(r?.map as PartMap),
       gate: r && r.modelSha256 === sha ? accessoryGate(pieces, r.dims as number[], r.proposal as Proposal) : null };
   };
@@ -224,6 +223,7 @@ export function createPartMapService() {
       if (importId(key)) { const { r, validation } = await candidate(key); return candidateShape(key, r, validation); } // validation already segmented this exact candidate
       await saveSegmentation(key, uid, true); return { ...shape(key, await prisma.carPartMap.findUnique({ where: { model3dKey: key } })), viewerConfig: await reviewSource(key), privateReview: true };
     },
+    // REMOVED FROM UX (Dec 2026) – delete after the defense
     /** The measured size of one label (8-point shape in the editor, mm). Independent of the map: confirming / unconfirming keeps it. */
     saveSize: async (uid: string, key: string, label: string, body: { widthMm?: unknown; heightMm?: unknown; depthMm?: unknown }) => {
       if (importId(key)) return fail("NOT_SUPPORTED", "Measure the published car model.", 409); // ponytail: imports keep no sizes until published
@@ -241,6 +241,7 @@ export function createPartMapService() {
         return sizes;
       });
     },
+    // REMOVED FROM UX (Dec 2026) – delete after the defense
     /** Cut mode for a bumper merged into the body: 8 world points (metres, the editor's), or null = off; sideGrowCm (whole cm 0-20) = the
      *  "Corner grow" on its two side faces (pts left out = only the grow changes). Saved for this exact model file. */
     saveCut: async (uid: string, key: string, label: string, body: { pts?: unknown; sideGrowCm?: unknown }) => {

@@ -1,3 +1,4 @@
+// REMOVED FROM UX (Dec 2026) – delete after the defense
 import { mkdirSync, readFileSync, writeFileSync, existsSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import {stageCatalogPromotion,recoverCatalogJournal} from "./vehicle3d-promotion.js";

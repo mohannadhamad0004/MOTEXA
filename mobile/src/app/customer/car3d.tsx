@@ -1,3 +1,4 @@
+import { ACCESSORY_FIT_UNAVAILABLE } from "../../features/car3d/availabilityText";
 // "My car in 3D": the customer's car as a real 3D model (features/car3d/models.ts) in their paint. Drag to turn, pinch to zoom,
 // double-tap to reset. Under it: "Change car or colour" and the model's credit (CC BY requires it). Accessories come only from real
 // published shop products.
@@ -13,7 +14,6 @@ import { Chip, EmptyState, GButton, GText, IconButton, Note } from "../../compon
 import { useL } from "../../core/hooks/useL";
 import { carName } from "../../features/catalog/catalogBits";
 import { openMyCarPicker, openEditGarageCar, useGarage, refreshGarage } from "../../features/catalog/myCar";
-import {threeDReason} from "../../features/vehicleCatalog/lifecycleText";
 import {canPreviewPart} from "../../features/accessory3d/eligibility";
 import { Car3DView } from "../../features/car3d/Car3DView";
 import { ComingSoon } from "../../features/car3d/CarPreview";
@@ -58,7 +58,6 @@ export default function MyCar3D() {
   const fitting = parts.filter(x => !!x.model && !!genId && (!!x.universal || x.fitsIds.includes(genId))); // universal = a "Universal by size" rim
   // bumpers replace the car's own bumper: only on cars whose confirmed part map has it
   const shown = fitting.filter(x => canPreviewPart(x)&&(!isBumper(x.type) || !!model?.partMap?.[bumperLabel(x.type)]));
-  const noPreview = fitting.length > 0 && !shown.length;
   const fits = shown.length > 0;
   const shownParts=shown.map(x=>x.part).join();
   const kits: Kit[] = useMemo(() => shown.filter(x => !off[x.part]).map(x => ({ type: x.type, file: x.model!.file, size: x.model!.size, paintMatch: paint && x.type !== "RIMS", finish: x.model!.finish ?? null, adj: NO_ADJUST,
@@ -92,10 +91,8 @@ export default function MyCar3D() {
           <GText soft style={[gType.tiny, { textAlign: "center", marginTop: 4 }]}>{t("Drag to turn · pinch to zoom · double-tap to reset", "اسحب للتدوير · قرّب بإصبعين · انقر مرتين للإعادة")}</GText>
           {!model.paintMaterials.length && !model.bakedPaint ? <GText soft style={[gType.caption, { textAlign: "center", marginHorizontal: 20 }]}>{t("This model keeps its original finish; your selected paint is not applied.", "يحتفظ هذا النموذج بلونه الأصلي؛ لا يُطبّق عليه لون الطلاء المحدد.")}</GText> : null}
           <ScrollView style={{ flexGrow: 0, maxHeight: "50%" }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, gap: 12 }}>
-            {product&&!fits?<Note tone="warning">{accessoryError?t("Could not load this accessory. Refresh and try again.","تعذّر تحميل هذه القطعة. حدّث وحاول مجددًا."):threeDReason(fitting.find(x=>!x.allowed)?.reason??"NO_ACCESSORY_3D",t)}</Note>:null}
-            {acc && parts.some(x => x.model) && !fitting.length ? <Note tone="warning">{t(`This part doesn't fit your ${carName(car)}`, `هذه القطعة لا تناسب ${carName(car)}`)}</Note> : null}
-            {noPreview ? <Note>{t("3D preview not available for this car.", "المعاينة ثلاثية الأبعاد غير متاحة لهذه السيارة.")}</Note> : null}
-            {shown.filter(x => !off[x.part] && fitErrors[x.type]).map(x => <Note key={x.part} tone="danger">{`${label(x)}: ${t("it could not be placed cleanly on this car model.", "تعذّر وضعها بدقة على طراز هذه السيارة.")}`}</Note>)}
+            {product && !fits && (loadedFor === `${product}|${genId}` || accessoryError) ? <Note tone="warning">{accessoryError ? t("Could not load this accessory. Refresh and try again.", "تعذّر تحميل هذه القطعة. حدّث وحاول مجددًا.") : t(...ACCESSORY_FIT_UNAVAILABLE)}</Note> : null}
+            {shown.filter(x => !off[x.part] && fitErrors[x.type]).map(x => <Note key={x.part} tone="danger">{`${label(x)}: ${t(...ACCESSORY_FIT_UNAVAILABLE)}`}</Note>)}
             {fits ? <>
               <GText style={[gType.label, { fontWeight: "800" }, align]}>{acc?.kit ? t("Body kit", "طقم هيكل") : label(shown[0]!)}</GText>
               <View style={[row, { gap: 8, flexWrap: "wrap" }]}>

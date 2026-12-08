@@ -1,3 +1,4 @@
+// REMOVED FROM UX (Dec 2026) – delete after the defense
 import {api} from "../../core/config/api";
 import type {Submission} from "../vehicle3d/api";
 export type VehicleRequest=Submission&{taxonomyState?:string;vehicle3dMissing?:boolean;demandCount?:number;submissionId:string;requestedMake:string;requestedModel:string;requestedYear:number;requestedGeneration:string|null;trim:string|null;notes:string|null;requestStatus:string;initialReviewState:string;initialReviewNotes:string|null;consentAt:string|null};

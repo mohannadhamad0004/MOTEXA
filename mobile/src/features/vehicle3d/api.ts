@@ -1,3 +1,4 @@
+// REMOVED FROM UX (Dec 2026) – delete after the defense
 import { api, apiUrl, getAccessToken } from "../../core/config/api";
 import type { CarModel } from "../car3d/models";
 

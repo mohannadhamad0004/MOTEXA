@@ -35,6 +35,7 @@ export { createMeshyClient, MeshyError } from "./meshy-client.js";
 export const downloadMeshyGLB = (value: unknown) => createMeshyClient({key:process.env.MESHY_API_KEY,maxBytes:MAX_MODEL_BYTES}).download(value);
 
 type ProcessorOptions = { client?: ReturnType<typeof createMeshyClient>; allowPaid?: boolean; now?: () => Date };
+// REMOVED FROM UX (Dec 2026) – delete after the defense
 export function createVehicle3DProcessor(options: ProcessorOptions = {}) {
   const client=options.client ?? createMeshyClient({key:process.env.MESHY_API_KEY,maxBytes:MAX_MODEL_BYTES});
   const now=options.now ?? (()=>new Date());
@@ -117,19 +118,29 @@ export async function startVehicle3DWorker(){
   const {processNextSketchfabImport}=await import("./vehicle3d-import-worker.js");
   await prisma.$transaction(async tx=>{await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(762493031)`;await recoverCatalogJournal(tx);});
   cleanPreviewTemp();
+  const {processNextFitJob}=await import("./accessory-fit-jobs.js");
+  return schedule3DWorkers({
+    importVehicle: processNextSketchfabImport,
+    generateAccessory: processNextAccessory3DJob,
+    fitAccessories: processNextFitJob,
+  });
+}
+
+export function schedule3DWorkers(tasks: {
+  importVehicle: () => Promise<unknown>;
+  generateAccessory: () => Promise<unknown>;
+  fitAccessories: () => Promise<unknown>;
+}) {
   let running=false;
-  // one loop for both pipelines: Garage vehicles (Feature 1) and shop accessories (Feature 2)
   const timer=setInterval(async()=>{if(running)return;running=true;
-    try{await processNextVehicle3DJob();}catch{console.error("Vehicle 3D worker could not process a job.");}
-    try{await processNextSketchfabImport();}catch{console.error("Vehicle import worker could not process a job.");}
-    try{await processNextAccessory3DJob();}catch{console.error("Accessory 3D worker could not process a job.");}
+    try{await tasks.importVehicle();}catch{console.error("Vehicle import worker could not process a job.");}
+    try{await tasks.generateAccessory();}catch{console.error("Accessory 3D worker could not process a job.");}
     finally{running=false;}},5000);
   timer.unref();
   // bulk "Run auto-fit" jobs get their own loop: one job can take many minutes and must not hold up the generation pipelines above
-  const {processNextFitJob}=await import("./accessory-fit-jobs.js");
   let fitting=false;
   const fitTimer=setInterval(async()=>{if(fitting)return;fitting=true;
-    try{await processNextFitJob();}catch{console.error("Accessory fit job worker could not process a job.");}
+    try{await tasks.fitAccessories();}catch{console.error("Accessory fit job worker could not process a job.");}
     finally{fitting=false;}},3000);
   fitTimer.unref();return()=>{clearInterval(timer);clearInterval(fitTimer);};
 }

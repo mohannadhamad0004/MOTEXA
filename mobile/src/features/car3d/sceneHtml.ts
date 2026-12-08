@@ -465,6 +465,7 @@ function stockMeshes(car, type) {
   });
   return out;
 }
+// REMOVED FROM UX (Dec 2026) – delete after the defense
 // ---- CUT MODE: a bumper merged into the body (no separate piece to hide). model.partCuts = { FRONT_BUMPER | REAR_BUMPER: 8 world points }
 // (Parts Admin, part-map editor "Cut this region"). While such a bumper is on, every fragment of the car inside the points' convex hull is
 // discarded by clipping planes on the car's own materials (clipIntersection: only inside ALL hull planes), even inside one big merged mesh;
@@ -1495,7 +1496,7 @@ async function build(s) {
 
   if (car) scene.remove(car.group);
   scene.add(group);
-  return { file: s.file, zkey: carKey(s), rimProposal: m.rimProposal || null, cuts: m.partCuts || {}, parts: parts, edit: null, group: group, root: root, paint: paint, paintMeshes: paintMeshes, tint: tint, rb: rb, wheels: wheels, wingAt: wingAt, spoilerAt: spoilerAt, roofAt: roofAt, tuned: m.zones || {}, zones: {}, acc: null, accs: {}, accP: {}, accFail: {}, prev: null };
+  return { file: s.file, zkey: carKey(s), rimProposal: m.rimProposal || null, cuts: {}, parts: parts, edit: null, group: group, root: root, paint: paint, paintMeshes: paintMeshes, tint: tint, rb: rb, wheels: wheels, wingAt: wingAt, spoilerAt: spoilerAt, roofAt: roofAt, tuned: m.zones || {}, zones: {}, acc: null, accs: {}, accP: {}, accFail: {}, prev: null };
 }
 
 function addAdj(a, b) { var ok = function (v) { return typeof v === "number" && isFinite(v); };
@@ -1607,7 +1608,7 @@ function previewApply(s) {
 // label bright, others dimmed, unlabelled grey); a tap posts { type: "pick", id }. On entry: { type: "pieces", count }.
 var PART_COLORS = { FRONT_BUMPER: 0x1e88e5, REAR_BUMPER: 0x8e24aa, SPOILER: 0xe53935, SIDE_SKIRTS: 0xfb8c00, MIRRORS: 0x00acc1, WHEELS: 0x43a047, ROOF_RAILS: 0xc0a000 };
 var EDIT_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0, side: THREE.DoubleSide });
-function carKey(s) { return JSON.stringify([s.model.zones || {}, s.partEdit ? "edit" : s.model.partMap || null, s.model.rimProposal || null, s.partEdit ? null : s.model.partCuts || null]); }
+function carKey(s) { return JSON.stringify([s.model.zones || {}, s.partEdit ? "edit" : s.model.partMap || null, s.model.rimProposal || null]); }
 function editApply(s) {
   var pe = s.partEdit;
   if (!car.edit) {
@@ -1616,8 +1617,6 @@ function editApply(s) {
     car.edit = { meshes: meshes, key: null };
     post({ type: "pieces", count: n });
   }
-  boxApply(pe.boxPts);
-  cutApply(car, pe.cutPreview ? cutFrom(car, pe.cutPreview.label, pe.cutPreview) : null); // Parts Admin: the saved cut as customers will see it
   var k = JSON.stringify([pe.label, pe.labels]); if (car.edit.key === k) return; car.edit.key = k;
   var of = {}, grey = new THREE.Color(0xb7bbc0), c = new THREE.Color();
   Object.keys(pe.labels || {}).forEach(function (L) { (pe.labels[L] || []).forEach(function (id) { of[id] = L; }); });
@@ -1640,6 +1639,7 @@ function pickPiece(e) {
   var hit = editHit(e);
   if (hit) post({ type: "pick", id: "m" + hit.object.userData.pi + "c" + segment(hit.object).tri[hit.faceIndex] });
 }
+// REMOVED FROM UX (Dec 2026) – delete after the defense
 // Shape mode (state.partEdit.boxPts = the tapped points, world space, max 8): a tap posts { type: "boxPt", p: [x, y, z] }; dots 1-4 (seams
 // with the car, amber) and 5-8 (outer edge, red) are numbered; with 8 points their convex hull is shown (green, drawn through the body) and
 // every piece with at least INSIDE_SHARE of its vertices inside it (2 % of the car's length tolerance; mechanical pieces such as the exhaust
@@ -1693,13 +1693,10 @@ var building = null, lastResetView = null;
 async function apply() {
   var s = state; if (!s) return;
   scene.background = new THREE.Color(s.bg);
-  // Box mode placing points: one finger never moves the view (a tap places a point); two fingers pinch-zoom and pan; the mouse wheel
-  // zooms and the right button pans. "Turn the car" rotates as usual. The part-map editor can always pan; other viewers never pan.
   controls.enabled = !!s.interactive;
-  controls.enableRotate = !(s.partEdit && s.partEdit.boxPts && !s.partEdit.boxTurn); // set before the car is built too
   controls.enablePan = !!s.partEdit;
   if (s.partEdit && s.partEdit.resetView !== undefined && s.partEdit.resetView !== lastResetView) { if (lastResetView !== null) reset(); lastResetView = s.partEdit.resetView; }
-  controls.autoRotate = !s.reduced && !!s.autoRotate && !(s.partEdit && s.partEdit.boxPts); // paused in Box mode so taps land
+  controls.autoRotate = !s.reduced && !!s.autoRotate;
   if (!car || car.file !== s.file || car.zkey !== carKey(s)) {
     if (!assets[s.file]) { post({ type: "need", keys: [s.file] }); return; }
     if (building) return;
@@ -1723,20 +1720,10 @@ var q = window.__q; window.car3d = handle; q.forEach(handle);
 function reset() { camera.position.copy(home.pos); controls.target.copy(home.target); controls.update(); }
 var lastTap = 0, downAt = null;
 renderer.domElement.addEventListener("pointerdown", function (e) { downAt = { x: e.clientX, y: e.clientY }; });
-// Shape points on a touch screen come from touchend (a phone WebView can cancel the pointer stream, e.g. when the page scroll takes the
-// gesture); a mouse still uses pointerup below.
-var touchAt = null;
-renderer.domElement.addEventListener("touchstart", function (e) { touchAt = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
-renderer.domElement.addEventListener("touchend", function (e) {
-  var t = e.changedTouches[0], start = touchAt; touchAt = null;
-  if (!placingBox(state) || !start || !t || e.touches.length || Math.hypot(t.clientX - start.x, t.clientY - start.y) > 14) return;
-  if (e.cancelable) e.preventDefault(); // no synthetic mouse events after it
-  boxPoint(t);
-});
 renderer.domElement.addEventListener("pointerup", function (e) {
   if (!state || !state.interactive || !downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 10 || (e.pointerType === "mouse" && e.button !== 0)) return;
   if (state.partEdit && car && car.edit) { // editor: a tap selects a piece / places a box corner (no double-tap reset)
-    if (!state.partEdit.boxPts) pickPiece(e); else if (placingBox(state) && e.pointerType !== "touch") boxPoint(e); // touch: touchend above
+    pickPiece(e);
     return; }
   var now = Date.now(); if (now - lastTap < 320) { reset(); lastTap = 0; } else lastTap = now;
 });

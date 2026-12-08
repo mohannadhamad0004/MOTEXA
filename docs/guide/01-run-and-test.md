@@ -123,7 +123,7 @@ What the 51 backend test files cover:
 | Tow | `tow-dispatch.test.ts`, `tow-drivers-flow.test.ts`, `tow-drivers-phase3.test.ts` |
 | Parts and orders | `parts-orders.test.ts`, `fitment.test.ts`, `categories.test.ts`, `catalog-badges.test.ts`, `parts-photos.test.ts`, `numbers.test.ts` |
 | Garage and vehicle list | `garage.test.ts`, `generations.test.ts`, `managed-vehicle-catalog.test.ts` |
-| Customer car 3D (photos → model) | `vehicle3d.test.ts`, `meshy-generation.test.ts`, `lifecycle-3d.test.ts`, `old-candidates.test.ts` |
+| Vehicle 3D, retained car workflow and worker isolation | `vehicle3d.test.ts`, `meshy-generation.test.ts`, `lifecycle-3d.test.ts`, `old-candidates.test.ts` |
 | Sketchfab imports | `sketchfab-import.test.ts`, `sketchfab-lifecycle.test.ts`, `sketchfab-host.test.mjs` |
 | Shop accessories in 3D | `accessory3d.test.ts`, `accessory-preparation.test.ts`, `autofit.test.ts`, `part-map.test.ts`, `model-gate.test.ts`, `rim-seed.test.ts` |
 | Real viewer, headless | `autofit-viewer.test.mjs`, `bumper-viewer.test.mjs`, `rims-viewer.test.mjs`, `part-map-viewer.test.mjs`, `accessory-replace.test.mjs`, `fit-qa-viewer.test.mjs`, `e36-rear-clearance.test.mjs` |

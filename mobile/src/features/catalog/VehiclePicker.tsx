@@ -1,4 +1,5 @@
-import {router,useFocusEffect,type Href} from "expo-router";
+import { CAR_3D_UNAVAILABLE } from "../car3d/availabilityText";
+import { useFocusEffect } from "expo-router";
 import { Image } from "expo-image";
 import { useCallback, useMemo, useState } from "react";
 import { TextInput, View } from "react-native";
@@ -7,7 +8,7 @@ import { Field, GButton, GIcon, GText, Note, SearchBar, Sheet, SkeletonRows, Tap
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
 import { useL } from "../../core/hooks/useL";
 import { GenerationRow, VehicleRow, catalogService } from "./catalogService";
-import { addGarageCar, updateGarageCar, closeMyCarPicker, useGarage, useGaragePicker, garageError, canAddGarageCar, matchingGarageCars, openMyCarPicker } from "./myCar";
+import { addGarageCar, closeMyCarPicker, updateGarageCar, useGarage, useGaragePicker, garageError, canAddGarageCar, matchingGarageCars, openMyCarPicker } from "./myCar";
 import { normSearch } from "./vehicleMatch";
 import { CAR_COLORS, DEFAULT_COLOR } from "../car3d/car3d";
 
@@ -76,7 +77,6 @@ export function VehiclePicker({ value, onChange,purpose="garage" }: { value: Pic
   if (error)
     return (
       <View style={{ gap: 10 }}>
-      {purpose==="garage"?<GButton variant="secondary" label={t("Request my car","طلب إضافة سيارتي")} onPress={()=>{closeMyCarPicker();router.push("/customer/vehicle-requests/new" as Href);}}/>:null}
         <Note tone="danger" icon="alert-circle-outline">{error}</Note>
         <GButton variant="secondary" label={t("Retry", "إعادة المحاولة")} onPress={retry} />
       </View>
@@ -84,7 +84,7 @@ export function VehiclePicker({ value, onChange,purpose="garage" }: { value: Pic
   if (!list) return <SkeletonRows />;
   return (
     <View style={{ gap: 10 }}>
-      {purpose==="garage"?<GButton variant="secondary" label={t("Can't find your car? Request my car","لم تجد سيارتك؟ اطلب إضافتها")} onPress={()=>{closeMyCarPicker();router.push("/customer/vehicle-requests/new" as Href);}}/>:null}
+      {purpose === "garage" ? <Note>{t(...CAR_3D_UNAVAILABLE)}</Note> : null}
       {value.make ? (
         <View style={[row, { flexWrap: "wrap", gap: 8 }]}>
           {crumb(label(value.make, makes.find((m) => m.make === value.make)?.makeAr ?? ""), () => onChange({ make: "", model: "", year: "" }))}

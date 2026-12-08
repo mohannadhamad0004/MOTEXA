@@ -18,11 +18,10 @@ import { gShape, gType, useGarageTheme } from "../../theme/garage";
 import { Car3DView } from "../car3d/Car3DView";
 import { threeDError } from "../vehicleCatalog/lifecycleText";
 import { ACCESSORY_TYPE_LABELS, adminAccessoryApi, typesForCategory, type AdminAccessory } from "./api";
-import { sizeMismatches, SIZE_LABEL } from "./partSize";
 import { accessoryProcessingLabel } from "./processing";
 import { fitsLeftLine, fitsLine, progress, STATE_LABELS, STEP_LABELS, type NextAction, type Step, type StepKey } from "./progress";
 import { REVIEW_LABELS, reviewRoute } from "./reviewState";
-import { Check, fmtSize, PhotoStrip, PreviewGrid, sizeLabel } from "./screens";
+import { Check, PhotoStrip, PreviewGrid, sizeLabel } from "./screens";
 import { SupportWarning } from "./support";
 import { SLOT_LABELS, slotKind } from "./wizardArt";
 
@@ -104,7 +103,6 @@ export function AdminAccessory3DDetail() {
   const asides = p.steps.filter(s => s.key !== p.current && s.note && (s.state === "skipped" || s.state === "done")).map(s => t(...s.note!));
   const failure = a.failureReason && (a.lifecycleState === "FAILED" || a.status === "APPROVED_FOR_GENERATION") ? threeDError(a.generationErrorCode ? { code: a.generationErrorCode, message: a.failureReason } : { message: a.failureReason }, t) : null;
   const categoryOff = a.product && !typesForCategory(a.product.category).includes(a.accessoryType);
-  const measured = a.fits.flatMap(f => { const L = SIZE_LABEL[a.accessoryType], m = L ? f.partSizes?.[L] : null; return m ? [{ f, m, off: sizeMismatches(a.accessoryType, a.size, m) }] : []; });
 
   return <Page title={a.product?.name ?? t("3D request", "طلب النموذج")} line={[a.product?.shop.shopName, t(...ACCESSORY_TYPE_LABELS[a.accessoryType])].filter(Boolean).join(" · ")}
     actions={menu} footer={footer} onRefresh={() => { void item.reload(); void fitPage.reload(); }} refreshing={item.loading}>
@@ -146,9 +144,7 @@ export function AdminAccessory3DDetail() {
 
     <Block title={t("Real size", "المقاس الحقيقي")}>
       <Facts rows={Object.entries(a.size).filter(([, v]) => v !== null).map(([k, v]) => [t(...sizeLabel[k]!), String(v)] as [string, string])} />
-      {Object.values(a.size).every(v => v === null) ? <View style={{ paddingVertical: 10 }}><Note tone="warning" icon="resize-outline">{t("Size not given by the shop: measure it (part-map editor or the model).", "لم يُدخل المتجر المقاس: قِسه (محرر خريطة القطع أو النموذج).")}</Note></View> : null}
-      {measured.filter(x => x.off.length).map(({ f, m, off }) => <View key={f.id} style={{ paddingBottom: 10 }}><Note tone="warning">
-        {`${isArabic ? f.nameAr : f.name}: ${t("the real size differs by more than 15% from the part measured on this car", "المقاس الحقيقي يختلف بأكثر من 15% عن القطعة المقاسة على هذه السيارة")} (${fmtSize(m)} ${t("mm", "مم")}): ${off.map(o => `${t(...sizeLabel[o.field]!)} ${o.shop} ≠ ${o.measured}`).join(" · ")}`}</Note></View>)}
+      {Object.values(a.size).every(v => v === null) ? <View style={{ paddingVertical: 10 }}><Note tone="warning" icon="resize-outline">{t("The shop did not provide measurements.", "لم يُدخل المتجر المقاسات.")}</Note></View> : null}
       <SupportWarning type={a.accessoryType} generationIds={a.fits.map(f => f.id)} name={gid => { const f = a.fits.find(x => x.id === gid); return f ? (isArabic ? f.nameAr : f.name) : gid; }} />
     </Block>
 

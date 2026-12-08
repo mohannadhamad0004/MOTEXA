@@ -126,8 +126,7 @@ car matches see it on their own car in their paint colour (`services/accessory3d
 
 **22. Where do the car models come from, and what about licences?**
 From Sketchfab, imported only if the API reports CC0, CC BY or CC BY-SA (`services/sketchfab-client.ts`), then optimised and validated;
-the credit is shown under the model. Customers can also request their car from 4 photos (Meshy), which an admin reviews. Generation photos
-are Wikimedia Commons images with their credit and licence stored.
+the credit is shown under the model. Parts Admin can also review a GLB upload with its source and licence. Meshy generates accessory models from shop photos.
 
 **23. The 3D API costs money. How do you control it?**
 Generation can only be started by a Parts admin, with an explicit "confirm paid" flag, a backend key, the paid switch on, and a monthly

@@ -23,6 +23,7 @@ import {createPartMapService} from "../src/services/car-part-map.js";
 import {createMeshyClient} from "../src/services/meshy-client.js";
 import {createGarageService} from "../src/services/garage.js";
 import {createCatalogRequestService} from "../src/services/vehicle-catalog-requests.js";
+import {createSubmissionService} from "../src/services/vehicle3d-submissions.js";
 import {createTaxonomyService} from "../src/services/vehicle-taxonomy.js";
 import {createVehicleModelService} from "../src/services/vehicle3d-management.js";
 import {createImportService} from "../src/services/vehicle3d-imports.js";
@@ -71,11 +72,14 @@ test("A/B/C/E/F: authoritative 3D lifecycle, real fitting, publication, manageme
    const second=await requests.create(otherCustomer,{make:g.vehicle.make,model:g.vehicle.model,year:g.yearFrom,generationId:g.id});requestIds.push(second.id);
    assert.equal(second.generationId,g.id);assert.equal(await prisma.vehicleGeneration.count(),count);
    assert.equal((await requests.list(admin,true)).find(r=>r.id===first.id)?.demandCount,2);
-   assert.equal((await call("GET",`/catalog/vehicle-requests/${first.id}`,otherCustomer)).status,404);
+   assert.equal((await call("GET",`/catalog/vehicle-requests/${first.id}`,otherCustomer)).status,410);
   });
   await t.test("C: unknown taxonomy remains unlinked until admin attaches one canonical generation",async()=>{
    const name="UnknownFixture"+randomUUID().slice(0,7),r=await requests.create(customer,{make:name,model:"Prototype",year:2005,trim:"test",notes:"Synthetic request"});requestIds.push(r.id);assert.equal(r.generationId,null);
-   for(const view of ["front","rear","left","right"])assert.equal((await call("PUT",`/catalog/vehicle-requests/${r.id}/photos/${view}`,customer,{dataBase64:await jpg("blue")})).status,200);
+   const photo = await jpg("blue");
+   assert.equal((await call("PUT",`/catalog/vehicle-requests/${r.id}/photos/front`,customer,{dataBase64:photo})).status,410);
+   const submissions = createSubmissionService();
+   for(const view of ["front","rear","left","right"]) await submissions.photo(customer,r.submissionId,view,photo);
    await requests.fromSubmission(customer,r.submissionId,true);
    const b=await tax.brand(admin,null,{name,aliases:[name.toLowerCase()]});createdBrandId=b.id;const v=await tax.model(admin,null,{brandId:b.id,model:"Prototype",yearFrom:2000,yearTo:2010});createdVehicleId=v.id;
    const g=await tax.generation(admin,null,{vehicleId:v.id,code:"A",yearFrom:2000,yearTo:2010});await requests.correct(admin,r.id,{generationId:g.id,year:2005});

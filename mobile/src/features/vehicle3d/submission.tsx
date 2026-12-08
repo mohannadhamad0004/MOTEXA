@@ -1,3 +1,4 @@
+// REMOVED FROM UX (Dec 2026) – delete after the defense
 // Car 3D submissions: the pieces shared by the customer's screen (screens.tsx) and the Parts Admin review (adminScreens.tsx):
 // labels, the photo of one view, the private model preview. No page frame here.
 import { useCallback, useEffect, useMemo, useState } from "react";

@@ -14,7 +14,7 @@ import { Prisma, type AccessoryKitPart, type AccessoryType, type ProductAccessor
 import { prisma } from "../prisma.js";
 import { createMeshyClient, MeshyError, MESHY_GENERATION_CREDITS, PROVIDER_DOWNLOAD_MAX_BYTES } from "./meshy-client.js";
 import { generationMode, paidGenerationEnabled, requireFixtureRuntime, testProviderRuntime } from "./generation-runtime.js";
-import { confirmedPartMaps, rimProposals, modelFileSha, partCuts, bumperSpace } from "./car-part-map.js";
+import { confirmedPartMaps, rimProposals, modelFileSha, partCuts, bumperSpace, type currentCuts } from "./car-part-map.js";
 import { createAutoFitService, saveFit, autoFitAccessory, fitEligibility, accessoryTargets, currentFit, validFit, isAccessoryFitRunning, refreshPublishedAccessory } from "./accessory-autofit.js";
 import { REPO_ROOT, activeModels, type ViewerConfig } from "./vehicle3d-catalog.js";
 import { privatePath, storePrivate, removePrivate, PRIVATE_3D_DIR } from "./vehicle3d-private-assets.js";
@@ -117,7 +117,7 @@ async function accessoryReview(a: Full, tx: Tx) {
     const has3d = !!g.model3dKey && g.isPublished && keys.has(g.model3dKey) && !!modelFileSha(g.model3dKey);
     const map = isBumper(a.accessoryType) && g.model3dKey ? await tx.carPartMap.findUnique({where: {model3dKey: g.model3dKey}}) : null;
     const space = isBumper(a.accessoryType) ? bumperSpace(map, g.model3dKey!, a.accessoryType) : null;
-    const partMap = !space ? "NOT_REQUIRED" : space === "PART_MAP" ? "CONFIRMED" : space; // CUT = cut mode (bumper merged into the body)
+    const partMap = !space ? "NOT_REQUIRED" : space === "PART_MAP" ? "CONFIRMED" : space;
     const fit = saved.find(f=>f.generationId===g.id), current = !!fit && validFit(fit.fit) && (fit.fit as {type?:string}).type === a.accessoryType && !!a.privateModelPath && fit.model3dKey === g.model3dKey && await currentFit(fit,a.privateModelPath);
     const data = fit?.fit as {failed?: string; previousCorrection?: unknown; needsCorrection?: boolean} | undefined;
     const state = isAccessoryFitRunning(a.id) ? "RUNNING" : !current ? "NOT_RUN" : data?.failed ? "FAILED" : !fit?.approvedAt && (data?.needsCorrection || data?.previousCorrection) ? "NEEDS_CORRECTION" : fit?.approvedAt ? "APPROVED" : "PASSED";
@@ -231,15 +231,16 @@ export async function mockAccessoryGLB(type: string) {
 }
 
 /** The runtime catalog model of a key with its admin-tuned zones (DB) merged over the file config, plus its confirmed part map. */
-export async function modelWithZones(key: string, tx: Tx | typeof prisma = prisma): Promise<ViewerConfig | null> {
+export async function modelWithZones(key: string, tx: Tx | typeof prisma = prisma, fitRevisionType?: string): Promise<ViewerConfig | null> {
   const revision=await tx.vehicle3DRevision.findUnique({where:{key},select:{viewerConfig:true}});
   const m = parseCarModel(revision?.viewerConfig)??activeModels().find(x => x.key === key); if (!m) return null;
   const rows = await tx.accessoryFitZone.findMany({ where: { model3dKey: key } }), partMap = (await confirmedPartMaps([key])).get(key);
-  const rimProposal = partMap?.WHEELS?.length ? undefined : (await rimProposals([key])).get(key), cuts = (await partCuts([key])).get(key);
-  return assembleModel(m, rows, partMap, rimProposal, cuts);
+  const rimProposal = partMap?.WHEELS?.length ? undefined : (await rimProposals([key])).get(key);
+  const cuts = fitRevisionType ? (await partCuts([key])).get(key) : undefined;
+  return assembleModel(m, rows, partMap, rimProposal, cuts, fitRevisionType);
 }
 /** The same config as modelWithZones for many keys at once (5 queries in total instead of 5 per key): the bulk fits screen. */
-export async function modelsWithZones(keys: string[]): Promise<Map<string, ViewerConfig>> {
+export async function modelsWithZones(keys: string[], fitRevisionType: string): Promise<Map<string, ViewerConfig>> {
   const unique = [...new Set(keys)], out = new Map<string, ViewerConfig>();
   if (!unique.length) return out;
   const [revisions, zoneRows, maps, rims, cuts] = await Promise.all([
@@ -251,23 +252,27 @@ export async function modelsWithZones(keys: string[]): Promise<Map<string, Viewe
   for (const key of unique) {
     const m = parseCarModel(viewer.get(key)) ?? catalog.get(key); if (!m) continue;
     const partMap = maps.get(key);
-    out.set(key, assembleModel(m, zones.get(key) ?? [], partMap, partMap?.WHEELS?.length ? undefined : rims.get(key), cuts.get(key)));
+    out.set(key, assembleModel(m, zones.get(key) ?? [], partMap, partMap?.WHEELS?.length ? undefined : rims.get(key), cuts.get(key), fitRevisionType));
   }
   return out;
 }
-function assembleModel(m: NonNullable<ReturnType<typeof parseCarModel>> | ReturnType<typeof activeModels>[number], rows: { accessoryType: string; zone: unknown }[], partMap: unknown, rimProposal: unknown, cuts: unknown) {
+type HistoricalCuts = ReturnType<typeof currentCuts>;
+function assembleModel({ partCuts: storedCuts, ...m }: ViewerConfig & { partCuts?: HistoricalCuts }, rows: { accessoryType: string; zone: unknown }[],
+  partMap: unknown, rimProposal: unknown, savedCuts?: HistoricalCuts, fitRevisionType?: string) {
   const z = rows.length ? { ...m, zones: { ...(m.zones ?? {}), ...Object.fromEntries(rows.map(r => [r.accessoryType, r.zone as never])) } } : m;
-  return { ...z, ...(partMap ? { partMap } : {}), ...(cuts ? { partCuts: cuts } : {}), ...(rimProposal ? { rimProposal } : {}) } as ViewerConfig;
+  // Historical cuts only contribute to revision hashes for fits whose geometry did not use them.
+  const cuts = savedCuts ?? storedCuts;
+  const retainHash = fitRevisionType && cuts && !Object.hasOwn(cuts, fitRevisionType);
+  return { ...z, ...(partMap ? { partMap } : {}), ...(retainHash ? { partCuts: cuts } : {}), ...(rimProposal ? { rimProposal } : {}) } as ViewerConfig;
 }
-export async function mergeZones<T extends { key: string; zones?: unknown }>(models: T[]) {
+export async function mergeZones<T extends { key: string; zones?: unknown; partCuts?: unknown }>(models: T[]) {
   const rows = await prisma.accessoryFitZone.findMany({ where: { model3dKey: { in: models.map(m => m.key) } } });
   const proposals = await rimProposals(models.map(m => m.key));
   const maps = await confirmedPartMaps(models.map(m => m.key)); // confirmed part maps of the exact served file ride along too
-  const cuts = await partCuts(models.map(m => m.key)); // cut-mode bumpers (merged into the body) too
-  return models.map(m => { const z = rows.filter(r => r.model3dKey === m.key), pm = maps.get(m.key), pc = cuts.get(m.key);
+  return models.map(({ partCuts: _retired, ...m }) => { const z = rows.filter(r => r.model3dKey === m.key), pm = maps.get(m.key);
     const withZones = z.length ? { ...m, zones: { ...(m.zones as object ?? {}), ...Object.fromEntries(z.map(r => [r.accessoryType, r.zone])) } } : m;
     const rimProposal = pm?.WHEELS?.length ? undefined : proposals.get(m.key);
-    return { ...withZones, ...(pm ? {partMap:pm} : {}), ...(pc ? {partCuts:pc} : {}), ...(rimProposal ? {rimProposal} : {}) }; });
+    return { ...withZones, ...(pm ? {partMap:pm} : {}), ...(rimProposal ? {rimProposal} : {}) }; });
 }
 
 /** Six views of the private part fitted on a catalog car (the real mobile viewer code, offline). Images stay private. */
@@ -532,10 +537,9 @@ export function createAccessory3DService(run: <T>(fn: (tx: Tx) => Promise<T>) =>
       const product = await tx.partsProduct.findUnique({ where: { id: a.productId }, select: { name: true, brand: true, partNumber: true, category: true, shop: { select: { id: true, shopName: true, accessory3dMonthlyCredits: true } } } });
       const gens = await accessoryTargets(a.id,tx);
       const keys = new Set(activeModels().map(m => m.key));
-      const sizes = new Map((await tx.carPartMap.findMany({ where: { model3dKey: { in: gens.flatMap(g => g.model3dKey ? [g.model3dKey] : []) } }, select: { model3dKey: true, sizes: true } })).map(r => [r.model3dKey, r.sizes]));
       return { ...accessoryShape(a), review: await accessoryReview(a,tx), providerTaskId: a.providerTaskId, product, creditsThisMonth: await creditsThisMonth(tx, a.shopId), monthlyCredits: product?.shop.accessory3dMonthlyCredits ?? 5,
         mode: generationMode() === "mock" ? "mock" : "real", paidEnabled: paidGenerationEnabled() && !!process.env.MESHY_API_KEY?.trim(), estimatedProviderCredits: MESHY_GENERATION_CREDITS,
-        fits: await Promise.all(gens.map(async g => ({ id: g.id, name: `${g.vehicle.make} ${g.nameEn}`, nameAr: `${g.vehicle.makeAr} ${g.nameAr}`, years: [g.yearFrom, g.yearTo], has3d: !!g.model3dKey && g.isPublished && keys.has(g.model3dKey), partSizes: (g.model3dKey && sizes.get(g.model3dKey)) ?? null,fit:await fitEligibility(a.id,g.id,a.privateModelPath,tx) }))) };
+        fits: await Promise.all(gens.map(async g => ({ id: g.id, name: `${g.vehicle.make} ${g.nameEn}`, nameAr: `${g.vehicle.makeAr} ${g.nameAr}`, years: [g.yearFrom, g.yearTo], has3d: !!g.model3dKey && g.isPublished && keys.has(g.model3dKey), fit:await fitEligibility(a.id,g.id,a.privateModelPath,tx) }))) };
     }),
     approve: (uid: string, id: string) => run(async tx => {
       const a = await admin(tx, id, true);

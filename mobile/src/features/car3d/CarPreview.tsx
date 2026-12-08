@@ -1,17 +1,18 @@
 // Compact "See your car in 3D" card (Home, Profile): a slowly turning, non-interactive preview; the whole card opens the page.
-// A car without a real model gets a quiet "3D for <car> is coming soon" card with its colour dot instead (no toy fallback).
+// A car without a published model shows its name and the availability message.
 import { router } from "expo-router";
 import { View } from "react-native";
-import { GIcon, GText, Tap,GButton } from "../../components/garage";
+import { GIcon, GText, Tap } from "../../components/garage";
 import { useL } from "../../core/hooks/useL";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
 import { carName } from "../catalog/catalogBits";
 import { Car, useMyCar } from "../catalog/myCar";
 import { DEFAULT_COLOR } from "./car3d";
 import { Car3DView } from "./Car3DView";
+import { CAR_3D_UNAVAILABLE } from "./availabilityText";
 import { useCatalogModel } from "./runtimeModels";
 
-/** "3D for Audi A6 is coming soon" + the car's colour dot. */
+/** A car without a published 3D model. */
 export function ComingSoon({ car }: { car: Car }) {
   const { g, row, align } = useGarageTheme();
   const { t } = useL();
@@ -20,9 +21,8 @@ export function ComingSoon({ car }: { car: Car }) {
     <View style={[row, { alignItems: "center", gap: 12, padding: 14, borderRadius: gShape.cardLg, backgroundColor: g.card, borderWidth: 1, borderColor: g.line }]}>
       <View accessibilityLabel={t("Car colour", "لون السيارة")} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: car.color ?? DEFAULT_COLOR, borderWidth: 1, borderColor: g.line }} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <GText style={[gType.label, { fontWeight: "800" }, align]}>{t(`3D for ${name} is coming soon`, `العرض ثلاثي الأبعاد لـ ${name} قريبًا`)}</GText>
-        <GText soft style={[gType.caption, align]}>{t("We're adding real 3D models car by car.", "نضيف نماذج ثلاثية الأبعاد حقيقية سيارة بعد سيارة.")}</GText>
-        <GButton variant="ghost" label={t("Request my car in 3D","طلب سيارتي ثلاثية الأبعاد")} onPress={()=>router.push({pathname:"/customer/vehicle-requests/[id]",params:{id:"new",...(car.id?{garageCarId:car.id}:{})}} as never)}/>
+        <GText style={[gType.label, { fontWeight: "800" }, align]}>{t(...CAR_3D_UNAVAILABLE)}</GText>
+        <GText soft style={[gType.caption, align]}>{name}</GText>
       </View>
     </View>
   );

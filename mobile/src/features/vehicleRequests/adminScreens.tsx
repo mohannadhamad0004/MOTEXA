@@ -1,3 +1,4 @@
+// REMOVED FROM UX (Dec 2026) – delete after the defense
 // Parts Admin side of customers' "request my car" (/dept/vehicles/requests, /dept/vehicles/:id) on the one UI system. The customer's
 // own screens stay in screens.tsx. Detail: ONE primary action that follows the request's state; reject and a new attempt are in ⋮.
 import { router, useLocalSearchParams, type Href } from "expo-router";

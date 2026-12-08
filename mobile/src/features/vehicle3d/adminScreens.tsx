@@ -1,3 +1,4 @@
+// REMOVED FROM UX (Dec 2026) – delete after the defense
 // Parts Admin review of customers' car 3D submissions (/dept/3d-submissions, /dept/vehicle3d) on the one UI system: a List with one
 // status chip row (pending review first) and a Detail with ONE primary action (Validate and approve; the server repeats every check),
 // the rest in ⋮: validate again, the two orientation corrections, reject and request regeneration (both need review notes).

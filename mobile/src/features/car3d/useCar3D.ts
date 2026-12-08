@@ -39,14 +39,10 @@ export type Car3DProps = {
   zonePreview?: AccessoryType | null;
   onZone?: (info: { hidden: number; how: string | null; note: string | null }) => void;
   /** Parts Admin part-map editor: the car in pieces coloured by label (the chosen label bright); a tap reports the piece id */
-  /** boxPts set = shape mode: a tap reports a point on the car (onBoxPoint); with 8 points the pieces inside their convex hull are reported (onBoxIds) */
-  partEdit?: { label: PartLabel; labels: PartMap; boxPts?: number[][] | null; boxTurn?: boolean; /** the saved cut, clipped live (Parts Admin preview) */ cutPreview?: { label: string; pts: number[][]; sideGrow?: number } | null } | null;
+  partEdit?: { label: PartLabel; labels: PartMap; resetView?: number } | null;
   onPick?: (pieceId: string) => void;
   onPieces?: (count: number) => void;
-  onBoxPoint?: (p: number[]) => void;
-  onBoxIds?: (ids: string[]) => void;
   /** a shape-mode tap that did not land on the car */
-  onBoxMiss?: () => void;
   /** drag / pinch / double-tap; off = a preview that only auto-rotates */
   interactive?: boolean;
   bg: string;
@@ -68,8 +64,8 @@ export function useCar3D(p: Car3DProps, send: (m: object) => void) {
   useEffect(() => { onFitCheck.current = p.onFitCheck; }, [p.onFitCheck]);
   const onZone = useRef(p.onZone);
   useEffect(() => { onZone.current = p.onZone; }, [p.onZone]);
-  const onPick = useRef(p.onPick), onPieces = useRef(p.onPieces), onBoxPoint = useRef(p.onBoxPoint), onBoxIds = useRef(p.onBoxIds), onBoxMiss = useRef(p.onBoxMiss);
-  useEffect(() => { onPick.current = p.onPick; onPieces.current = p.onPieces; onBoxPoint.current = p.onBoxPoint; onBoxIds.current = p.onBoxIds; onBoxMiss.current = p.onBoxMiss; }, [p.onPick, p.onPieces, p.onBoxPoint, p.onBoxIds, p.onBoxMiss]);
+  const onPick = useRef(p.onPick), onPieces = useRef(p.onPieces);
+  useEffect(() => { onPick.current = p.onPick; onPieces.current = p.onPieces; }, [p.onPick, p.onPieces]);
   const state = useMemo(
     () => ({
       file: modelFile(m),
@@ -112,9 +108,6 @@ export function useCar3D(p: Car3DProps, send: (m: object) => void) {
     }
     else if (x.type === "pick" && typeof x.id === "string" && /^m\d{1,5}c\d{1,6}$/.test(x.id)) onPick.current?.(x.id);
     else if (x.type === "pieces" && typeof x.count === "number") onPieces.current?.(x.count);
-    else if (x.type === "boxPt" && Array.isArray(x.p) && x.p.length === 3 && x.p.every(n => typeof n === "number" && Number.isFinite(n))) onBoxPoint.current?.(x.p as number[]);
-    else if (x.type === "boxMiss") onBoxMiss.current?.();
-    else if (x.type === "boxIds" && Array.isArray(x.ids) && x.ids.length <= 20000) onBoxIds.current?.(x.ids.filter((id): id is string => typeof id === "string" && /^m\d{1,5}c\d{1,6}$/.test(id)));
     else if (x.type === "fitCheck") {
       const mm = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? Math.round(v * 10) / 10 : null;
       if (typeof x.error === "string") onFitCheck.current?.({ error: x.error.slice(0, 200) });

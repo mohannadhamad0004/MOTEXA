@@ -108,14 +108,9 @@ customer; open part inquiries do not block an application.
   customer chooses; if only one matches it is chosen automatically.
 - Exactly one car is **active** (partial unique index). The active car drives "fits my car" in the parts shop, pre-fills tow and
   mechanic request forms, and is the car shown in 3D.
-- A car missing from the list can be **requested** (`app/customer/vehicle-requests/*`, `routes/vehicle-catalog.routes.ts`,
-  `services/vehicle-catalog-requests.ts`): the customer enters make / model / year, uploads 4 guided photos (front, rear, left,
-  right) and consents to processing and sharing. The Parts admin approves the request, starts a Meshy generation, checks the
-  result and publishes it into the 3D catalog (limit: 10 requests per day).
-
 **3D of my car** (`app/customer/car3d.tsx`, `features/car3d/*`): if the active car's generation has a published model
 (`VehicleGeneration.model3dKey` + `isPublished`), it is shown in the customer's paint colour, with drag / pinch / double-tap and the
-model's licence credit. Otherwise a "coming soon" card. The list of models comes from `GET /catalog/3d-models`.
+model's licence credit. A car without a published model shows **3D view isn't available for this car yet**. The list of models comes from `GET /catalog/3d-models`.
 
 **Tables**: `CustomerGarageCar`, `Vehicle`, `VehicleGeneration`, `VehicleBrand`, `VehicleCatalogRequest`, `Vehicle3DSubmission`.
 
@@ -246,11 +241,12 @@ mm / inches, rim width / PCD / offset / finish, installed photos of the part on 
 **Screen**: `app/dept/accessory-zones/index.tsx`. **Service**: `services/car-part-map.ts`.
 - Each car model is split into pieces (meshes → connected components) by the real viewer (`--views=segment`), then auto-labelled
   (`FRONT_BUMPER`, `REAR_BUMPER`, `SPOILER`, `SIDE_SKIRTS`, `MIRRORS`, `WHEELS`, `ROOF_RAILS`) as a **proposal** with a confidence.
-- The Parts admin confirms or corrects the map (`PUT /admin/parts/part-maps/:key`), can save a measured size per label and, for cars
-  whose bumper is merged into the body, a **cut box** (8 points) instead.
+- The Parts admin confirms the proposed map or corrects individual mesh pieces (`PUT /admin/parts/part-maps/:key`).
 - The app receives a map only when it is confirmed **and** `modelSha256` equals the served file's hash. Otherwise bumpers on that car
   are refused (`PART_MAP_STALE`). Known limit: cars like the Mercedes W203 have the bumper merged into the body mesh
   (`docs/agents/KNOWN-ISSUES.md`).
+
+**Removed features (Dec 2026).** Meshy car generation was removed because its car meshes lack named parts, which makes reliable part recognition difficult. Parts Admin uses licensed Sketchfab imports or reviewed GLB uploads for cars. Meshy still generates accessories from shop photos. The eight-point shape and bumper cut controls were removed because placing eight points was difficult to use. A customer can preview a part after auto-fit, the visibility check and admin approval. A failed or unavailable fit shows **Not available for this car** for that car. Existing car records and fit approvals are retained.
 
 ### 5.4 Auto-fit
 **Service**: `services/accessory-autofit.ts`. After publishing, every fitting generation gets a fit computed **once** by the real viewer

@@ -21,7 +21,6 @@ export function ThreeDRequestsHub() {
     <Page title={t("3D requests", "طلبات ثلاثية الأبعاد")} line={t("Review eligibility before starting generation.", "راجع أهلية الطلب قبل بدء الإنشاء.")}>
       <View style={{ gap: 8 }}>
         <ManageEntry icon="cube-outline" title={t("Parts shop accessory requests", "طلبات قطع المتاجر")} sub={needs ? t(`${needs} waiting for you`, `${needs} بانتظارك`) : undefined} onPress={() => go("/dept/accessory3d")} />
-        <ManageEntry icon="car-sport-outline" title={t("Customer vehicle requests", "طلبات سيارات العملاء")} onPress={() => go("/dept/vehicles/requests")} />
       </View>
     </Page>
   );

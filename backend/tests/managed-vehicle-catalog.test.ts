@@ -58,23 +58,31 @@ test("managed taxonomy, approved customer generation and reviewed manual import 
    const unused=await tax.brand(actor,null,{name:prefix+"Unused"});await tax.remove(actor,"brands",unused.id);assert.equal(await prisma.vehicleBrand.count({where:{id:unused.id}}),0);
   });
   await t.test("customer creates missing-car draft without knowing generation, and owns the pending Garage record",async()=>{
-   const r=await call("POST","/catalog/vehicle-requests",{make:prefix,model:"A8",year:2005,notes:"Please verify the production period"});assert.equal(r.status,201);requestId=r.data.request.id;submissionId=r.data.request.submissionId;garageId=r.data.request.garageCarId;
-   assert.equal(r.data.request.requestStatus,"DRAFT");assert.equal((await prisma.customerGarageCar.findUniqueOrThrow({where:{id:garageId}})).generationId,generationId);
+   const payload={make:prefix,model:"A8",year:2005,notes:"Please verify the production period"};
+   const removed=await call("POST","/catalog/vehicle-requests",payload);assert.equal(removed.status,410);assert.equal(removed.data.message,"This feature was removed");
+   const r=await requests.create(owner,payload);requestId=r.id;submissionId=r.submissionId;garageId=r.garageCarId;
+   assert.equal(r.requestStatus,"DRAFT");assert.equal((await prisma.customerGarageCar.findUniqueOrThrow({where:{id:garageId}})).generationId,generationId);
   });
-  await t.test("ownership, private asset authentication and Parts Admin access are enforced",async()=>{
-   assert.equal((await call("GET",`/catalog/vehicle-requests/${requestId}`,undefined,other)).status,404);
+  await t.test("retired request API rejects access and cannot start generation",async()=>{
+   assert.equal((await call("GET",`/catalog/vehicle-requests/${requestId}`,undefined,other)).status,410);
    assert.equal((await call("GET",`/catalog/vehicle-requests/${requestId}/assets/front`,undefined,null)).status,401);
    assert.equal((await call("GET","/admin/parts/vehicle-requests")).status,403);
-   assert.equal((await call("GET",`/admin/parts/vehicle-requests/${requestId}`,undefined,actor)).status,200);
+   assert.equal((await call("GET",`/admin/parts/vehicle-requests/${requestId}`,undefined,actor)).status,410);
+   for (const action of ["approve-initial", "start-generation", "final-review", "regenerate"]) {
+    const response = await call("POST",`/admin/parts/vehicle-requests/${requestId}/${action}`,{},actor);
+    assert.equal(response.status,410);
+    assert.equal(response.data.message,"This feature was removed");
+   }
+   assert.equal((await requests.get(owner,requestId)).requestStatus,"DRAFT");
   });
   await t.test("four guided photos and processing/sharing consent are required before review",async()=>{
    await assert.rejects(requests.fromSubmission(owner,submissionId,true),/four/);
    const jpg=(await sharp({create:{width:48,height:48,channels:3,background:"blue"}}).jpeg().toBuffer()).toString("base64");
-   for(const view of ["front","rear","left","right"]){assert.equal((await call("PUT",`/catalog/vehicle-requests/${requestId}/photos/${view}`,{dataBase64:jpg})).status,200);}
+   for(const view of ["front","rear","left","right"]){await sub.photo(owner,submissionId,view,jpg);}
    await assert.rejects(requests.fromSubmission(owner,submissionId,false),/consent|permission/i);
    const pending=await requests.fromSubmission(owner,submissionId,true);assert.equal(pending.requestStatus,"PENDING_REVIEW");
-   assert.equal((await call("GET",`/admin/parts/vehicle-requests/${requestId}/assets/front`,undefined,actor)).status,200);
-   assert.equal((await call("GET",`/catalog/vehicle-requests/${requestId}/assets/front`,undefined,other)).status,404);
+   assert.equal((await call("GET",`/admin/parts/vehicle-requests/${requestId}/assets/front`,undefined,actor)).status,410);
+   assert.equal((await call("GET",`/catalog/vehicle-requests/${requestId}/assets/front`,undefined,other)).status,410);
    await assert.rejects(sub.photo(owner,submissionId,"front",jpg),/frozen/);
    await assert.rejects(requests.edit(owner,requestId,{make:prefix,model:"Other",year:2005}),/draft/);
   });
@@ -95,15 +103,15 @@ test("managed taxonomy, approved customer generation and reviewed manual import 
    await requests.correct(actor,requestId,{generationId,year:2005});await assert.rejects(requests.correct(actor,requestId,{generationId,year:2015}),/production/);
    const r=await requests.approveInitial(actor,requestId,{});assert.equal(r.requestStatus,"APPROVED_FOR_GENERATION");assert.equal(providerCreates,0);
    assert.equal((await requests.get(owner,requestId)).requestedYear,2005);
-   assert.equal((await call("POST",`/catalog/vehicle-3d-submissions/${submissionId}/generate`,{processingConsent:true,redistributionConsent:true})).status,409);
+   assert.equal((await call("POST",`/catalog/vehicle-3d-submissions/${submissionId}/generate`,{processingConsent:true,redistributionConsent:true})).status,410);
   });
   await t.test("approved generation uses existing persistent worker; mocked real output stays private and previewable",async()=>{
    process.env.VEHICLE3D_MODE="real";process.env.MESHY_API_KEY="mocked-http";process.env.MESHY_ALLOW_PAID_GENERATION="1";
    await requests.start(actor,requestId);await createVehicle3DProcessor({client,allowPaid:true})(submissionId);assert.equal(providerCreates,1);
    await prisma.vehicle3DSubmission.update({where:{id:submissionId},data:{nextPollAt:new Date(0)}});await createVehicle3DProcessor({client,allowPaid:true})(submissionId);
    const ready=await requests.get(owner,requestId);assert.equal(ready.requestStatus,"READY_FOR_FINAL_REVIEW",ready.failureReason??"");assert.ok(ready.hasModel);
-   assert.equal((await call("GET",`/catalog/vehicle-requests/${requestId}/assets/model`)).status,200);
-   assert.equal((await call("GET",`/catalog/vehicle-requests/${requestId}/assets/model`,undefined,other)).status,404);
+   assert.equal((await call("GET",`/catalog/vehicle-requests/${requestId}/assets/model`)).status,410);
+   assert.equal((await call("GET",`/catalog/vehicle-requests/${requestId}/assets/model`,undefined,other)).status,410);
    assert.equal((await call("GET",`/catalog/vehicle-requests/${requestId}/assets/model`,undefined,null)).status,401);
    assert.ok(!JSON.stringify(ready).includes("private-fixture-task"));
   });
