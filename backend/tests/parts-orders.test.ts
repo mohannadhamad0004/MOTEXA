@@ -12,7 +12,7 @@ const orders: string[] = [];
 let customerId = "";
 let ownerId = "";
 let otherOwnerId = "";
-let product: { id: string; shopId: string; price: number; stock: number; reservedStock: number };
+let product: { id: string; shopId: string; partNumber: string; price: number; stock: number; reservedStock: number };
 
 const stockNow = async () => prisma.partsProduct.findUniqueOrThrow({ where: { id: product.id }, select: { stock: true, reservedStock: true } });
 const place = async (quantity: number, extra: object = {}) => {
@@ -34,7 +34,7 @@ before(async () => {
     where: { isHidden: false, shop: { verificationStatus: "APPROVED" }, ...hasPhoto, stock: { gte: 3 } },
     include: { shop: { select: { userId: true } } },
   });
-  product = { id: p.id, shopId: p.shopId, price: Number(p.price), stock: p.stock, reservedStock: p.reservedStock };
+  product = { id: p.id, shopId: p.shopId, partNumber: p.partNumber, price: Number(p.price), stock: p.stock, reservedStock: p.reservedStock };
   ownerId = p.shop.userId;
   otherOwnerId = (await prisma.partsShopProfile.findFirstOrThrow({ where: { id: { not: p.shopId } } })).userId;
   customerId = (await createOrderCustomer()).id;
@@ -98,6 +98,32 @@ test("stock never goes below 0: the second accept of the same free units fails a
   await shopMove(ownerId, b.id, "REJECTED", "Out of stock");
   await shopMove(ownerId, a.id, "CANCELLED", "Test");
   assert.deepEqual(await stockNow(), s);
+});
+
+test("the customer in-stock filter excludes a product while its last unit is reserved", async () => {
+  const customer = await prisma.user.findUniqueOrThrow({ where: { id: customerId } });
+  const token = jwt.sign({ sub: customerId, sessionVersion: customer.sessionVersion }, process.env.JWT_SECRET!, { expiresIn: "5m" });
+  const previous = await stockNow();
+  await prisma.partsProduct.update({ where: { id: product.id }, data: { stock: previous.reservedStock + 1 } });
+  const order = await place(1);
+  const catalogProduct = async (inStock: boolean) => {
+    const query = new URLSearchParams({ shopId: product.shopId, q: product.partNumber });
+    if (inStock) query.set("inStock", "1");
+    const response = await fetch(`${process.env.API_URL}/catalog/parts?${query}`, { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(response.status, 200);
+    const { products } = await response.json();
+    return products.find((part: { id: string }) => part.id === product.id);
+  };
+  try {
+    assert.equal((await catalogProduct(true))?.available, 1);
+    await shopMove(ownerId, order.id, "ACCEPTED");
+    assert.equal((await catalogProduct(false))?.available, 0);
+    assert.equal(await catalogProduct(true), undefined);
+    await shopMove(ownerId, order.id, "CANCELLED", "Release test reservation");
+    assert.equal((await catalogProduct(true))?.available, 1);
+  } finally {
+    await prisma.partsProduct.update({ where: { id: product.id }, data: previous });
+  }
 });
 
 test("Parts Admin delivery detail and history redact the exact pin and note on final orders", async () => {

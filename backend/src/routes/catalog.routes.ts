@@ -90,10 +90,10 @@ const arAlias = (w: string) => AR_ALIASES[w.replace(/^ال/, "")] ?? [];
 
 const PART_SORTS = ["relevance", "price_asc", "price_desc", "newest", "discount"] as const;
 type PartSort = (typeof PART_SORTS)[number];
-type SortRow = SaleFields & { id: string; name: string; stock: number; createdAt: Date };
+type SortRow = SaleFields & { id: string; name: string; stock: number; reservedStock: number; createdAt: Date };
 /** Every order ends with name, then id, so pages never overlap or skip when prices or dates tie. */
 const PART_ORDER: Record<PartSort, (a: SortRow, b: SortRow) => number> = {
-  relevance: (a, b) => Number(b.stock > 0) - Number(a.stock > 0),
+  relevance: (a, b) => Number(b.stock > b.reservedStock) - Number(a.stock > a.reservedStock),
   price_asc: (a, b) => Number(a.price) - Number(b.price),
   price_desc: (a, b) => Number(b.price) - Number(a.price),
   newest: (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
@@ -165,7 +165,7 @@ router.get("/parts", async (req, res) => {
     if (partType) and.push({ partType: partType as never });
     if (brands.length) and.push({ OR: brands.map((b) => ({ brand: { equals: b, mode: "insensitive" as const } })) });
     if (minPrice !== null || maxPrice !== null) and.push({ price: { ...(minPrice !== null ? { gte: minPrice } : {}), ...(maxPrice !== null ? { lte: maxPrice } : {}) } });
-    if (inStockRaw === "1" || inStockRaw === "true") and.push({ stock: { gt: 0 } });
+    if (inStockRaw === "1" || inStockRaw === "true") and.push({ stock: { gt: prisma.partsProduct.fields.reservedStock } });
     // same rule as saleWas(): a "was" price above the price, inside the optional window
     if (onSaleRaw === "1" || onSaleRaw === "true") {
       const now = new Date();
@@ -200,9 +200,8 @@ router.get("/parts", async (req, res) => {
       ...(and.length ? { AND: and } : {}),
     };
 
-    // ponytail: ids are sorted in memory (default: in stock first, then name) because Prisma can't order by "stock > 0".
-    // Fine for a catalog of thousands; switch to a raw ORDER BY (stock > 0) DESC, name when it grows.
-    const all = await prisma.partsProduct.findMany({ where, select: { id: true, name: true, stock: true, price: true, createdAt: true, compareAtPrice: true, saleStartsAt: true, saleEndsAt: true } });
+    // Sort in memory so relevance can put products with free units first.
+    const all = await prisma.partsProduct.findMany({ where, select: { id: true, name: true, stock: true, reservedStock: true, price: true, createdAt: true, compareAtPrice: true, saleStartsAt: true, saleEndsAt: true } });
     all.sort((a, b) => PART_ORDER[sort](a, b) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     const ids = all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((p) => p.id);
     const rows = await prisma.partsProduct.findMany({ where: { id: { in: ids } }, include: productInclude });
