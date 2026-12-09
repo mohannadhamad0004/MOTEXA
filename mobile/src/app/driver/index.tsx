@@ -25,7 +25,7 @@ export default function DriverHome() {
   const state = useLoad(() => driverApi.me(), [], 15_000);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const d = state.data?.driver;
-  const canGoOnline = d?.approval === "APPROVED";
+  const canGoOnline = d?.approval === "APPROVED" && !d.companySuspendedAt;
   const toggle = async () => {
     if (!d || !canGoOnline || busy) return;
     setBusy(true); setError(null);
@@ -47,6 +47,7 @@ export default function DriverHome() {
         action: d && canGoOnline ? { kind: "toggle", label: d.offline ? t("Go online", "اتصل الآن") : t("Online", "متصل"), icon: "radio-outline", on: !d.offline, busy, onPress: () => void toggle() } : undefined,
       }} />}>
       {error ? <Note tone="danger" icon="alert-circle-outline">{error}</Note> : null}
+      {d?.companySuspendedAt ? <Note tone="danger" icon="pause-circle-outline">{t(`Suspended: ${d.companySuspensionReason ?? ""}`, `موقوف: ${d.companySuspensionReason ?? ""}`)}</Note> : null}
       {state.error && !d ? <Note tone="danger" icon="alert-circle-outline">{state.error}</Note> : null}
       {d?.approval && d.approval !== "APPROVED" ? (
         <Note tone={d.approval === "PENDING" ? "warning" : "danger"} icon="shield-checkmark-outline">

@@ -12,6 +12,8 @@ import { strictNumber } from "../services/numbers.js";
 import { effectiveVehicleModels } from "../services/vehicle3d-revisions.js";
 import { errorBody } from "../services/error-codes.js";
 import { approvalBlocked, promoteApplicant } from "../services/applications.js";
+import { cancelPlacedOnSuspension, FINAL } from "../services/parts-orders.js";
+import { changeSuspension, lockProvider, openForBusiness, SuspensionError, SUSPENDED_PROVIDER } from "../services/provider-suspension.js";
 
 // Parts shops + products. Mounted at /api.
 //  - /api/parts/me/*       PARTS_PROVIDER, always scoped to the caller's own shop.
@@ -96,6 +98,8 @@ const shapeShop = (s: ShopRow, history: HistoryItem[]) => ({
   branchName: s.branchName,
   categories: s.categories,
   verificationStatus: s.verificationStatus,
+  suspendedAt: s.suspendedAt,
+  suspensionReason: s.suspensionReason,
   rejectionReason: s.rejectionReason,
   // the storefront photo (a private document: only admins and the shop get this path)
   storefrontUri: (() => {
@@ -124,10 +128,11 @@ const shapeProduct = (p: ProductRow) => ({
   condition: p.condition,
   partType: p.partType,
   isHidden: p.isHidden,
+  ownerPausedAt: p.ownerPausedAt,
   hiddenReason: p.hiddenReason,
   imageUri: (() => {
     const f = realPhoto(p);
-    return f ? filePath(f) : null;
+    return f ? filePath({ ...f, visibility: "PRIVATE" }) : null;
   })(),
   fitments: p.fitments.map((f) => ({ make: f.make, model: f.model, yearFrom: f.yearFrom, yearTo: f.yearTo, ...(f.trim ? { trim: f.trim } : {}), ...(f.generationId ? { generationId: f.generationId } : {}) })),
   isUniversal: p.isUniversal,
@@ -262,6 +267,8 @@ const NO_FIT_MSG = "Add at least one car this part fits, or mark it Universal.";
 const provider = [requireAuth, requirePartsProvider, express.json({ limit: "25mb" })];
 // product changes need an approved shop (reading the shop and its products stays open during onboarding)
 const approved = [...provider, requireApprovedProvider];
+const customerVisible = (shop: Pick<ShopRow, "verificationStatus" | "suspendedAt">, product: ProductRow) =>
+  shop.verificationStatus === "APPROVED" && !shop.suspendedAt && !product.isHidden && !product.ownerPausedAt && !!realPhoto(product);
 
 /** Optional { image: { name, dataBase64 } }. Returns null when no image was sent. */
 async function parseImage(body: any): Promise<{ image: ParsedUpload | null } | { error: string }> {
@@ -349,7 +356,7 @@ router.get("/parts/me/products", ...provider, async (req, res) => {
       },
       orderBy: { createdAt: "asc" },
     });
-    return res.json({ success: true, products: (page ? products.slice(0,20) : products).map(p=>({...shapeProduct(p),reservedStock:p.reservedStock,customerVisible:s.verificationStatus==="APPROVED"&&!p.isHidden&&!!realPhoto(p)})), hasMore: !!page && products.length > 20 });
+    return res.json({ success: true, products: (page ? products.slice(0,20) : products).map(p=>({...shapeProduct(p),reservedStock:p.reservedStock,customerVisible:customerVisible(s,p)})), hasMore: !!page && products.length > 20 });
   } catch (e) {
     return fail(res, "Parts products error", e);
   }
@@ -359,7 +366,7 @@ router.get("/parts/me/products/:id", ...provider, async (req, res) => {
   try {
     const own = await ownProduct(req, res);
     if (!own) return;
-    return res.json({ success: true, product: {...shapeProduct(own.product),reservedStock:own.product.reservedStock,customerVisible:own.shop.verificationStatus==="APPROVED"&&!own.product.isHidden&&!!realPhoto(own.product)} });
+    return res.json({ success: true, product: {...shapeProduct(own.product),reservedStock:own.product.reservedStock,customerVisible:customerVisible(own.shop,own.product)} });
   } catch (e) {
     return fail(res, "Parts product error", e);
   }
@@ -372,6 +379,7 @@ const createProduct = async (req: any, res: any) => {
     const s = await myShop(res, req);
     if (!s) return;
     if (!res.locals.asAdmin && s.verificationStatus === "REJECTED") return bad(res, 403, REJECTED_MSG);
+    if (!res.locals.asAdmin && s.suspendedAt) return bad(res, 409, SUSPENDED_PROVIDER);
     const parsed = parseProduct(req.body, true);
     if ("error" in parsed) return bad(res, 400, parsed.error);
     const d = parsed.data as ProductFields;
@@ -429,6 +437,7 @@ const editProduct = async (req: any, res: any) => {
     const own = await ownProduct(req, res);
     if (!own) return;
     if (!res.locals.asAdmin && own.shop.verificationStatus === "REJECTED") return bad(res, 403, REJECTED_MSG);
+    if (!res.locals.asAdmin && own.shop.suspendedAt) return bad(res, 409, SUSPENDED_PROVIDER);
     // Only content fields are read from the body; isHidden/hiddenReason can never be set here.
     const img = await parseImage(req.body);
     if ("error" in img) return bad(res, 400, img.error);
@@ -546,7 +555,7 @@ router.get("/parts/fitment-search", requireAuth, async (req, res) => {
       ...(year !== null ? { yearFrom: { lte: year }, yearTo: { gte: year } } : {}),
     };
     const products = await prisma.partsProduct.findMany({
-      where: { isHidden: false, shop: { verificationStatus: "APPROVED" }, ...hasPhoto, fitments: { some: match } },
+      where: { isHidden: false, ownerPausedAt: null, shop: openForBusiness, ...hasPhoto, fitments: { some: match } },
       include: { ...withFiles, fitments: { where: match, orderBy: { position: "asc" } }, shop: { select: { id: true, shopName: true, city: true } } },
       orderBy: [{ name: "asc" }, { createdAt: "asc" }],
       take: 50,
@@ -644,10 +653,37 @@ router.get("/admin/parts/shops/:id", ...admin, async (req, res) => {
     return res.json({
       success: true,
       shop: shapeShop(s, await shopHistory(s)),
-      products: products.map((p) => ({ ...shapeProduct(p), hasPhoto: !!realPhoto(p), customerVisible: s.verificationStatus === "APPROVED" && !p.isHidden && !!realPhoto(p), updatedAt: p.updatedAt, createdAt: p.createdAt })),
+      products: products.map((p) => ({ ...shapeProduct(p), hasPhoto: !!realPhoto(p), customerVisible: customerVisible(s,p), updatedAt: p.updatedAt, createdAt: p.createdAt })),
     });
   } catch (e) {
     return fail(res, "Parts admin shop error", e);
+  }
+});
+
+const setShopSuspension = (id: string, actorId: string, suspended: boolean, reason: unknown) =>
+  changeSuspension("PARTS_SHOP", id, actorId, suspended, reason, tx => cancelPlacedOnSuspension(tx, id, actorId));
+
+router.get("/admin/parts/shops/:id/suspension-impact", ...admin, async (req, res) => {
+  try {
+    const shopId = idParam(req.params.id);
+    if (!await prisma.partsShopProfile.findUnique({ where: { id: shopId }, select: { id: true } })) return bad(res, 404, "Shop not found.");
+    const [placed, active] = await Promise.all([
+      prisma.partsOrder.count({ where: { shopId, status: "PLACED" } }),
+      prisma.partsOrder.count({ where: { shopId, status: { notIn: ["PLACED", ...FINAL] } } }),
+    ]);
+    return res.json({ success: true, placed, active });
+  } catch (e) { return fail(res, "Parts suspension impact error", e); }
+});
+
+router.patch("/admin/parts/shops/:id/suspension", ...admin, async (req, res) => {
+  try {
+    const { suspended, reason } = req.body ?? {};
+    if (typeof suspended !== "boolean") return bad(res, 400, "suspended must be true or false.");
+    const status = await setShopSuspension(idParam(req.params.id), res.locals.authUser.id, suspended, reason);
+    return res.json({ success: true, ...status });
+  } catch (e) {
+    if (e instanceof SuspensionError) return bad(res, e.status, e.message);
+    return fail(res, "Parts suspension error", e);
   }
 });
 
@@ -658,8 +694,13 @@ router.patch("/admin/parts/shops/:id/decision", ...admin, async (req, res) => {
     if (!DECISIONS.includes(decision)) return bad(res, 400, "Decision must be APPROVED or REJECTED.");
     const reason = text(req.body?.reason, 1000);
     if (decision === "REJECTED" && !reason) return bad(res, 400, "A rejection reason is required.");
-    const s = await prisma.partsShopProfile.findUnique({ where: { id: idParam(req.params.id) }, select: { id: true, userId: true } });
+    const s = await prisma.partsShopProfile.findUnique({ where: { id: idParam(req.params.id) }, select: { id: true, userId: true, verificationStatus: true, suspendedAt: true } });
     if (!s) return bad(res, 404, "Shop not found.");
+    if ((decision === "REJECTED" && s.verificationStatus === "APPROVED") || (decision === "APPROVED" && s.suspendedAt)) {
+      await setShopSuspension(s.id, actor.id, decision === "REJECTED", reason);
+      const updated = (await loadShop({ id: s.id }))!;
+      return res.json({ success: true, shop: shapeShop(updated, await shopHistory(updated)) });
+    }
     if (decision === "APPROVED") {
       const blocked = await approvalBlocked(s.userId);
       if (blocked) return bad(res, 409, blocked);
@@ -669,9 +710,9 @@ router.patch("/admin/parts/shops/:id/decision", ...admin, async (req, res) => {
       if (failing.length) return res.status(409).json({ success: false, message: "The approval checklist is not complete.", failing: failing.map((c) => c.key) });
     }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.partsShopProfile.update({
-        where: { id: s.id },
+    const applied = await prisma.$transaction(async (tx) => {
+      const change = await tx.partsShopProfile.updateMany({
+        where: { id: s.id, verificationStatus: s.verificationStatus, suspendedAt: null },
         data: {
           verificationStatus: decision,
           rejectionReason: decision === "REJECTED" ? reason : null,
@@ -679,13 +720,46 @@ router.patch("/admin/parts/shops/:id/decision", ...admin, async (req, res) => {
           reviewedAt: new Date(),
         },
       });
+      if (!change.count) return false;
       await tx.auditLog.create({ data: { actorId: actor.id, action: `PARTS_SHOP_${decision}`, targetId: s.id, details: { reason: decision === "REJECTED" ? reason : null } } });
       if (decision === "APPROVED") await promoteApplicant(tx, s.userId, "PARTS", actor.id);
+      return true;
     });
+    if (!applied) return bad(res, 409, "The provider status changed. Refresh and try again.");
     const updated = (await loadShop({ id: s.id }))!;
     return res.json({ success: true, shop: shapeShop(updated, await shopHistory(updated)) });
   } catch (e) {
+    if (e instanceof SuspensionError) return bad(res, e.status, e.message);
     return fail(res, "Parts shop decision error", e);
+  }
+});
+
+router.patch("/parts/me/products/:id/pause", ...approved, async (req, res) => {
+  try {
+    const { paused } = req.body ?? {};
+    if (typeof paused !== "boolean") return bad(res, 400, "paused must be true or false.");
+    const own = await ownProduct(req, res);
+    if (!own) return;
+    const actorId = res.locals.authUser.id;
+    const product = await prisma.$transaction(async (tx) => {
+      await lockProvider(tx, "PARTS_SHOP", own.shop.id);
+      if (!await tx.partsShopProfile.findFirst({ where: { id: own.shop.id, ...openForBusiness }, select: { id: true } })) {
+        throw new SuspensionError(409, SUSPENDED_PROVIDER);
+      }
+      const changed = await tx.partsProduct.updateMany({
+        where: { id: own.product.id, shopId: own.shop.id, ownerPausedAt: paused ? null : { not: null } },
+        data: { ownerPausedAt: paused ? new Date() : null },
+      });
+      if (changed.count) await tx.auditLog.create({ data: {
+        actorId, targetId: own.product.id, action: paused ? "PARTS_PRODUCT_PAUSED" : "PARTS_PRODUCT_RESUMED",
+      } });
+      return tx.partsProduct.findFirst({ where: { id: own.product.id, shopId: own.shop.id }, include: withFiles });
+    });
+    if (!product) return bad(res, 404, "Product not found.");
+    return res.json({ success: true, product: shapeProduct(product) });
+  } catch (e) {
+    if (e instanceof SuspensionError) return bad(res, e.status, e.message);
+    return fail(res, "Parts product pause error", e);
   }
 });
 
@@ -734,13 +808,13 @@ router.patch("/admin/parts/products/:id", ...adminWrite, editProduct);
 // One product with everything an admin needs: all fields, fitments, image and what a customer would get.
 router.get("/admin/parts/products/:id", ...admin, async (req, res) => {
   try {
-    const p = await prisma.partsProduct.findUnique({ where: { id: idParam(req.params.id) }, include: { ...withFiles, shop: { select: { id: true, shopName: true, verificationStatus: true } } } });
+    const p = await prisma.partsProduct.findUnique({ where: { id: idParam(req.params.id) }, include: { ...withFiles, shop: { select: { id: true, shopName: true, verificationStatus: true, suspendedAt: true } } } });
     if (!p) return bad(res, 404, "Product not found.");
     const photo = !!realPhoto(p);
     const { shop, ...rest } = p;
     return res.json({
       success: true,
-      product: { ...shapeProduct(rest as ProductRow), hasPhoto: photo, customerVisible: shop.verificationStatus === "APPROVED" && !p.isHidden && photo, createdAt: p.createdAt, updatedAt: p.updatedAt },
+      product: { ...shapeProduct(rest as ProductRow), hasPhoto: photo, customerVisible: customerVisible(shop, p), createdAt: p.createdAt, updatedAt: p.updatedAt },
       shop: { id: shop.id, name: shop.shopName, verificationStatus: shop.verificationStatus },
     });
   } catch (e) {

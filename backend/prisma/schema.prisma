@@ -324,6 +324,8 @@ model TowCompanyProfile {
   baseLng       Float?
 
   verificationStatus ProviderVerificationStatus @default(PENDING)
+  suspendedAt        DateTime?
+  suspensionReason   String?
   rejectionReason    String?
   reviewedById       String?
   reviewedAt         DateTime?
@@ -507,6 +509,8 @@ model PartsShopProfile {
   licenceNumber String?
 
   verificationStatus ProviderVerificationStatus @default(PENDING)
+  suspendedAt        DateTime?
+  suspensionReason   String?
   /// paid Meshy accessory generations allowed per calendar month (Parts Admin sets it)
   accessory3dMonthlyCredits Int @default(5)
   rejectionReason    String?
@@ -586,6 +590,7 @@ model PartsProduct {
   hiddenReason String?
   hiddenById   String?
   hiddenAt     DateTime?
+  ownerPausedAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -819,7 +824,7 @@ model PartsOrder {
 
   rejectReason  String?
   cancelReason  String?
-  cancelledBy   String? // "CUSTOMER" | "SHOP"
+  cancelledBy   String? // "CUSTOMER" | "SHOP" | "ADMIN" | "SYSTEM"
   stockReserved Boolean @default(false)
 
   // the owner's live position while OUT_FOR_DELIVERY and his delivery screen is open (foreground only)

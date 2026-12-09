@@ -24,7 +24,8 @@ export default function ShopInquiryThread() {
       line={q ? [q.customerName, t(`Quantity ${q.quantity}`, `الكمية ${q.quantity}`), q.product.partNumber].filter(Boolean).join(" · ") : undefined}
       badge={q ? <StatusChip {...inquiryStatus(q.status, t)} /> : undefined}
       names={{ me: t("You", "أنت"), other: q?.customerName ?? t("Customer", "العميل") }} load={load} markRead={markRead} send={send}
-      closed={q?.status === "CLOSED" ? t("This question is closed.", "هذا السؤال مغلق.") : undefined}
+      closed={q?.status === "CLOSED" ? t("This question is closed.", "هذا السؤال مغلق.")
+        : q?.canReply === false ? t("Replies are unavailable while the shop is suspended.", "الردود غير متاحة أثناء إيقاف المتجر.") : undefined}
       actions={q && q.status !== "CLOSED" ? [{ key: "close", label: t("Close this question", "إغلاق هذا السؤال"), icon: "lock-closed-outline", destructive: true,
         confirm: { title: t("Close this question?", "إغلاق هذا السؤال؟"), confirmLabel: t("Yes, close it", "نعم، أغلقه") },
         run: () => shopInquiries.close(id).then(setQ), success: t("Question closed.", "تم إغلاق السؤال.") }] : undefined} />

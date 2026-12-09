@@ -29,6 +29,8 @@ export type Application = {
   id: string;
   status: AppStatus;
   rejectionReason: string | null;
+  suspendedAt?: string | null;
+  suspensionReason?: string | null;
   submittedAt: string | null;
   submissionVersion: number;
   flaggedFields: string[];

@@ -16,6 +16,7 @@ import { adminIds, notify } from "./provider-onboarding.js";
 import { randomBytes } from "node:crypto";
 import { parsePhotoUpload, parseUpload, removeStoredFile, storeFile } from "../uploads/providerFiles.js";
 import { createPasswordResetStore, requestPasswordReset } from "./password-reset.service.js";
+import { lockProvider, openForBusiness, SUSPENDED_PROVIDER } from "./provider-suspension.js";
 import { sendDriverInviteEmail } from "./email.service.js";
 import { dutyPoint, nearestFirst, presenceOf, tooSoon } from "./presence.js";
 import { WORKING } from "./tow-privacy.js";
@@ -58,7 +59,7 @@ export async function driverStatus(db: Tx | typeof prisma, d: { id: string; offl
   return "FREE";
 }
 export async function freeDrivers(db: Tx | typeof prisma, companyId: string) {
-  const all = await db.towDriver.findMany({ where: { companyId, offline: false, user: { status: "ACTIVE" } }, include: { user: { select: { fullName: true } }, truck: true } });
+  const all = await db.towDriver.findMany({ where: { companyId, company: openForBusiness, offline: false, user: { status: "ACTIVE" } }, include: { user: { select: { fullName: true } }, truck: true } });
   const out: typeof all = [];
   for (const d of all) if ((await driverStatus(db, d)) === "FREE") out.push(d);
   return out;
@@ -77,7 +78,7 @@ export const passwordOk = (p: unknown): p is string =>
 const phoneOk = (v: unknown): v is string => typeof v === "string" && /^\+?[0-9 ()-]{8,24}$/.test(v.trim());
 
 async function ownCompany(ownerUserId: string) {
-  const c = await prisma.towCompanyProfile.findUnique({ where: { userId: ownerUserId }, select: { id: true, userId: true, verificationStatus: true } });
+  const c = await prisma.towCompanyProfile.findUnique({ where: { userId: ownerUserId }, select: { id: true, userId: true, verificationStatus: true, suspendedAt: true, suspensionReason: true } });
   if (!c) throw new DispatchError(404, "No tow company is linked to this account.");
   return c;
 }
@@ -118,6 +119,7 @@ export async function inviteDriver(email: string, company: string) {
  */
 export async function addDriver(ownerUserId: string, b: any) {
   const c = await ownCompany(ownerUserId);
+  if (c.suspendedAt) throw new DispatchError(409, SUSPENDED_PROVIDER);
   if (c.verificationStatus !== "APPROVED") throw new DispatchError(403, "Your company must be approved before adding drivers.");
   const phone = typeof b?.phone === "string" ? b.phone.trim() : "";
   if (!phoneOk(phone)) throw new DispatchError(400, "A valid phone number is required.");
@@ -193,6 +195,7 @@ export async function updateDriver(ownerUserId: string, driverId: string, b: any
   if (b?.offline !== undefined) {
     if (typeof b.offline !== "boolean") throw new DispatchError(400, "offline must be true or false.");
     if (!b.offline && d.approval === "SUSPENDED") throw new DispatchError(409, SUSPENDED_ONLINE);
+    if (!b.offline && c.suspendedAt) throw new DispatchError(409, SUSPENDED_PROVIDER);
     data.offline = b.offline;
   }
   if (b?.licenceNumber !== undefined) {
@@ -209,6 +212,10 @@ export async function updateDriver(ownerUserId: string, driverId: string, b: any
       if (b?.photo) old = old.concat(await putDriverFile(tx, ownerUserId, d.id, "DRIVER_PHOTO", b.photo, stored));
       if (b?.licencePhoto) old = old.concat(await putDriverFile(tx, ownerUserId, d.id, "DRIVER_LICENCE", b.licencePhoto, stored));
       if (data.offline === false) {
+        await lockProvider(tx, "TOW_COMPANY", c.id);
+        if (!await tx.towCompanyProfile.findFirst({ where: { id: c.id, ...openForBusiness }, select: { id: true } })) {
+          throw new DispatchError(409, SUSPENDED_PROVIDER);
+        }
         const updated = await tx.towDriver.updateMany({ where: { id: d.id, approval: { not: "SUSPENDED" } }, data });
         if (!updated.count) throw new DispatchError(409, SUSPENDED_ONLINE);
       } else {
@@ -296,31 +303,41 @@ export async function checkRequestedDriver(tx: Tx, companyId: string, driverId: 
 
 /** After a request is created: route it (specific driver / the only free driver / the company) and notify. */
 export async function routeNewRequest(requestId: string) {
-  const r = await prisma.towRequest.findUniqueOrThrow({ where: { id: requestId }, include: { company: { select: { userId: true } } } });
-  let driverId = r.requestedDriverId ?? (r.choiceMode === "NEAREST" ? r.driverId : null);
-  await prisma.towRequest.updateMany({ where: { id: r.id, status: "REQUESTED" }, data: { offerExpiresAt: newDeadline() } });
-  // "choose a company": the company assigns; no choice recorded (older requests): the only free driver gets it
-  if (!driverId && r.choiceMode !== "COMPANY") {
-    const free = await freeDrivers(prisma, r.companyId);
-    if (free.length === 1) {
-      driverId = free[0].id;
-      await prisma.towRequest.updateMany({ where: { id: r.id, status: "REQUESTED", driverId: null }, data: { driverId } });
+  await prisma.$transaction(async (tx) => {
+    const initial = await tx.towRequest.findUniqueOrThrow({ where: { id: requestId }, select: { companyId: true } });
+    await lockProvider(tx, "TOW_COMPANY", initial.companyId);
+    const r = await tx.towRequest.findFirst({
+      where: { id: requestId, companyId: initial.companyId, status: "REQUESTED", company: openForBusiness, cancelReason: null },
+      include: { company: { select: { userId: true } } },
+    });
+    if (!r) return;
+    let driverId = r.requestedDriverId ?? (r.choiceMode === "NEAREST" ? r.driverId : null);
+    if (!driverId && r.choiceMode !== "COMPANY") {
+      const free = await freeDrivers(tx, r.companyId);
+      if (free.length === 1) driverId = free[0].id;
     }
-  }
-  const driverUser = driverId ? (await prisma.towDriver.findUnique({ where: { id: driverId }, select: { userId: true } }))?.userId : null;
-  await notify([r.company.userId], B("New tow request", "طلب سحب جديد"), r.requestedDriverId ? B("A customer asked one of your drivers directly.", "طلب زبون أحد سائقيك مباشرة.") : driverId ? B("It was given to your only free driver.", "أُسند إلى سائقك المتاح الوحيد.") : B("Assign it to a free driver.", "أسنده إلى سائق متاح."));
-  if (driverUser && driverUser !== r.company.userId) await notify([driverUser], B("New tow job", "مهمة سحب جديدة"), B("Open MOTEXA to accept or decline.", "افتح موتكسا للقبول أو الرفض."));
+    const moved = await tx.towRequest.updateMany({ where: { id: r.id, status: "REQUESTED", driverId: r.driverId }, data: { driverId, offerExpiresAt: newDeadline() } });
+    if (!moved.count) return;
+    const driverUser = driverId ? (await tx.towDriver.findUnique({ where: { id: driverId }, select: { userId: true } }))?.userId : null;
+    await notify([r.company.userId], B("New tow request", "طلب سحب جديد"), r.requestedDriverId ? B("A customer asked one of your drivers directly.", "طلب زبون أحد سائقيك مباشرة.") : driverId ? B("It was given to your only free driver.", "أُسند إلى سائقك المتاح الوحيد.") : B("Assign it to a free driver.", "أسنده إلى سائق متاح."), tx);
+    if (driverUser && driverUser !== r.company.userId) await notify([driverUser], B("New tow job", "مهمة سحب جديدة"), B("Open MOTEXA to accept or decline.", "افتح موتكسا للقبول أو الرفض."), tx);
+  });
 }
 
 // ------------------------------------------------------------------ company: assign / transfer
 
 export async function assign(ownerUserId: string, requestId: string, driverId: string) {
   const c = await ownCompany(ownerUserId);
+  if (c.suspendedAt) throw new DispatchError(409, SUSPENDED_PROVIDER);
   const r = await prisma.towRequest.findFirst({ where: { id: requestId, companyId: c.id } });
   if (!r) throw new DispatchError(404, "Request not found.");
   if (r.status !== "REQUESTED" && r.status !== "ACCEPTED" && r.status !== "EN_ROUTE") throw new DispatchError(409, "A job can be reassigned until towing starts.");
   if (r.driverId === driverId) return r;
   const updated = await prisma.$transaction(async (tx) => {
+    await lockProvider(tx, "TOW_COMPANY", c.id);
+    if (!await tx.towCompanyProfile.findFirst({ where: { id: c.id, ...openForBusiness }, select: { id: true } })) {
+      throw new DispatchError(409, SUSPENDED_PROVIDER);
+    }
     const d = await tx.towDriver.findFirst({ where: { id: driverId, companyId: c.id, user: { status: "ACTIVE" } } });
     if (!d) throw new DispatchError(404, "Driver not found.");
     if ((await driverStatus(tx, d)) !== "FREE") throw new DispatchError(409, "This driver is not free right now.");
@@ -357,7 +374,7 @@ export async function releaseTruck(tx: Tx, truckId: string | null) {
 // ------------------------------------------------------------------ driver: his jobs
 
 export async function myDriver(userId: string) {
-  const d = await prisma.towDriver.findUnique({ where: { userId }, include: { company: { select: { id: true, userId: true, companyName: true, verificationStatus: true } }, truck: true, user: { select: { fullName: true, status: true } } } });
+  const d = await prisma.towDriver.findUnique({ where: { userId }, include: { company: { select: { id: true, userId: true, companyName: true, verificationStatus: true, suspendedAt: true, suspensionReason: true } }, truck: true, user: { select: { fullName: true, status: true } } } });
   if (!d || d.user.status !== "ACTIVE") throw new DispatchError(403, "Driver access required.");
   if (d.company.verificationStatus !== "APPROVED") throw new DispatchError(403, "Your company is not approved.");
   return d;
@@ -375,12 +392,17 @@ const tell = async (r: { customerId: string; companyId: string }, driverUserId: 
 
 export async function driverAccept(userId: string, requestId: string) {
   const { d, r } = await myJob(userId, requestId);
+  if (d.company.suspendedAt) throw new DispatchError(409, SUSPENDED_PROVIDER);
   if (r.status !== "REQUESTED") throw new DispatchError(409, "This job is no longer waiting for you.");
   if (r.offerExpiresAt && r.offerExpiresAt.getTime() <= Date.now()) throw new DispatchError(409, "This offer has expired.");
   if (d.offline) throw new DispatchError(409, "Go online to accept a job.");
   if (d.approval !== "APPROVED") throw new DispatchError(403, "Your licence is not approved yet.");
   if (!d.truckId) throw new DispatchError(409, "You have no truck linked. Ask your company to link one.");
   await prisma.$transaction(async (tx) => {
+    await lockProvider(tx, "TOW_COMPANY", d.companyId);
+    if (!await tx.towCompanyProfile.findFirst({ where: { id: d.companyId, ...openForBusiness }, select: { id: true } })) {
+      throw new DispatchError(409, SUSPENDED_PROVIDER);
+    }
     const claimed = await tx.truck.updateMany({ where: { id: d.truckId!, companyId: d.companyId, ...truckReady }, data: { operationalStatus: "BUSY" } });
     if (!claimed.count) throw new DispatchError(409, "Your truck can't take work right now (not available, not approved or a document expired).");
     const t = await tx.truck.findUniqueOrThrow({ where: { id: d.truckId! } });
@@ -484,6 +506,12 @@ export async function setOffline(userId: string, offline: unknown) {
   // Offline = no more sharing: the stored point goes too (kept only while a job is active: the customer is following him)
   const onJob = offline && (await prisma.towRequest.count({ where: { driverId: d.id, status: { in: [...WORKING] } } })) > 0;
   await prisma.$transaction(async (tx) => {
+    if (!offline) {
+      await lockProvider(tx, "TOW_COMPANY", d.companyId);
+      if (!await tx.towCompanyProfile.findFirst({ where: { id: d.companyId, ...openForBusiness }, select: { id: true } })) {
+        throw new DispatchError(409, SUSPENDED_PROVIDER);
+      }
+    }
     const updated = await tx.towDriver.updateMany({
       where: { id: d.id, ...(!offline ? { approval: { not: "SUSPENDED" as const } } : {}) },
       data: { offline, ...(offline && !onJob ? { lastLat: null, lastLng: null, lastAt: null } : {}) },
@@ -498,11 +526,15 @@ export async function driverDutyPing(userId: string, lat: unknown, lng: unknown)
   const p = dutyPoint(lat, lng);
   if (!p) throw new DispatchError(400, "Invalid location.");
   const d = await myDriver(userId);
+  if (d.company.suspendedAt) throw new DispatchError(409, SUSPENDED_PROVIDER);
   if (d.approval !== "APPROVED") throw new DispatchError(409, "Your licence is not approved, so your location is not shared.");
   if (d.offline) throw new DispatchError(409, "Go online to share your location.");
   if (tooSoon(d.lastAt)) return { stored: false };
-  await prisma.towDriver.update({ where: { id: d.id }, data: { lastLat: p.lat, lastLng: p.lng, lastAt: new Date() } });
-  return { stored: true };
+  const claim = await prisma.$transaction(async tx => {
+    await lockProvider(tx, "TOW_COMPANY", d.companyId);
+    return tx.towDriver.updateMany({ where: { id: d.id, offline: false, approval: "APPROVED", company: openForBusiness }, data: { lastLat: p.lat, lastLng: p.lng, lastAt: new Date() } });
+  });
+  return { stored: claim.count === 1 };
 }
 
 /** The company's FREE drivers nearest to a point (fresh live point, else the truck / company base): "nearest available". */

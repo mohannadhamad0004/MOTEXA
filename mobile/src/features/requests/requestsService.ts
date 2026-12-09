@@ -16,6 +16,7 @@ export type ThreadMessage = { id: string; from: "CUSTOMER" | "SHOP"; mine: boole
 export type InquirySummary = {
   id: string;
   status: InquiryStatus;
+  canReply?: boolean;
   quantity: number;
   product: { id: string | null; name: string; partNumber: string };
   createdAt: string;
@@ -66,6 +67,7 @@ export const shopInquiries = {
 // ---- tow requests ----
 
 export type TowStatus = "REQUESTED" | "ACCEPTED" | "DECLINED" | "EN_ROUTE" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+export type TowTimelineStatus = TowStatus | "ARRIVED" | "LOADING" | "DELIVERED";
 
 export const TOW_PROBLEMS = ["WONT_START", "ACCIDENT", "FLAT_TIRE", "OVERHEATING", "OUT_OF_FUEL", "OTHER"] as const;
 export type TowProblem = (typeof TOW_PROBLEMS)[number];
@@ -82,7 +84,7 @@ type TowBase = {
   declineReason: string | null;
   cancelReason: string | null;
   cancelledBy: "CUSTOMER" | "COMPANY" | "SYSTEM" | "ADMIN" | null;
-  timeline: { status: TowStatus; at: string }[];
+  timeline: { status: TowTimelineStatus; at: string }[];
   /** the driver reached the customer (the status stays EN_ROUTE until towing starts) */
   arrivedAt?: string | null;
   loadingAt?: string | null;
@@ -105,6 +107,7 @@ export type CustomerTowRequest = TowBase & {
   /** cancelling still works, but the driver is already on the way: a reason is needed and the company is told */
   cancelWarning: boolean;
   canChat: boolean;
+  canReadChat?: boolean;
   /** the open offer waits until this time; timedOut = nobody accepted in time */
   offerExpiresAt?: string | null;
   timedOut?: boolean;

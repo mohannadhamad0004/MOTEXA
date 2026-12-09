@@ -6,7 +6,7 @@ import { safeKey } from "./vehicle3d-catalog.js";
 export async function isPublic3DAsset(file:string){
   const accessory=/^accessories\/(acc-[a-f0-9]{16})\.glb$/.exec(file);
   if(accessory){ // the same "live" rule as the customer catalog (accessory3d.ts): any source except test/mock output, visually verified, published, active
-    const a=await prisma.productAccessory3D.findFirst({where:{publishedFile:accessory[1],status:"PUBLISHED",visualVerifiedAt:{not:null},deactivatedAt:null,product:{isHidden:false,shop:{verificationStatus:"APPROVED",user:{status:"ACTIVE"}}}},select:{generationMode:true,provider:true,sourceMetadata:true}});
+    const a=await prisma.productAccessory3D.findFirst({where:{publishedFile:accessory[1],status:"PUBLISHED",visualVerifiedAt:{not:null},deactivatedAt:null,product:{isHidden:false,ownerPausedAt:null,shop:{verificationStatus:"APPROVED",suspendedAt:null,user:{status:"ACTIVE"}}}},select:{generationMode:true,provider:true,sourceMetadata:true}});
     return !!a&&!isMockAccessory(a);
   }
   const key=file.endsWith(".glb")?file.slice(0,-4):"";

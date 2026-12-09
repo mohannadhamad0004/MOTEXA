@@ -24,7 +24,7 @@ type AnyOrder = {
   timeline: Record<string, string | null>;
   rejectReason: string | null;
   cancelReason: string | null;
-  cancelledBy: "CUSTOMER" | "SHOP" | "SYSTEM" | null;
+  cancelledBy: "CUSTOMER" | "SHOP" | "SYSTEM" | "ADMIN" | null;
   shopCanSee?: boolean;
 };
 
@@ -83,8 +83,12 @@ export function OrderTimeline({ o }: { o: AnyOrder }) {
     state: at ? (!stopped && i === reached - 1 && !["PICKED_UP", "DELIVERED"].includes(s) ? "current" : "done") : "todo",
   }));
   if (stopped) {
-    const why = o.status === "REJECTED" ? o.rejectReason : o.cancelledBy === "SYSTEM" ? t("Payment not completed", "لم يكتمل الدفع") : o.cancelReason;
-    const who = o.cancelledBy === "CUSTOMER" ? t("by you", "من قبلك") : o.cancelledBy === "SHOP" ? t("by the shop", "من المتجر") : "";
+    const why = o.status === "REJECTED" ? o.rejectReason
+      : o.cancelReason === "Shop suspended" ? t("Provider suspended", "مقدّم الخدمة موقوف")
+      : o.cancelledBy === "SYSTEM" ? t("Payment not completed", "لم يكتمل الدفع") : o.cancelReason;
+    const who = o.cancelledBy === "CUSTOMER" ? t("by you", "من قبلك")
+      : o.cancelledBy === "SHOP" ? t("by the shop", "من المتجر")
+      : o.cancelledBy === "ADMIN" ? t("by MOTEXA", "من موتكسا") : "";
     // a stopped order shows what really happened, then the stop
     return <Timeline steps={[...steps.slice(0, o.shopCanSee === false ? reached : Math.max(1, reached)), { label: [L[o.status], who].filter(Boolean).join(" "), at: [fmtDateTime(o.timeline.cancelledAt ?? o.timeline.rejectedAt), why].filter(Boolean).join(" · "), state: "failed" }]} />;
   }
@@ -144,11 +148,13 @@ export function QtyStepper({ value, max, onChange }: { value: number; max: numbe
  * the road route from where he is (or the shop) to the customer, with distance + time. The route is refreshed only when the
  * start moves about 50 m, so GPS noise does not flood the router.
  */
-export function OrderMap({ orderId, height, delivery, shop, courier, me, meFresh = true }: { orderId: string; height: number; delivery: Point | null; shop: Point | null; courier: Point | null; me?: Point | null; meFresh?: boolean }) {
+export function OrderMap({ orderId, height, delivery, shop, courier, me, meFresh = true, approximate = false }: { orderId: string; height: number; delivery: Point | null; shop: Point | null; courier: Point | null; me?: Point | null; meFresh?: boolean; approximate?: boolean }) {
   const { g, align } = useGarageTheme();
   const { t } = useL();
   const from = me ?? courier ?? shop;
-  const { route, loading } = useRoute(delivery && from ? `order:${orderId}` : null, from, delivery, 50);
+  const routing = !approximate && !!delivery && !!from;
+  const { route: road, loading } = useRoute(routing ? `order:${orderId}` : null, from, approximate ? null : delivery, 50);
+  const route = routing ? road : null;
   const pins: ServicePin[] = [
     ...(shop ? [{ id: "shop", name: t("Shop", "المتجر"), lat: shop.lat, lng: shop.lng, kind: "shop" as const, dim: false, color: "#2F6B8A" }] : []),
     ...(courier && !me ? [{ id: "courier", name: t("The shop owner", "صاحب المتجر"), lat: courier.lat, lng: courier.lng, kind: "tow" as const, dim: false, color: "#B5541C" }] : []),
@@ -178,7 +184,8 @@ export function OrderMap({ orderId, height, delivery, shop, courier, me, meFresh
           onBackground={() => undefined}
         />
       </View>
-      {delivery && from ? <RouteSummary route={route} loading={loading} /> : null}
+      {approximate ? <GText soft style={[gType.bodySm, align]}>{t("Approximate area. The exact pin is available after acceptance.", "المنطقة تقريبية. يظهر الموقع الدقيق بعد القبول.")}</GText> : null}
+      {routing ? <RouteSummary route={route} loading={loading} /> : null}
     </View>
   );
 }

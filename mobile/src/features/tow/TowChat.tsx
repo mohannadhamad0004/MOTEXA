@@ -1,49 +1,29 @@
-import { useState } from "react";
-import { GarageHero, GaragePage, GText, Note } from "../../components/garage";
+import { useCallback } from "react";
+import { ThreadPage } from "../../components/manage/Thread";
 import { useL } from "../../core/hooks/useL";
-import { useLoad } from "../../core/hooks/useLoad";
-import { GarageThread } from "../requests/garageBits";
+import type { Message } from "../provider/api";
 import { jobChat } from "./dispatchService";
 
-/**
- * In-app chat of one tow job (the only way to talk: no phone numbers are shared with customers). Polled every 4 s while open.
- * `base` = "/requests/tow/:id" (customer) or "/driver/jobs/:id" (driver); `other` = the name shown on the other side's bubbles.
- */
-export function TowChat({ base, other, onBack }: { base: string; other: string; onBack: () => void }) {
+type Chat = Awaited<ReturnType<typeof jobChat.list>>;
+const noReadReceipt = async () => undefined;
+const messagesFrom = (chat: Chat): Message[] => chat.messages.map(m => ({
+  id: m.id, from: m.from === "CUSTOMER" ? "ADMIN" : "PROVIDER",
+  author: "", body: m.body, at: m.at, attachments: [],
+}));
+
+export function TowChat({ base, other, readOnly = false }: { base: string; other: string; readOnly?: boolean }) {
   const { t } = useL();
-  const state = useLoad(() => jobChat.list(base), [base], 4000);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const send = async (body: string) => {
-    setBusy(true);
-    setErr(null);
-    try {
-      await jobChat.send(base, body);
-      await state.reload();
-      return true;
-    } catch (e: any) {
-      setErr(e.message);
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-  const d = state.data;
-  return (
-    <GaragePage hero={<GarageHero variant="detail" onBack={onBack} title={t("Chat", "المحادثة")} line={other} />}>
-      {state.error && !d ? <Note tone="danger" icon="alert-circle-outline">{state.error}</Note> : null}
-      {d && !d.messages.length ? <GText soft style={{ marginBottom: 12 }}>{t("No messages yet. Say hello.", "لا توجد رسائل بعد. ابدأ بالتحية.")}</GText> : null}
-      {d ? (
-        <GarageThread
-          messages={d.messages.map((m) => ({ id: m.id, from: m.from === "CUSTOMER" ? "CUSTOMER" : "SHOP", mine: m.mine, body: m.body, createdAt: m.at }))}
-          canReply={d.canPost}
-          busy={busy}
-          error={err}
-          onSend={send}
-          otherName={other}
-          closedText={d.canPost ? undefined : t("The chat is closed: the job is over.", "المحادثة مغلقة: انتهت المهمة.")}
-        />
-      ) : null}
-    </GaragePage>
-  );
+  const load = useCallback(async () => {
+    const chat = await jobChat.list(base);
+    return { messages: messagesFrom(chat), unread: 0, canPost: chat.canPost, finished: chat.finished };
+  }, [base]);
+  const send = useCallback(async (body: string) => {
+    await jobChat.send(base, body);
+    return messagesFrom(await jobChat.list(base));
+  }, [base]);
+  return <ThreadPage title={t("Job conversation", "محادثة المهمة")} line={other}
+    mine="ADMIN" names={{ me: readOnly ? t("Customer", "الزبون") : t("You", "أنت"), other }}
+    load={load} markRead={noReadReceipt} send={send} attachments={false} pollMs={4000}
+    finishedNote={t("This job is finished.", "انتهت هذه المهمة.")}
+    unavailableNote={readOnly ? t("This conversation is read-only.", "هذه المحادثة للقراءة فقط.") : undefined} />;
 }

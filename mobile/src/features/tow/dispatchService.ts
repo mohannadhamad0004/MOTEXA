@@ -44,6 +44,8 @@ export type DriverMe = {
   offline: boolean;
   approval?: DriverApproval;
   approvalReason?: string | null;
+  companySuspendedAt?: string | null;
+  companySuspensionReason?: string | null;
   truck: { id: string; plate: string; type: TruckType; make: string; model: string } | null;
 };
 export type CompanyDriver = {
@@ -114,7 +116,7 @@ export const nearbyDrivers = (p: { lat: number; lng: number } | null) => api<{ d
 
 /** Chat of one job. `base` = "/requests/tow/:id" (customer), "/driver/jobs/:id" (driver) or "/tow/me/requests/:id" (company, read only). */
 export const jobChat = {
-  list: (base: string) => api<{ messages: ChatMessage[]; canPost: boolean }>("GET", `${base}/messages`),
+  list: (base: string) => api<{ messages: ChatMessage[]; canPost: boolean; finished: boolean }>("GET", `${base}/messages`),
   send: (base: string, body: string) => api<{ message: ChatMessage }>("POST", `${base}/messages`, { body }),
 };
 export const customerAfter = {

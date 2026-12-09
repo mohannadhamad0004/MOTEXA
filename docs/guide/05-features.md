@@ -131,6 +131,7 @@ model's licence credit. A car without a published model shows **3D view isn't av
 - Fitment: at least one car **from the vehicle list** (optionally one generation, "Fits W202") or **Universal**. Free-text cars are
   refused (`toListedCars`).
 - Stock cannot be set lower than what accepted orders have reserved.
+- Owners can pause and resume a listing with `PATCH /parts/me/products/:id/pause`. Pause keeps the stock and fitment. Admin moderation still controls hidden listings.
 - Delivery settings: `GET/PUT /parts/me/delivery` (on / off, fee or "agreed with the shop", area note). The owner delivers himself.
 
 ### 4.2 The customer side
@@ -141,7 +142,7 @@ model's licence credit. A car without a published model shows **3D view isn't av
 - `GET /catalog/parts` with search (`q`, also matches a few Arabic body-kit words), make / model / year (fit filter), category or
   group, condition, type, brand, price range, in stock, on sale, shop city, sort (relevance, price, newest, discount), 20 per page.
 - `GET /catalog/parts/:id`, `/catalog/shops`, `/catalog/shops/:id`, `/catalog/categories`, `/catalog/brands`, `/catalog/vehicle-list`.
-- **Visible products only**: not hidden by an admin, shop APPROVED, with a real photo.
+- Customers see products with a real photo from approved, unsuspended shops. The listing must be unpaused and visible under admin moderation.
 - "Does it fit my car?" is one rule (`services/fitment.ts`): `FITS` (a fitment row matches make, model, year, trim), `UNIVERSAL`,
   `NOT_LISTED` (has fitment data but not for this car) or `UNKNOWN`.
 - Stock is shown as a state (IN / LOW / OUT) and `available` (stock − reserved, capped at 99); badges from
@@ -162,8 +163,12 @@ model's licence credit. A car without a published model shows **3D view isn't av
   from stock; cancel / reject releases it. The customer may cancel only while `PLACED`.
 - Every step writes a system line in the order chat and a notification. During `OUT_FOR_DELIVERY` the owner's phone sends its position
   (`POST /parts/me/orders/:id/location`) and the customer can follow it (`app/customer/order/track/[id].tsx`).
-- The shop sees the customer's **first name**, the delivery area, pin and note; never the email or phone.
-- Parts admins read every order (`/parts/admin/orders`, active deliveries), read only.
+- The shop and Parts Admin see the customer's first name and delivery area. While Placed the pin is rounded to 0.01° and the note is withheld. The exact pin and note appear during accepted delivery. Terminal history shows the area only. The buyer retains the exact destination.
+- Parts Admin can cancel any non-final order with a reason. The action releases reservations, queues paid refunds, writes an audit and notifies both parties. Finished chat remains readable and sends are rejected.
+
+#### Shop suspension
+
+Parts Admin previews Placed and active orders before suspending. A suspended shop is unavailable for new orders, inquiries and catalog listings. Placed orders close automatically, and paid orders enter the refund process. The buyer receives a bilingual “Provider suspended” notification. The shop owner can sign in, sees the reason, and can finish orders that were accepted before suspension. Restore keeps owner pauses and admin hides. Both decisions require a reason, notify the owner and write an audit.
 
 **Tables**: `PartsShopProfile`, `PartsProduct`, `PartsFitment`, `ProviderFile`, `PartInquiry(+Message)`, `PartsOrder`,
 `PartsOrderItem`, `PartsOrderMessage`, `PartsOrderPayment`, `Notification`, `AuditLog`.
@@ -354,13 +359,13 @@ real ratings, available trucks), `GET /catalog/tow/drivers?lat&lng` (free driver
   pings) runs only while the app is open on the phone; in the background or with the screen off, the last point simply goes stale.
 
 ### 6.5 Chat, rating, report
-`routes/tow-job-extras.routes.ts`: chat customer ↔ assigned driver only while the job is active (the owner can read); after COMPLETED
-the customer can rate once, 1–5 stars + comment (`TowReview`, unique per job; counts for the driver and the company; "New" when there
-are no ratings); "Report a problem" goes to every tow admin (`TowReport`), who can close it.
+`routes/tow-job-extras.routes.ts` supports customer and assigned-driver chat during active work. Finished conversations stay readable, and the company owner can read them from Dispatch. After completion the customer can rate once using `TowReview` or report a problem to Tow Admin.
 
 ### 6.6 Tow admin
 `app/dept/tows/*`: active jobs, history with filters, job detail (trail while active, reports, review), cancel any open job with a reason,
 driver licences, reports; companies and trucks: review, edit, add a truck, **archive / restore** a truck (never a hard delete).
+
+Tow Admin can suspend or restore a company after previewing its pending and active work. A suspended company disappears from discovery and cannot receive requests or offers. Drivers cannot go Online and disappear immediately from the duty layer. Accepted jobs retain their normal completion path or can be cancelled by Tow Admin. Waiting requests either move to another eligible company or close with a bilingual notification. The owner sees the reason and receives a notification for each audited decision.
 
 **Tables**: `TowCompanyProfile`, `Truck`, `TowDriver`, `TowRequest`, `TowJobTrail`, `TowRequestMessage`, `TowReview`, `TowReport`,
 `ProviderFile`, `Notification`, `AuditLog`.

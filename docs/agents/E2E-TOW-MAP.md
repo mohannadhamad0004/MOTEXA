@@ -1,6 +1,14 @@
-# Tow data path before emulator testing · 2026-12-09
+# Tow data path · 2026-12-09
 
 Routes below are relative to `/api`. A driver is a linked `TowDriver` account, including an owner who also drives. `ARRIVED`, `LOADING`, and `DELIVERED` are timestamp-derived stages, and do not add database statuses.
+
+The company suspension, restoration, driver availability and finished chat walkthrough is recorded in the [Tow and Parts role-gaps report](e2e-role-gaps/REPORT.md).
+
+## Company suspension
+
+Tow Admin opens the company review and requests `GET /admin/tow/companies/:id/suspension-impact` for pending and active counts. `PATCH /admin/tow/companies/:id/suspension` requires a reason on suspend and restore. The conditional transition writes an audit and a bilingual owner notification. The owner can sign in and sees the suspension reason.
+
+A suspended company is absent from customer discovery and dispatch, and its drivers cannot go Online. Duty locations disappear immediately. Direct and company-choice offers close. Nearest offers can move to another eligible company. A request ended by suspension sends the customer a bilingual “Provider suspended” notification. Accepted work keeps its current driver, location sharing, chat and completion actions. Tow Admin can cancel an open job. Restore returns the company and eligible drivers to normal discovery and dispatch.
 
 ## Transitions and writes
 
@@ -35,7 +43,7 @@ Customer always sees their own trip addresses and exact supplied pins; the retur
 | `EN_ROUTE` (on the way) / arrived | Live map to pickup, chat, cancel with required reason; Arrived stage when stamped. | Same exact view; transfer/cancel. Classic branch can start work. | Same exact view; Arrived then Loading; can cancel. | Same exact view and cancel. |
 | Loading (`EN_ROUTE`) | Live map and chat; cancel is disabled. | Same exact view; transfer/cancel still available. | Same exact view and chat; Start towing or Cancel. | Same exact view and cancel. |
 | Towing / delivered (`IN_PROGRESS`) | Live map to destination and chat; cannot cancel. | Same exact data and job point; dispatch detail still shows pickup, no transfer/cancel. Classic branch can complete. | Destination map, exact details, chat; Delivered then Complete; cannot cancel. | Exact data, map aimed at destination if set; can cancel. |
-| `COMPLETED` | No live sharing; own history, optional static map, Rate when driver attached, Report; chat API read-only, button hidden. | Redacted history; read-only chat API, no chat on dispatch detail. | Redacted recent history; read-only chat API, button hidden. | Redacted history, times, distance, rating and reports; no cancel or chat. |
+| `COMPLETED` | Own history, optional static map, rating and report. Reads the finished thread. | Redacted history and a read-only thread in Dispatch. | Redacted recent history and a read-only finished thread. | Redacted history, times, distance, rating and reports. |
 | `DECLINED` | Decline reason and own trip, no live/chat/rate/cancel. | Redacted history and decline reason, no job action. | Redacted recent history only if still linked, no job action. | Redacted history, no cancel or chat. |
 | `CANCELLED` | Own trip and reason, no live tracking. Timeout has retry choices. Report button if a driver remains linked. | Redacted history and cancellation; no job action. | Redacted recent job if linked; no job action. | Redacted history, actor/reason, reports; no cancel or chat. |
 

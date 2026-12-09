@@ -55,7 +55,7 @@ export default function ShopOrderDetail() {
           <View style={{ gap: 8 }}>
             <ManageEntry icon="chatbubbles-outline" title={t("Chat with the customer", "محادثة الزبون")} sub={o.unread ? t(`${o.unread} new messages`, `${o.unread} رسائل جديدة`) : t("Agree on the time and place", "اتفق على الوقت والمكان")}
               onPress={() => router.push({ pathname: "/provider/parts/orders/chat/[id]", params: { id: o.id } })} />
-            {o.delivery?.lat != null && o.delivery.lng != null ? <ManageEntry icon="map-outline" title={t("Delivery map", "خريطة التوصيل")} sub={o.status === "OUT_FOR_DELIVERY" ? t("Shares your location while open", "يشارك موقعك أثناء فتحها") : t("Route to the customer", "الطريق إلى الزبون")}
+            {o.delivery?.lat != null && o.delivery.lng != null ? <ManageEntry icon="map-outline" title={t("Delivery map", "خريطة التوصيل")} sub={o.delivery.approximate ? t("Approximate delivery area", "منطقة التوصيل التقريبية") : o.status === "OUT_FOR_DELIVERY" ? t("Shares your location while open", "يشارك موقعك أثناء فتحها") : t("Route to the customer", "الطريق إلى الزبون")}
               onPress={() => router.push({ pathname: "/provider/parts/orders/map/[id]", params: { id: o.id } })} /> : null}
           </View>
           <Block title={L.fulfilment[o.fulfilment]}>

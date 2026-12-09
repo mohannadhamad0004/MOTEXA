@@ -1,5 +1,6 @@
 import { publicProviderMedia } from "../services/public-provider-presentation.js";
 import { freeDriversNear } from "../services/tow-cards.js";
+import { openForBusiness } from "../services/provider-suspension.js";
 import {managedVehicleList} from "../services/vehicle-taxonomy.js";
 import express, { Router } from "express";
 import { readFile } from "node:fs/promises";
@@ -46,7 +47,7 @@ const stockState = (n: number) => (n <= 0 ? "OUT" : n <= LOW_STOCK_AT ? "LOW" : 
 
 /** Only products a customer may ever see. */
 /** A customer never sees a part without a real photo (see hasPhoto). Products without one stay available to the provider and the admin. */
-const visible: Prisma.PartsProductWhereInput = { isHidden: false, shop: { verificationStatus: "APPROVED" }, ...hasPhoto };
+const visible: Prisma.PartsProductWhereInput = { isHidden: false, ownerPausedAt: null, shop: openForBusiness, ...hasPhoto };
 
 const productInclude = {
   files: { where: { purpose: "PRODUCT_IMAGE" as const } },
@@ -204,12 +205,12 @@ router.get("/parts", async (req, res) => {
     const all = await prisma.partsProduct.findMany({ where, select: { id: true, name: true, stock: true, reservedStock: true, price: true, createdAt: true, compareAtPrice: true, saleStartsAt: true, saleEndsAt: true } });
     all.sort((a, b) => PART_ORDER[sort](a, b) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     const ids = all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((p) => p.id);
-    const rows = await prisma.partsProduct.findMany({ where: { id: { in: ids } }, include: productInclude });
+    const rows = await prisma.partsProduct.findMany({ where: { ...visible, id: { in: ids } }, include: productInclude });
     const byId = new Map(rows.map((r) => [r.id, r]));
 
     return res.json({
       success: true,
-      products: ids.map((id) => shapeProduct(byId.get(id)!)),
+      products: ids.flatMap(id => { const row = byId.get(id); return row ? [shapeProduct(row)] : []; }),
       page,
       pageSize: PAGE_SIZE,
       total: all.length,
@@ -275,11 +276,11 @@ router.get("/parts/:id", async (req, res) => {
 router.get("/shops", async (_req, res) => {
   try {
     const shops = await prisma.partsShopProfile.findMany({
-      where: { verificationStatus: "APPROVED" },
+      where: openForBusiness,
       select: {
         id: true, shopName: true, shopNameAr: true, brandName: true, branchName: true, city: true, categories: true, baseLat: true, baseLng: true, workingHours: true,
         files: { where: { purpose: "PARTS_SHOP_DOCUMENT", docKind: "STOREFRONT_PHOTO" }, select: { id: true }, take: 1 },
-        _count: { select: { products: { where: { isHidden: false, ...hasPhoto } } } },
+        _count: { select: { products: { where: { isHidden: false, ownerPausedAt: null, ...hasPhoto } } } },
       },
     });
     const list = shops
@@ -300,7 +301,7 @@ router.get("/shops", async (_req, res) => {
 router.get("/shops/:id", async (req, res) => {
   try {
     const s = await prisma.partsShopProfile.findFirst({
-      where: { id: idParam(req.params.id), verificationStatus: "APPROVED" },
+      where: { id: idParam(req.params.id), ...openForBusiness },
       select: {
         id: true, shopName: true, shopNameAr: true, brandName: true, branchName: true, city: true, address: true, locationAddress: true, categories: true, baseLat: true, baseLng: true, workingHours: true,
         deliveryEnabled: true, deliveryFee: true, deliveryAreaNote: true,
@@ -308,7 +309,7 @@ router.get("/shops/:id", async (req, res) => {
       },
     });
     if (!s) return bad(res, 404, "Shop not found.");
-    const products = await prisma.partsProduct.findMany({ where: { shopId: s.id, isHidden: false, ...hasPhoto }, include: productInclude, orderBy: { name: "asc" }, take: 100 });
+    const products = await prisma.partsProduct.findMany({ where: { shopId: s.id, ...visible }, include: productInclude, orderBy: { name: "asc" }, take: 100 });
     return res.json({
       success: true,
       shop: {
@@ -338,7 +339,7 @@ router.get("/shops/:id", async (req, res) => {
 router.get("/shops/:id/storefront", async (req, res) => {
   try {
     const f = await prisma.providerFile.findFirst({
-      where: { purpose: "PARTS_SHOP_DOCUMENT", docKind: "STOREFRONT_PHOTO", partsShop: { id: idParam(req.params.id), verificationStatus: "APPROVED" } },
+      where: { purpose: "PARTS_SHOP_DOCUMENT", docKind: "STOREFRONT_PHOTO", partsShop: { id: idParam(req.params.id), ...openForBusiness } },
       select: { storageKey: true, mimeType: true },
     });
     if (!f || !f.mimeType.startsWith("image/")) return bad(res, 404, "Photo not found.");
@@ -451,7 +452,7 @@ router.get("/tow/companies", async (req, res) => {
 
     const companies = await prisma.towCompanyProfile.findMany({
       where: {
-        verificationStatus: "APPROVED",
+        ...openForBusiness,
         ...(city ? { city: { contains: city, mode: "insensitive" } } : {}),
         ...(q ? { companyName: { contains: q, mode: "insensitive" } } : {}),
         ...(serviceCity
@@ -513,7 +514,7 @@ router.get("/tow/companies/:id", async (req, res) => {
     const point = readPoint(req.query);
     if (typeof point === "string") return bad(res, 400, point);
     const c = await prisma.towCompanyProfile.findFirst({
-      where: { id: idParam(req.params.id), verificationStatus: "APPROVED" },
+      where: { id: idParam(req.params.id), ...openForBusiness },
       select: {
         id: true,
         companyName: true,

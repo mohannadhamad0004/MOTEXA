@@ -59,7 +59,7 @@ export function restingPoint(d: { truck: { baseLat: number | null; baseLng: numb
 /** Every FREE driver of an APPROVED company with his card, rounded pin and distance from `from` (whole km), nearest first. */
 export async function freeDriversNear(from: { lat: number; lng: number } | null, companyId?: string) {
   const all = await prisma.towDriver.findMany({
-    where: { approval: "APPROVED", offline: false, user: { status: "ACTIVE" }, company: { verificationStatus: "APPROVED", ...(companyId ? { id: companyId } : {}) } },
+    where: { approval: "APPROVED", offline: false, user: { status: "ACTIVE" }, company: { verificationStatus: "APPROVED", suspendedAt: null, ...(companyId ? { id: companyId } : {}) } },
     include: { truck: { select: { baseLat: true, baseLng: true } }, company: { select: { baseLat: true, baseLng: true, city: true } } },
   });
   const free: typeof all = [];

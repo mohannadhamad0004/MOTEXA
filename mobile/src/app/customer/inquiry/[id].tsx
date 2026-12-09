@@ -64,7 +64,7 @@ export default function InquiryThread() {
           <Section title={t("Messages", "الرسائل")}>
             <GarageThread
               messages={q.messages ?? []}
-              canReply={q.status !== "CLOSED"}
+              canReply={q.canReply ?? q.status !== "CLOSED"}
               busy={busy}
               error={err}
               onSend={(body) => act(() => customerInquiries.reply(q.id, body))}

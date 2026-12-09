@@ -1,6 +1,7 @@
 import { after, afterEach, before, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import { once } from "node:events";
 import express from "express";
@@ -9,6 +10,8 @@ import { prisma } from "../src/prisma.js";
 import partsOrderRoutes from "../src/routes/parts-orders.routes.js";
 import { providerSummary } from "../src/services/provider-portal.js";
 import { reconcileRefund } from "../src/services/parts-order-payments.js";
+import { cancelPlacedOnSuspension } from "../src/services/parts-orders.js";
+import { changeSuspension } from "../src/services/provider-suspension.js";
 import { hasPhoto } from "../src/uploads/providerFiles.js";
 import { createOrderCustomer, removeOrderCustomer } from "./order-customer-fixture.js";
 
@@ -346,6 +349,63 @@ test("shop rejection refunds a paid order and keeps the order visible as rejecte
   assert.equal(order.status, "REJECTED");
   assert.equal(order.paymentStatus, "REFUNDED");
   assert.equal(totalCalls.refund, 1);
+});
+
+test("Parts Admin concurrent cancel submits one refund on an accepted order", async () => {
+  const order = await place();
+  const checkout = await open(order.id);
+  verifyChanges.set(checkout.reference, { status: "success" });
+  assert.equal((await webhook(checkout.reference)).status, 200);
+  assert.equal((await request(`/parts/me/orders/${order.id}/status`, owner, "POST", { to: "ACCEPTED" })).status, 200);
+  const cancel = () => request(`/parts/admin/orders/${order.id}/cancel`, admin, "POST", { reason: "Test admin cancellation" });
+  assert.deepEqual((await Promise.all([cancel(), cancel()])).map(r => r.status).sort(), [200, 409]);
+  assert.equal(totalCalls.refund, 1);
+  assert.equal((await payment(order.id)).status, "REFUNDED");
+  assert.equal(await audit(order.id, "PARTS_ORDER_CANCELLED"), 1);
+  assert.equal((await prisma.partsOrder.findUniqueOrThrow({ where: { id: order.id } })).stockReserved, false);
+});
+
+test("suspension queues a paid refund and retains pending-checkout late charge reconciliation", async () => {
+  const fixtureOwner = await prisma.user.create({ data: {
+    email: `parts-suspension-${randomUUID()}@example.invalid`, fullName: "Parts Suspension Test",
+    passwordHash: "unused", role: "PARTS_PROVIDER", status: "ACTIVE",
+  } });
+  const fixtureShop = await prisma.partsShopProfile.create({ data: {
+    userId: fixtureOwner.id, shopName: "Suspension Test", phone: "0598100002", city: "Nablus", verificationStatus: "APPROVED",
+  } });
+  const part = await prisma.partsProduct.create({ data: {
+    shopId: fixtureShop.id, name: "Suspension Part", brand: "Fixture", partNumber: "S-P", partNumberNormalized: "sp", price: 12, stock: 3,
+    files: { create: { purpose: "PRODUCT_IMAGE", ownerUserId: fixtureOwner.id, visibility: "PUBLIC", mimeType: "image/jpeg",
+      originalName: "photo.jpg", storageKey: `${randomUUID()}.jpg`, sizeBytes: 4096, sha256: "fixture" } },
+  } });
+  const input = { shopId: fixtureShop.id, items: [{ productId: part.id, quantity: 1 }] };
+  const paid = await place(input);
+  const paidCheckout = await open(paid.id);
+  verifyChanges.set(paidCheckout.reference, { status: "success" });
+  assert.equal((await webhook(paidCheckout.reference)).status, 200);
+  const unpaid = await place(input);
+  const unpaidCheckout = await open(unpaid.id);
+  const adminId = (await prisma.user.findUniqueOrThrow({ where: { email: "admin.parts@motexa.test" }, select: { id: true } })).id;
+  await changeSuspension("PARTS_SHOP", fixtureShop.id, adminId, true, "Suspend for test",
+    tx => cancelPlacedOnSuspension(tx, fixtureShop.id, adminId));
+  try {
+    assert.equal((await payment(paid.id)).status, "REFUND_PENDING");
+    assert.equal((await payment(unpaid.id)).status, "FAILED");
+    await reconcileRefund(paid.id);
+    assert.equal((await payment(paid.id)).status, "REFUNDED");
+    refundExists = false;
+    verifyChanges.set(unpaidCheckout.reference, { status: "success" });
+    assert.equal((await webhook(unpaidCheckout.reference)).status, 200);
+    assert.equal((await payment(unpaid.id)).status, "REFUNDED");
+    assert.equal(totalCalls.refund, 2);
+  } finally {
+    await changeSuspension("PARTS_SHOP", fixtureShop.id, adminId, false, "Restore after test", async () => {});
+    await prisma.$transaction([
+      prisma.user.delete({ where: { id: fixtureOwner.id } }),
+      prisma.auditLog.createMany({ data: [fixtureOwner.id, fixtureShop.id, part.id].map(targetId =>
+        ({ targetId, action: "TEST_DATA_REMOVED", details: { by: "Codex" } })) }),
+    ]);
+  }
 });
 
 test("failure remains in the admin refund list and a processed refund reconciles without a second POST", async () => {

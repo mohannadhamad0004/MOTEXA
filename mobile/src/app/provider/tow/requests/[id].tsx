@@ -14,7 +14,7 @@ import { useLoad } from "../../../../core/hooks/useLoad";
 import { hapticError, hapticSuccess } from "../../../../motion";
 import { toSteps, towTone } from "../../../../features/requests/garageBits";
 import { buildTimeline, useProblemLabels, useTowStatusLabels } from "../../../../features/requests/requestBits";
-import { TowStatus, companyTowRequests } from "../../../../features/requests/requestsService";
+import { TowTimelineStatus, companyTowRequests } from "../../../../features/requests/requestsService";
 import { MAPS_AVAILABLE, TripMap } from "../../../../features/shared/maps";
 import { asActor, useSessionUser } from "../../../../features/shared/session";
 import { towFleetService } from "../../../../features/tow/towService";
@@ -26,7 +26,7 @@ const NEXT = {
   EN_ROUTE: { to: "IN_PROGRESS", en: "Arrived: in progress", ar: "وصلت: قيد التنفيذ", icon: "construct-outline" },
   IN_PROGRESS: { to: "COMPLETED", en: "Mark completed", ar: "تحديد كمكتمل", icon: "flag-outline" },
 } as const;
-const PATH: (TowStatus | "ARRIVED")[] = ["REQUESTED", "ACCEPTED", "EN_ROUTE", "IN_PROGRESS", "COMPLETED"];
+const PATH: TowTimelineStatus[] = ["REQUESTED", "ACCEPTED", "EN_ROUTE", "IN_PROGRESS", "COMPLETED"];
 
 export default function CompanyRequestDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -80,7 +80,7 @@ export default function CompanyRequestDetail() {
             <Facts rows={[[t("Type", "النوع"), type[r.truck.type]], [t("Vehicle", "المركبة"), [r.truck.make, r.truck.model, r.truck.year].filter(Boolean).join(" ")], [t("Plate", "اللوحة"), r.truck.plateNumber]]} />
           </Block> : null}
           <Block title={t("Status", "الحالة")}>
-            <View style={{ paddingVertical: 10 }}><Timeline steps={toSteps(buildTimeline(PATH, r.timeline as { status: TowStatus | "ARRIVED"; at: string }[], r.status, L))} /></View>
+            <View style={{ paddingVertical: 10 }}><Timeline steps={toSteps(buildTimeline(PATH, r.timeline, r.status, L))} /></View>
           </Block>
         </>
       )}</Loaded>

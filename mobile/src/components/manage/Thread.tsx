@@ -87,18 +87,20 @@ function Divider({ label, accent }: { label: string; accent?: boolean }) {
   );
 }
 
-export function ThreadPage({ title, line, badge, mine, names, load, markRead, send, onChange, attachments = true, trail, tabBar = false, actions, closed, pollMs = 15000 }: {
+export function ThreadPage({ title, line, badge, mine, names, load, markRead, send, onChange, attachments = true, trail, tabBar = false, actions, closed, finishedNote, unavailableNote, pollMs = 15000 }: {
   title: string; line?: string; badge?: ReactNode;
   /** the thread's secondary tasks (header ⋮) */
   actions?: ItemAction[];
   /** set when no more messages can be sent: shown instead of the message box */
   closed?: string;
+  finishedNote?: string;
+  unavailableNote?: string;
   /** how often the thread is re-read while open (live job chats: 4 s) */
   pollMs?: number;
   /** which side the signed-in user is */
   mine: "PROVIDER" | "ADMIN";
   names: { me: string; other: string };
-  load: () => Promise<{ messages: Message[]; unread: number }>;
+  load: () => Promise<{ messages: Message[]; unread: number; canPost?: boolean; finished?: boolean }>;
   markRead: () => Promise<unknown>;
   send: (body: string, attachment?: Attachment) => Promise<Message[]>;
   onChange?: () => void;
@@ -114,6 +116,8 @@ export function ThreadPage({ title, line, badge, mine, names, load, markRead, se
   const viewer = useDocViewer();
   const scroll = useRef<ScrollView>(null);
   const [messages, setMessages] = useState<Message[] | null>(null), [unreadFrom, setUnreadFrom] = useState<string | null>(null);
+  const [access, setAccess] = useState<{ canPost?: boolean; finished?: boolean }>({});
+  const readOnlyNote = closed ?? (access.finished ? finishedNote : access.canPost === false ? unavailableNote ?? t("Sending messages is unavailable for this conversation.", "إرسال الرسائل غير متاح في هذه المحادثة.") : undefined);
   const first = useRef(true), alive = useRef(true);
   const [text, setText] = useState(""), [file, setFile] = useState<{ name: string; base64: string } | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const refresh = useCallback(async () => {
@@ -126,6 +130,7 @@ export function ThreadPage({ title, line, badge, mine, names, load, markRead, se
         setUnreadFrom(r.unread > 0 ? (theirs[Math.max(0, theirs.length - r.unread)]?.id ?? null) : null);
       }
       setMessages(r.messages);
+      setAccess({ canPost: r.canPost, finished: r.finished });
       if (r.unread > 0) { await markRead(); onChange?.(); }
     } catch (e) { if (alive.current) setError(e instanceof Error ? e.message : "Error"); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -137,10 +142,10 @@ export function ThreadPage({ title, line, badge, mine, names, load, markRead, se
     catch (e) { setError(e instanceof Error ? e.message : t("The file could not be read.", "تعذّرت قراءة الملف.")); }
   };
   const submit = async () => {
-    if (busy || (!text.trim() && !file)) return;
+    if (busy || readOnlyNote || (!text.trim() && !file)) return;
     setBusy(true); setError("");
     try { setMessages(await send(text.trim(), file ? { name: file.name, dataBase64: file.base64 } : undefined)); setText(""); setFile(null); onChange?.(); }
-    catch (e) { setError(e instanceof Error ? e.message : t("The message could not be sent.", "تعذّر إرسال الرسالة.")); }
+    catch (e) { setError(e instanceof Error ? e.message : t("The message could not be sent.", "تعذّر إرسال الرسالة.")); void refresh(); }
     finally { setBusy(false); }
   };
   const today = dayKey(new Date().toISOString()), yesterday = dayKey(new Date(Date.now() - 86400000).toISOString());
@@ -157,7 +162,7 @@ export function ThreadPage({ title, line, badge, mine, names, load, markRead, se
       <ScrollView ref={scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16, flexGrow: 1 }}>
         {messages === null ? (error ? <GText accessibilityRole="alert" style={[gType.bodySm, { color: g.danger, textAlign: "center", marginTop: 30 }]}>{error}</GText> : <SkeletonRows count={4} />)
-          : messages.length === 0 ? <EmptyState photo="empty.search" text={t("No messages yet. Write the first one below.", "لا توجد رسائل بعد. اكتب أول رسالة بالأسفل.")} />
+          : messages.length === 0 ? <EmptyState photo="empty.search" text={t("No messages yet.", "لا توجد رسائل بعد.")} />
           : messages.map(m => {
             const out: ReactNode[] = [];
             const k = dayKey(m.at);
@@ -169,9 +174,9 @@ export function ThreadPage({ title, line, badge, mine, names, load, markRead, se
             return out;
           })}
       </ScrollView>
-      {closed ? (
+      {readOnlyNote ? (
         <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 12) + (tabBar ? 84 : 0), backgroundColor: g.card, borderTopWidth: 1, borderTopColor: g.line }}>
-          <GText soft style={[gType.caption, align]}>{closed}</GText>
+          <GText soft style={[gType.caption, align]}>{readOnlyNote}</GText>
         </View>
       ) : (
         <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 10) + (tabBar ? 84 : 0), gap: 6, backgroundColor: g.card, borderTopWidth: 1, borderTopColor: g.line }}>

@@ -1,3 +1,4 @@
+import { lockProvider, openForBusiness, SUSPENDED_PROVIDER } from "../services/provider-suspension.js";
 import { errorBody } from "../services/error-codes.js";
 import { DOCUMENTS_EXPIRED_MESSAGE, expiredDocuments, hasExpiredDocument, noExpiredDocument } from "../services/truck-eligibility.js";
 import { Router } from "express";
@@ -6,7 +7,7 @@ import type { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../prisma.js";
 import { readPair } from "../geo.js";
 import { requireAuth, requireCustomer, requireTowProvider } from "../middleware/auth.middleware.js";
-import { notify, requireApprovedProvider } from "../services/provider-onboarding.js";
+import { notify, requireVerifiedProvider } from "../services/provider-onboarding.js";
 import { DispatchError, checkRequestedDriver, endTrail, freeDrivers, openOffer, routeNewRequest, stageOf } from "../services/tow-dispatch.js";
 import { isActiveTow, towJobPoint, towLocationForStaff } from "../services/tow-privacy.js";
 import { driverCards, freeDriversNear } from "../services/tow-cards.js";
@@ -63,10 +64,10 @@ const log = (tx: Prisma.TransactionClient, actorId: string, action: string, targ
 
 const customerSide = [requireAuth, requireCustomer, express.json()];
 // a company can work on requests only after MOTEXA approved its application
-const companySide = [requireAuth, requireTowProvider, requireApprovedProvider, express.json()];
+const companySide = [requireAuth, requireTowProvider, requireVerifiedProvider, express.json()];
 
 const include = {
-  company: { select: { id: true, companyName: true, city: true, verificationStatus: true } },
+  company: { select: { id: true, companyName: true, city: true, verificationStatus: true, suspendedAt: true } },
   customer: { select: { id: true, fullName: true } }, // never the email
   assignedTruck: { select: { id: true, plateNumber: true } },
   driver: { select: { id: true, phone: true, userId: true, user: { select: { fullName: true } } } },
@@ -138,6 +139,7 @@ const customerView = (r: Row, cards: Cards) => {
     timedOut: r.status === "CANCELLED" && r.cancelledBy === "SYSTEM",
     distanceMeters: r.distanceMeters,
     canChat: !!r.driverId && isActiveTow(r.status),
+    canReadChat: !!r.driverId && !!r.acceptedAt,
     canReview: r.status === "COMPLETED" && !!r.driverId && !r.review,
     reviewed: r.review ? { stars: r.review.stars, comment: r.review.comment } : null,
     choiceMode: r.choiceMode,
@@ -159,7 +161,7 @@ const companyView = (r: Row) => ({
   truck: truckSnapshot(r) ? { ...truckSnapshot(r), id: r.assignedTruck?.id ?? null, plateNumber: r.assignedTruck?.plateNumber ?? null } : null,
   driver: r.driver ? { id: r.driver.id, name: r.driver.user.fullName, phone: r.driver.phone, live: towJobPoint(r) } : null,
   requestedDriver: r.requestedDriver ? { id: r.requestedDriver.id, name: r.requestedDriver.user.fullName } : null,
-  canReassign: r.status === "REQUESTED" || r.status === "ACCEPTED" || r.status === "EN_ROUTE",
+  canReassign: !r.company.suspendedAt && (r.status === "REQUESTED" || r.status === "ACCEPTED" || r.status === "EN_ROUTE"),
 });
 
 const statusFilter = (q: unknown) => {
@@ -204,7 +206,7 @@ router.post("/requests/tow", ...customerSide, async (req, res) => {
     const mode: (typeof CHOICES)[number] = CHOICES.includes(b.mode) ? b.mode : driverId ? "DRIVER" : "COMPANY";
     if (mode === "DRIVER" && !driverId) throw new HttpError(400, "driverId is required to choose a driver.");
     if (mode === "DRIVER" && !companyId) {
-      const dr = await prisma.towDriver.findFirst({ where: { id: driverId!, approval: "APPROVED", company: { verificationStatus: "APPROVED" } }, select: { companyId: true } });
+      const dr = await prisma.towDriver.findFirst({ where: { id: driverId!, approval: "APPROVED", company: openForBusiness }, select: { companyId: true } });
       if (!dr) throw new HttpError(404, "Driver not found.");
       companyId = dr.companyId;
     }
@@ -231,7 +233,8 @@ router.post("/requests/tow", ...customerSide, async (req, res) => {
     if (y !== undefined && y !== null && !(Number.isInteger(y) && y >= 1950 && y <= new Date().getFullYear() + 1)) throw new HttpError(400, "Car year is invalid.");
 
     const id = await prisma.$transaction(async (tx) => {
-      const company = await tx.towCompanyProfile.findFirst({ where: { id: companyId!, verificationStatus: "APPROVED" }, select: { id: true } });
+      await lockProvider(tx, "TOW_COMPANY", companyId!);
+      const company = await tx.towCompanyProfile.findFirst({ where: { id: companyId!, ...openForBusiness }, select: { id: true } });
       if (!company) throw new HttpError(404, "Company not found.");
       const available = await tx.truck.count({ where: { companyId: company.id, verificationStatus: "APPROVED", operationalStatus: "AVAILABLE", archivedAt: null, ...noExpiredDocument() } });
       if (!available) throw new HttpError(409, "This company has no available truck right now.");
@@ -320,7 +323,7 @@ router.patch("/requests/tow/:id/cancel", ...customerSide, async (req, res) => {
 
 async function myCompany(res: any) {
   const me = res.locals.authUser as { id: string };
-  const c = await prisma.towCompanyProfile.findUnique({ where: { userId: me.id }, select: { id: true, verificationStatus: true } });
+  const c = await prisma.towCompanyProfile.findUnique({ where: { userId: me.id }, select: { id: true, verificationStatus: true, suspendedAt: true } });
   if (!c) throw new HttpError(404, "No tow company is linked to this account.");
   return c;
 }
@@ -362,6 +365,10 @@ router.patch("/tow/me/requests/:id/accept", ...companySide, async (req, res) => 
     const truckId = text(req.body?.truckId, 64);
     if (!truckId) throw new HttpError(400, "truckId is required.");
     await prisma.$transaction(async (tx) => {
+      await lockProvider(tx, "TOW_COMPANY", company.id);
+      if (!await tx.towCompanyProfile.findFirst({ where: { id: company.id, ...openForBusiness }, select: { id: true } })) {
+        throw new HttpError(409, SUSPENDED_PROVIDER);
+      }
       // Another company's truck looks like it does not exist.
       const truck = await tx.truck.findFirst({ where: { id: truckId, companyId: company.id } });
       if (!truck) throw new HttpError(404, "Truck not found.");

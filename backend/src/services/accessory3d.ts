@@ -733,7 +733,7 @@ export function createAccessory3DService(run: <T>(fn: (tx: Tx) => Promise<T>) =>
     // ---- customers ----
     /** What a customer may see: the published model (if any), what it fits, and the approved installed photos. */
     forProduct: (productId: string, generationId: string | null = null) => run(async tx => {
-      const rows = await tx.productAccessory3D.findMany({ where: { productId, product: { isHidden: false, shop:{verificationStatus:"APPROVED",user:{status:"ACTIVE"}} } }, include: { ...include, product: { select: { isUniversal: true } }, fits: { include: { generation: { include: { vehicle: true } } } } } });
+      const rows = await tx.productAccessory3D.findMany({ where: { productId, product: { isHidden: false, ownerPausedAt: null, shop:{verificationStatus:"APPROVED",suspendedAt:null,user:{status:"ACTIVE"}} } }, include: { ...include, product: { select: { isUniversal: true } }, fits: { include: { generation: { include: { vehicle: true } } } } } });
       if (!rows.length) return null;
       const bySize = universalRim(rows[0].accessoryType, rows[0].product.isUniversal); // "Universal by size": fitted on any car's wheels
       const order = { MAIN: 0, FRONT: 1, REAR: 2 } as const; rows.sort((x, y) => order[x.kitPart] - order[y.kitPart]);
@@ -760,7 +760,7 @@ export function createAccessory3DService(run: <T>(fn: (tx: Tx) => Promise<T>) =>
         installed: installedOf ? { photoIds: installedOf.photos.filter(p => p.kind === "INSTALLED").map(p => p.id), spin: installedOf.installed360, generation: installedGen ? gen(installedGen) : null } : null };
     }),
     installedPhoto: (photoId: string) => run(async tx => {
-      const p = await tx.productAccessory3DPhoto.findFirst({ where: { id: photoId, kind: "INSTALLED", accessory: { installedApprovedAt: { not: null }, product: { isHidden: false,shop:{verificationStatus:"APPROVED",user:{status:"ACTIVE"}} } } } });
+      const p = await tx.productAccessory3DPhoto.findFirst({ where: { id: photoId, kind: "INSTALLED", accessory: { installedApprovedAt: { not: null }, product: { isHidden: false,ownerPausedAt:null,shop:{verificationStatus:"APPROVED",suspendedAt:null,user:{status:"ACTIVE"}} } } } });
       if (!p || !existsSync(privatePath(p.path))) return missing();
       return readFileSync(privatePath(p.path));
     }),

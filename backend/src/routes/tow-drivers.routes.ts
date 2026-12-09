@@ -1,3 +1,4 @@
+import { openForBusiness } from "../services/provider-suspension.js";
 import { errorBody } from "../services/error-codes.js";
 import { Router } from "express";
 import express from "express";
@@ -7,7 +8,7 @@ import { requireAuth, requireCustomer, requireTowAdmin, requireTowDriver, requir
 import { freeDriversNear } from "../services/tow-cards.js";
 import { presenceOf } from "../services/presence.js";
 import { notify } from "../services/provider-onboarding.js";
-import { requireApprovedProvider } from "../services/provider-onboarding.js";
+import { requireApprovedProvider, requireVerifiedProvider } from "../services/provider-onboarding.js";
 import { isActiveTow, towJobPoint, towLocationForStaff, towPointForStaff } from "../services/tow-privacy.js";
 import {
   DispatchError,
@@ -46,7 +47,7 @@ const json = express.json({ limit: "16kb" });
 // adding / editing a driver carries his photo and licence photo (base64, up to 5 MB each)
 const withPhotos = express.json({ limit: "14mb" });
 const driverSide = [requireAuth, requireTowDriver, json];
-const companySide = [requireAuth, requireTowProvider, requireApprovedProvider, json];
+const companySide = [requireAuth, requireTowProvider, requireVerifiedProvider, json];
 const companyPhotos = [requireAuth, requireTowProvider, requireApprovedProvider, withPhotos];
 
 const send = (res: any, e: unknown, label: string) => {
@@ -106,8 +107,10 @@ router.get("/driver/me", ...driverSide, async (_req, res) => {
         name: d.user.fullName,
         phone: d.phone,
         company: d.company.companyName,
-        status: await driverStatus(prisma, d),
-        offline: d.offline,
+        status: d.company.suspendedAt ? "OFFLINE" : await driverStatus(prisma, d),
+        offline: !!d.company.suspendedAt || d.offline,
+        companySuspendedAt: d.company.suspendedAt,
+        companySuspensionReason: d.company.suspensionReason,
         approval: d.approval,
         approvalReason: d.approvalReason,
         truck: d.truck ? { id: d.truck.id, plate: d.truck.plateNumber, type: d.truck.truckType, make: d.truck.make, model: d.truck.model } : null,
@@ -192,7 +195,7 @@ router.post("/driver/jobs/:id/location", ...driverSide, async (req, res) => {
 // Company owner
 // =====================================================================
 const companyOf = async (res: any) => {
-  const c = await prisma.towCompanyProfile.findUnique({ where: { userId: me(res) }, select: { id: true } });
+  const c = await prisma.towCompanyProfile.findUnique({ where: { userId: me(res) }, select: { id: true, suspendedAt: true } });
   if (!c) throw new DispatchError(404, "No tow company is linked to this account.");
   return c;
 };
@@ -216,11 +219,11 @@ router.get("/tow/me/drivers", ...companySide, async (_req, res) => {
         photoUri: d.files.find((f) => f.purpose === "DRIVER_PHOTO") ? `/files/public/${d.files.find((f) => f.purpose === "DRIVER_PHOTO")!.id}` : null,
         licenceUri: d.files.find((f) => f.purpose === "DRIVER_LICENCE") ? `/files/private/${d.files.find((f) => f.purpose === "DRIVER_LICENCE")!.id}` : null,
         rating: await ratingOf({ driverId: d.id }),
-        offline: d.offline,
-        status: await driverStatus(prisma, d),
+        offline: !!c.suspendedAt || d.offline,
+        status: c.suspendedAt ? "OFFLINE" : await driverStatus(prisma, d),
         truck: d.truck ? { id: d.truck.id, plate: d.truck.plateNumber, type: d.truck.truckType } : null,
         job: job ? { id: job.id, status: job.status, customerFirstName: firstName(job.customer.fullName) } : null,
-        live: d.approval === "APPROVED" && d.user.status === "ACTIVE" ? presenceOf(d) : null,
+        live: !c.suspendedAt && d.approval === "APPROVED" && d.user.status === "ACTIVE" ? presenceOf(d) : null,
       });
     }
     return res.json({ success: true, drivers });
@@ -265,7 +268,7 @@ router.post("/tow/me/requests/:id/assign", ...companySide, async (req, res) => {
 /** Online, approved drivers with their latest point (only while Online) and status, for a company's or the tow admins' map. */
 async function onlineDrivers(companyId?: string) {
   const rows = await prisma.towDriver.findMany({
-    where: { offline: false, approval: "APPROVED", user: { status: "ACTIVE" }, ...(companyId ? { companyId } : { company: { verificationStatus: "APPROVED" } }) },
+    where: { offline: false, approval: "APPROVED", user: { status: "ACTIVE" }, company: openForBusiness, ...(companyId ? { companyId } : {}) },
     include: { user: { select: { fullName: true } }, company: { select: { id: true, companyName: true } }, truck: { select: { truckType: true } } },
     take: 500,
   });
@@ -311,7 +314,7 @@ router.get("/admin/tow/online", requireAuth, requireTowAdmin, async (_req, res) 
 // =====================================================================
 router.get("/catalog/tow/companies/:id/drivers", requireAuth, requireCustomer, async (req, res) => {
   try {
-    const c = await prisma.towCompanyProfile.findFirst({ where: { id: id(req.params.id), verificationStatus: "APPROVED" }, select: { id: true } });
+    const c = await prisma.towCompanyProfile.findFirst({ where: { id: id(req.params.id), ...openForBusiness }, select: { id: true } });
     if (!c) throw new DispatchError(404, "Company not found.");
     return res.json({ success: true, drivers: await freeDriversNear(null, c.id) });
   } catch (e) {
@@ -429,16 +432,18 @@ router.post("/admin/tow/jobs/:id/cancel", requireAuth, requireTowAdmin, json, as
   try {
     const why = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 300) : "";
     if (why.length < 3) throw new DispatchError(400, "A reason is required.");
-    const r = await prisma.towRequest.findUnique({ where: { id: id(req.params.id) }, include: { driver: { select: { userId: true } }, company: { select: { userId: true } } } });
-    if (!r) throw new DispatchError(404, "Job not found.");
+    const jobId = id(req.params.id);
     await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "TowRequest" WHERE "id" = ${jobId} FOR UPDATE`;
+      const r = await tx.towRequest.findUnique({ where: { id: jobId }, include: { driver: { select: { userId: true } }, company: { select: { userId: true } } } });
+      if (!r) throw new DispatchError(404, "Job not found.");
       const moved = await tx.towRequest.updateMany({ where: { id: r.id, status: { in: ["REQUESTED", ...WORKING] } }, data: { status: "CANCELLED", cancelledAt: new Date(), cancelledBy: "ADMIN", cancelReason: why } });
       if (!moved.count) throw new DispatchError(409, "Only an open job can be cancelled.");
       await releaseTruck(tx, r.assignedTruckId);
       await endTrail(tx, r.id, r.driverId);
       await tx.auditLog.create({ data: { actorId: me(res), action: "TOW_REQUEST_CANCELLED", targetId: r.id, details: { by: "ADMIN", reason: why } } });
+      await notify([r.customerId, r.company.userId, ...(r.driver ? [r.driver.userId] : [])], ["A tow was cancelled by MOTEXA", "ألغت موتكسا طلب سحب"], [why, why], tx);
     });
-    await notify([r.customerId, r.company.userId, ...(r.driver ? [r.driver.userId] : [])], ["A tow was cancelled by MOTEXA", "ألغت موتكسا طلب سحب"], [why, why]);
     return res.json({ success: true });
   } catch (e) {
     return send(res, e, "Admin tow cancel error");

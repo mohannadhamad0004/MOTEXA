@@ -13,6 +13,7 @@ export function RequestRouteMap({
   pickup,
   route,
   height,
+  fitRevision = 0,
 }: {
   reqId: string;
   kind: "tow" | "mech";
@@ -21,6 +22,7 @@ export function RequestRouteMap({
   pickup: Point;
   route: RouteResult | null;
   height: number;
+  fitRevision?: number;
 }) {
   const { width } = useWindowDimensions();
   const reduced = useReduced();
@@ -36,7 +38,7 @@ export function RequestRouteMap({
       route={route ? { coords: route.coords, dashed: route.kind === "line", key: reqId } : null}
       reduced={reduced}
       fit={[[provider.lat, provider.lng], [pickup.lat, pickup.lng]]}
-      fitKey={`req:${reqId}:${width}`}
+      fitKey={`req:${reqId}:${width}:${fitRevision}`}
       pad={{ top: 24, bottom: 56, left: 0, right: 0 }}
       onSelect={() => {}}
       onBackground={() => {}}

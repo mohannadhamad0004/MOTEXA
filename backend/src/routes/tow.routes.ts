@@ -18,6 +18,8 @@ import {
 import { requireApprovedProvider } from "../services/provider-onboarding.js";
 import { approvalBlocked, promoteApplicant } from "../services/applications.js";
 import { checklist, loadApp } from "../services/provider-onboarding.js";
+import { changeSuspension, SuspensionError, SUSPENDED_PROVIDER } from "../services/provider-suspension.js";
+import { closeSuspendedOffers } from "../services/tow-offers.js";
 
 // Tow companies + trucks. Mounted at /api, BEFORE the global JSON parser: the provider routes carry base64
 // images and parse their own (larger) body, and only after the caller has been authenticated.
@@ -74,6 +76,8 @@ const shapeCompany = (c: CompanyRow) => ({
   baseLng: c.baseLng,
   licenceNumber: c.licenceNumber,
   verificationStatus: c.verificationStatus,
+  suspendedAt: c.suspendedAt,
+  suspensionReason: c.suspensionReason,
   rejectionReason: c.rejectionReason,
   documents: c.files.map((f) => ({ kind: f.label ?? "Document", fileName: f.originalName, uri: filePath(f) })),
 });
@@ -359,6 +363,7 @@ router.patch("/tow/me/company", ...provider, async (req, res) => {
     const actor = res.locals.authUser as { id: string };
     const c = await myCompany(res);
     if (!c) return;
+    if (c.suspendedAt) return bad(res, 409, SUSPENDED_PROVIDER);
     if (c.verificationStatus === "REJECTED") return bad(res, 403, "Your company application was rejected. You cannot edit the profile.");
     const b = req.body ?? {};
     const has = (k: string) => Object.prototype.hasOwnProperty.call(b, k);
@@ -456,6 +461,7 @@ const createTruck = async (req: any, res: any) => {
     const c = await myCompany(res, req);
     if (!c) return;
     const asAdmin = !!res.locals.asAdmin;
+    if (!asAdmin && c.suspendedAt) return bad(res, 409, SUSPENDED_PROVIDER);
     if (!asAdmin && c.verificationStatus === "REJECTED") return bad(res, 403, REJECTED_MSG);
     if (!asAdmin && c.verificationStatus === "PENDING") return bad(res, 409, REVIEW_MSG);
     const ownerId = asAdmin ? c.userId : actor.id; // files belong to the company's account, not to the admin
@@ -517,6 +523,7 @@ const editTruck = async (req: any, res: any) => {
     const own = await ownTruck(req, res);
     if (!own) return;
     const asAdmin = !!res.locals.asAdmin;
+    if (!asAdmin && own.company.suspendedAt) return bad(res, 409, SUSPENDED_PROVIDER);
     if (!asAdmin && own.company.verificationStatus === "REJECTED") return bad(res, 403, REJECTED_MSG);
     if (!asAdmin && own.company.verificationStatus === "PENDING") return bad(res, 409, REVIEW_MSG);
     const ownerId = asAdmin ? own.company.userId : actor.id;
@@ -654,6 +661,7 @@ router.delete("/tow/me/trucks/:id", ...fleet, async (req, res) => {
     const actor = res.locals.authUser as { id: string };
     const own = await ownTruck(req, res);
     if (!own) return;
+    if (own.company.suspendedAt) return bad(res, 409, SUSPENDED_PROVIDER);
     const t = own.truck;
     if (t.operationalStatus === "BUSY" || t.towRequests.length) return bad(res, 409, "This truck is engaged in a service and cannot be removed.");
 
@@ -764,13 +772,41 @@ function parseDecision(body: any): { decision: Decision; reason: string | null }
   return { decision, reason: decision === "REJECTED" ? reason : null };
 }
 
+router.get("/admin/tow/companies/:id/suspension-impact", ...admin, async (req, res) => {
+  try {
+    const companyId = idParam(req.params.id);
+    if (!await prisma.towCompanyProfile.findUnique({ where: { id: companyId }, select: { id: true } })) return bad(res, 404, "Company not found.");
+    const [pending, active] = await Promise.all([
+      prisma.towRequest.count({ where: { companyId, status: "REQUESTED" } }),
+      prisma.towRequest.count({ where: { companyId, status: { in: [...ACTIVE_JOB] } } }),
+    ]);
+    return res.json({ success: true, pending, active });
+  } catch (e) { return fail(res, "Tow suspension impact error", e); }
+});
+
+router.patch("/admin/tow/companies/:id/suspension", ...admin, async (req, res) => {
+  try {
+    const { suspended, reason } = req.body ?? {};
+    if (typeof suspended !== "boolean") return bad(res, 400, "suspended must be true or false.");
+    const companyId = idParam(req.params.id);
+    const actorId = res.locals.authUser.id;
+    const status = await changeSuspension("TOW_COMPANY", companyId, actorId, suspended, reason,
+      tx => closeSuspendedOffers(tx, companyId, actorId));
+    return res.json({ success: true, ...status });
+  } catch (e) {
+    if (e instanceof SuspensionError) return bad(res, e.status, e.message);
+    return fail(res, "Tow suspension error", e);
+  }
+});
+
 router.patch("/admin/tow/companies/:id/decision", ...admin, async (req, res) => {
   try {
     const actor = res.locals.authUser as { id: string };
     const parsed = parseDecision(req.body);
     if ("error" in parsed) return bad(res, 400, parsed.error);
-    const c = await prisma.towCompanyProfile.findUnique({ where: { id: idParam(req.params.id) }, select: { id: true, userId: true } });
+    const c = await prisma.towCompanyProfile.findUnique({ where: { id: idParam(req.params.id) }, select: { id: true, userId: true, verificationStatus: true, suspendedAt: true } });
     if (!c) return bad(res, 404, "Company not found.");
+    if (c.suspendedAt) return bad(res, 409, SUSPENDED_PROVIDER);
     if (parsed.decision === "APPROVED") {
       const blocked = await approvalBlocked(c.userId);
       if (blocked) return bad(res, 409, blocked);
@@ -780,14 +816,17 @@ router.patch("/admin/tow/companies/:id/decision", ...admin, async (req, res) => 
       if (failing.length) return res.status(409).json({ success: false, message: "The approval checklist is not complete.", failing: failing.map((x) => x.key) });
     }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.towCompanyProfile.update({
-        where: { id: c.id },
+    const applied = await prisma.$transaction(async (tx) => {
+      const change = await tx.towCompanyProfile.updateMany({
+        where: { id: c.id, verificationStatus: c.verificationStatus, suspendedAt: null },
         data: { verificationStatus: parsed.decision, rejectionReason: parsed.reason, reviewedById: actor.id, reviewedAt: new Date() },
       });
+      if (!change.count) return false;
       await tx.auditLog.create({ data: { actorId: actor.id, action: `TOW_COMPANY_${parsed.decision}`, targetId: c.id, details: { reason: parsed.reason } } });
       if (parsed.decision === "APPROVED") await promoteApplicant(tx, c.userId, "TOW", actor.id);
+      return true;
     });
+    if (!applied) return bad(res, 409, "The provider status changed. Refresh and try again.");
     const updated = await loadCompany({ id: c.id });
     return res.json({ success: true, company: shapeCompany(updated!) });
   } catch (e) {

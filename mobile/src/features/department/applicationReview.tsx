@@ -18,10 +18,11 @@ import { useLoad } from "../../core/hooks/useLoad";
 import { hapticError, hapticSuccess } from "../../motion";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
 import { type Product, partsAdminService } from "../parts/partsService";
+import { PartPhoto } from "../catalog/PartPhoto";
 import { type Application, type Doc, type Kind, review } from "../provider/api";
 import { actionLabel, docLabel, fmtDay, fmtTime, keyLabel, truckTypeLabel } from "../provider/labels";
 import { useDocViewer } from "../provider/ui";
-import { privateImageSource } from "../shared/api";
+import { api, privateImageSource } from "../shared/api";
 import { towAdminService } from "../tow/towService";
 import { productActions } from "./itemActions";
 import { useSkillLabel } from "../mechanics/mechanicBits";
@@ -145,6 +146,8 @@ export function ApplicationReview({ kind, id }: { kind: Kind; id: string }) {
     finally { setBusy(false); }
   };
   const a = state.data, i = a?.info;
+  const suspensionPath = kind === "TOW" ? `/admin/tow/companies/${id}` : `/admin/parts/shops/${id}`;
+  const suspended = !!a?.suspendedAt;
   const reviewing = a?.status === "PENDING";
   const items = a?.checklist ?? [];
   const allOk = items.length > 0 && items.every(c => c.ok);
@@ -152,6 +155,34 @@ export function ApplicationReview({ kind, id }: { kind: Kind; id: string }) {
   const frontSrc = usePrivate(front?.uri ?? "", !!front);
   const decide = (docId: string) => (x: Decision) => review.decideDoc(kind, id, docId, x).then(() => state.reload()).then(() => undefined);
   const actions: ItemAction[] = a ? [
+    ...(kind !== "GARAGE" && a.status === "APPROVED" ? [{
+      key: "suspension",
+      label: suspended ? t("Restore provider", "إعادة تفعيل مقدّم الخدمة") : t("Suspend provider", "إيقاف مقدّم الخدمة"),
+      icon: suspended ? "checkmark-circle-outline" as const : "pause-circle-outline" as const,
+      destructive: !suspended,
+      confirm: {
+        title: suspended ? t("Restore this provider?", "إعادة تفعيل مقدّم الخدمة؟") : t("Suspend this provider?", "إيقاف مقدّم الخدمة؟"),
+        reason: { label: t("Reason the owner will see", "السبب الذي سيراه المالك"), required: true },
+        message: suspended
+          ? kind === "TOW"
+            ? t("Eligible drivers can receive new tow requests again.", "يمكن للسائقين المؤهلين استقبال طلبات السحب مجددًا.")
+            : t("Customers can find eligible listings and place new orders again.", "يمكن للعملاء العثور على المنتجات المؤهلة وتقديم طلبات جديدة مجددًا.")
+          : async () => {
+            const impact = await api<{ active: number; pending?: number; placed?: number }>("GET", `${suspensionPath}/suspension-impact`);
+            return kind === "TOW"
+              ? t(`Active jobs that can finish (${impact.active}). Waiting requests that will move to another company or close (${impact.pending ?? 0}).`,
+                `المهام الجارية التي يمكن إكمالها (${impact.active}). الطلبات المنتظرة التي ستُنقل إلى شركة أخرى أو تُغلق (${impact.pending ?? 0}).`)
+              : t(`Accepted orders that can finish (${impact.active}). Placed orders that will be cancelled and refunded if paid (${impact.placed ?? 0}).`,
+                `الطلبات المقبولة التي يمكن إكمالها (${impact.active}). الطلبات المرسلة التي ستُلغى ويُردّ المبلغ للمدفوع منها (${impact.placed ?? 0}).`);
+          },
+      },
+      run: async (reason?: string) => {
+        await api("PATCH", `${suspensionPath}/suspension`, { suspended: !suspended, reason });
+        await state.reload();
+        if (kind === "PARTS") await products.reload();
+      },
+      success: suspended ? t("Provider restored.", "تمت إعادة تفعيل مقدّم الخدمة.") : t("Provider suspended.", "تم إيقاف مقدّم الخدمة."),
+    }] : []),
     ...(kind !== "GARAGE" ? [{ key: "edit", label: kind === "PARTS" ? t("Edit shop details", "تعديل بيانات المتجر") : t("Edit company details", "تعديل بيانات الشركة"), icon: "create-outline" as const, run: () => go(kind === "PARTS" ? `/dept/edit/shop/${id}` : `/dept/edit/company/${id}`) }] : []),
     { key: "messages", label: t("Messages with the owner", "الرسائل مع المالك"), icon: "chatbubbles-outline", run: () => go(`/dept/thread/${kind}/${id}`) },
     ...(reviewing ? [{ key: "reject", label: t("Reject application", "رفض الطلب"), icon: "close-circle-outline" as const, run: () => setMode("reject") }] : []),
@@ -183,6 +214,7 @@ export function ApplicationReview({ kind, id }: { kind: Kind; id: string }) {
           {a.submissionVersion > 1 ? <GText soft style={gType.caption}>{`${t("Submission", "الإرسال")} ${a.submissionVersion}`}</GText> : null}
         </View>
         {error ? <Note tone="danger">{error}</Note> : null}
+        {suspended ? <Note tone="danger" icon="pause-circle-outline">{t(`Suspended: ${a.suspensionReason ?? ""}`, `موقوف: ${a.suspensionReason ?? ""}`)}</Note> : null}
         {a.status === "REJECTED" && a.rejectionReason ? <Note tone="danger" icon="close-circle-outline">{`${t("Rejection reason", "سبب الرفض")}: ${a.rejectionReason}`}</Note> : null}
         <ManageEntry icon="chatbubbles-outline" title={t("Messages with the owner", "الرسائل مع المالك")} sub={a.unreadMessages ? t(`${a.unreadMessages} unread`, `${a.unreadMessages} غير مقروءة`) : undefined} onPress={() => go(`/dept/thread/${kind}/${id}`)} />
         {front ? (
@@ -249,7 +281,7 @@ export function ApplicationReview({ kind, id }: { kind: Kind; id: string }) {
                   { key: "VISIBLE", label: t("Customer visible", "ظاهرة للعملاء"), count: products.data!.filter(p => p.customerVisible).length }, { key: "HIDDEN", label: t("Hidden", "مخفية"), count: products.data!.filter(p => p.hidden).length },
                 ]} />
                 {list.map(p => <ManageRow key={p.id} title={p.name} status={productState(p, t)}
-                  leading={p.imageUri ? <Image source={{ uri: p.imageUri }} style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: g.cardSoft }} contentFit="cover" /> : <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: g.cardSoft }} />}
+                  leading={p.imageUri ? <PartPhoto uri={p.imageUri} style={{ width: 40, height: 40, borderRadius: 10 }} /> : <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: g.cardSoft }} />}
                   sub={[ltr(p.partNumber), formatPrice(p.price), `${t("Qty", "الكمية")} ${p.stock}`].join(" · ")} onPress={() => setProductOpen(p)}
                   actions={productActions(t, p, { toggleDetails: () => setProductOpen(p), open: false, reload: () => products.reload() })} />)}
               </View>

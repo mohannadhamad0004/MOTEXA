@@ -25,8 +25,8 @@ const send = (res: any, e: unknown, label: string) => {
 
 type Who = "CUSTOMER" | "DRIVER" | "COMPANY";
 /** The job, if this user is its customer, its driver or its company's owner. */
-async function jobFor(userId: string, jobId: string, who: Who) {
-  const r = await prisma.towRequest.findUnique({ where: { id: jobId }, include: { driver: { select: { userId: true, user: { select: { fullName: true } } } }, company: { select: { userId: true } } } });
+async function jobFor(userId: string, jobId: string, who: Who, db: Pick<typeof prisma, "towRequest"> = prisma) {
+  const r = await db.towRequest.findUnique({ where: { id: jobId }, include: { driver: { select: { userId: true, user: { select: { fullName: true } } } }, company: { select: { userId: true } } } });
   const ok = r && ((who === "CUSTOMER" && r.customerId === userId) || (who === "DRIVER" && r.driver?.userId === userId) || (who === "COMPANY" && r.company.userId === userId));
   if (!ok) throw new DispatchError(404, "Job not found.");
   return r;
@@ -39,17 +39,23 @@ async function list(res: any, who: Who, jobId: string) {
   const r = await jobFor(uid(res), jobId, who);
   const after = typeof res.req.query.after === "string" ? new Date(res.req.query.after) : null;
   const rows = await prisma.towRequestMessage.findMany({ where: { requestId: r.id, ...(after && !Number.isNaN(after.getTime()) ? { createdAt: { gt: after } } : {}) }, orderBy: { createdAt: "asc" }, take: 200 });
-  return res.json({ success: true, canPost: who !== "COMPANY" && !!r.driverId && ACTIVE_CHAT.includes(r.status), messages: rows.map((m) => shape(m, uid(res), r)) });
+  return res.json({ success: true, canPost: who !== "COMPANY" && !!r.driverId && ACTIVE_CHAT.includes(r.status),
+    finished: ["COMPLETED", "CANCELLED", "DECLINED"].includes(r.status), messages: rows.map((m) => shape(m, uid(res), r)) });
 }
 async function post(res: any, who: Who, jobId: string, body: unknown) {
-  const r = await jobFor(uid(res), jobId, who);
   const text = str(body, 1000);
   if (!text) throw new DispatchError(400, "Write a message first.");
-  if (!r.driverId || !ACTIVE_CHAT.includes(r.status)) throw new DispatchError(409, "Chat is open while the job is active.");
-  const m = await prisma.towRequestMessage.create({ data: { requestId: r.id, authorUserId: uid(res), body: text } });
-  const to = who === "CUSTOMER" ? r.driver!.userId : r.customerId;
-  await notify([to], who === "CUSTOMER" ? ["New message from your customer", "رسالة جديدة من الزبون"] : [`New message from ${r.driver!.user.fullName.split(/\s+/)[0]}`, "رسالة جديدة من سائقك"], [text.slice(0, 120), text.slice(0, 120)]);
-  return res.status(201).json({ success: true, message: shape(m, uid(res), r) });
+  const userId = uid(res);
+  const message = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT "id" FROM "TowRequest" WHERE "id" = ${jobId} FOR UPDATE`;
+    const r = await jobFor(userId, jobId, who, tx);
+    if (!r.driver || !ACTIVE_CHAT.includes(r.status)) throw new DispatchError(409, "Chat is open while the job is active.");
+    const m = await tx.towRequestMessage.create({ data: { requestId: r.id, authorUserId: userId, body: text } });
+    const to = who === "CUSTOMER" ? r.driver.userId : r.customerId;
+    await notify([to], who === "CUSTOMER" ? ["New message from your customer", "رسالة جديدة من الزبون"] : [`New message from ${r.driver.user.fullName.split(/\s+/)[0]}`, "رسالة جديدة من سائقك"], [text.slice(0, 120), text.slice(0, 120)], tx);
+    return shape(m, userId, r);
+  });
+  return res.status(201).json({ success: true, message });
 }
 
 const customer = [requireAuth, requireCustomer];

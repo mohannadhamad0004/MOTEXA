@@ -13,6 +13,7 @@ import { notify } from "./provider-onboarding.js";
 import { ORDER_PLACED_LINE, OrderError, isShopVisible, notifyNewOrder } from "./parts-order-shared.js";
 import { expirePayments, newPayment, queueRefund, reconcileRefund } from "./parts-order-payments.js";
 import { requireLahza } from "./payments/lahza.js";
+import { lockProvider, openForBusiness, publicSuspensionReason, SUSPENDED_PROVIDER } from "./provider-suspension.js";
 export { OrderError } from "./parts-order-shared.js";
 
 export const ORDER_STATUSES = ["PLACED", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "PICKED_UP", "DELIVERED", "CANCELLED", "REJECTED"] as const;
@@ -64,7 +65,7 @@ const STAMP: Partial<Record<OrderStatus, keyof Prisma.PartsOrderUpdateInput>> = 
 const MAX_LINES = 20;
 const MAX_QTY = 99;
 const MAX_OPEN_PER_SHOP = 5; // PLACED orders one customer may have waiting at one shop
-const visibleProduct = { isHidden: false, shop: { verificationStatus: "APPROVED" as const }, ...hasPhoto };
+const visibleProduct = { isHidden: false, ownerPausedAt: null, shop: openForBusiness, ...hasPhoto };
 const money = (n: number) => Math.round(n * 100) / 100;
 const nearestArea = (p: { lat: number; lng: number }) =>
   Object.entries(CITY_CENTRES).reduce((best, [name, c]) => (!best || haversineKm(p, c) < best.km ? { name, km: haversineKm(p, c) } : best), null as { name: string; km: number } | null)?.name ?? null;
@@ -115,29 +116,29 @@ export function parsePlace(body: any): PlaceInput {
 /** Places an order with the server's own prices. Throws OrderError (400 / 404 / 409) when it can't. */
 export async function placeOrder(customerId: string, input: PlaceInput) {
   const online = input.payment === "ONLINE_CARD" ? requireLahza() : null;
-  const shop = await prisma.partsShopProfile.findFirst({ where: { id: input.shopId, verificationStatus: "APPROVED" } });
-  if (!shop) throw new OrderError(404, "Shop not found.");
-  if (input.fulfilment === "DELIVERY" && !shop.deliveryEnabled) throw new OrderError(400, "This shop does not deliver. Choose pickup.");
   await expirePayments({ customerId });
-  const waiting = await prisma.partsOrder.count({ where: { customerId, shopId: shop.id, status: "PLACED" } });
-  if (waiting >= MAX_OPEN_PER_SHOP) throw new OrderError(409, "You already have several orders waiting at this shop. Wait for an answer first.");
-
-  const products = await prisma.partsProduct.findMany({ where: { id: { in: input.items.map((i) => i.productId) }, shopId: shop.id, ...visibleProduct } });
-  const byId = new Map(products.map((p) => [p.id, p]));
-  const lines = input.items.map((i) => {
-    const p = byId.get(i.productId);
-    if (!p) throw new OrderError(404, "A part in your cart is no longer sold by this shop.");
-    if (p.stock - p.reservedStock < i.quantity) throw new OrderError(409, `Only ${Math.max(0, p.stock - p.reservedStock)} left of ${p.name}.`);
-    return { productId: p.id, name: p.name, partNumber: p.partNumber, unitPrice: Number(p.price), quantity: i.quantity };
-  });
-  const subtotal = money(lines.reduce((n, l) => n + l.unitPrice * l.quantity, 0));
-  const fee = input.fulfilment === "DELIVERY" && shop.deliveryFee !== null ? Number(shop.deliveryFee) : null;
-  if (online && input.fulfilment === "DELIVERY" && fee === null) throw new OrderError(400, "Online card payment requires a fixed delivery fee.");
-  const total = money(subtotal + (fee ?? 0));
-  const attempt = online ? newPayment(total, online) : null;
   const point = input.fulfilment === "DELIVERY" ? { lat: input.deliveryLat as number, lng: input.deliveryLng as number } : null;
 
-  const order = await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
+    await lockProvider(tx, "PARTS_SHOP", input.shopId);
+    const shop = await tx.partsShopProfile.findFirst({ where: { id: input.shopId, ...openForBusiness } });
+    if (!shop) throw new OrderError(404, "Shop not found.");
+    if (input.fulfilment === "DELIVERY" && !shop.deliveryEnabled) throw new OrderError(400, "This shop does not deliver. Choose pickup.");
+    const waiting = await tx.partsOrder.count({ where: { customerId, shopId: shop.id, status: "PLACED" } });
+    if (waiting >= MAX_OPEN_PER_SHOP) throw new OrderError(409, "You already have several orders waiting at this shop. Wait for an answer first.");
+    const products = await tx.partsProduct.findMany({ where: { id: { in: input.items.map((i) => i.productId) }, shopId: shop.id, ...visibleProduct } });
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const lines = input.items.map((i) => {
+      const p = byId.get(i.productId);
+      if (!p) throw new OrderError(404, "A part in your cart is no longer sold by this shop.");
+      if (p.stock - p.reservedStock < i.quantity) throw new OrderError(409, `Only ${Math.max(0, p.stock - p.reservedStock)} left of ${p.name}.`);
+      return { productId: p.id, name: p.name, partNumber: p.partNumber, unitPrice: Number(p.price), quantity: i.quantity };
+    });
+    const subtotal = money(lines.reduce((n, l) => n + l.unitPrice * l.quantity, 0));
+    const fee = input.fulfilment === "DELIVERY" && shop.deliveryFee !== null ? Number(shop.deliveryFee) : null;
+    if (online && input.fulfilment === "DELIVERY" && fee === null) throw new OrderError(400, "Online card payment requires a fixed delivery fee.");
+    const total = money(subtotal + (fee ?? 0));
+    const attempt = online ? newPayment(total, online) : null;
     const o = await tx.partsOrder.create({
       data: {
         customerId,
@@ -158,10 +159,9 @@ export async function placeOrder(customerId: string, input: PlaceInput) {
       },
     });
     await tx.auditLog.create({ data: { actorId: customerId, action: attempt ? "PARTS_ORDER_AWAITING_PAYMENT" : "PARTS_ORDER_PLACED", targetId: o.id, details: { shopId: shop.id, total: Number(o.total) } } });
+    if (!attempt) await notifyNewOrder(shop.userId, lines.length, tx);
     return o;
   });
-  if (!attempt) await notifyNewOrder(shop.userId, lines.length);
-  return order;
 }
 
 type Tx = Prisma.TransactionClient;
@@ -191,6 +191,11 @@ export async function shopMove(shopUserId: string, orderId: string, to: OrderSta
   if ((to === "REJECTED" || to === "CANCELLED") && !why) throw new OrderError(400, "Give the customer a reason.");
   const refund = o.paymentStatus === "PAID" && (to === "REJECTED" || to === "CANCELLED");
   const updated = await prisma.$transaction(async (tx) => {
+    await lockProvider(tx, "PARTS_SHOP", o.shopId);
+    const shop = await tx.partsShopProfile.findUniqueOrThrow({ where: { id: o.shopId }, select: { verificationStatus: true, suspendedAt: true } });
+    if ((shop.suspendedAt || shop.verificationStatus !== "APPROVED") && (o.status === "PLACED" || to === "CANCELLED")) {
+      throw new OrderError(409, SUSPENDED_PROVIDER);
+    }
     // the status moves only if nobody moved it meanwhile
     const claimed = await tx.partsOrder.updateMany({ where: { id: o.id, status: o.status }, data: { status: to } });
     if (claimed.count !== 1) throw new OrderError(409, "The order changed meanwhile. Refresh and try again.");
@@ -229,6 +234,46 @@ export async function shopMove(shopUserId: string, orderId: string, to: OrderSta
   return updated;
 }
 
+export const SHOP_SUSPENDED_REASON = "Shop suspended";
+
+async function cancelByAdmin(tx: Tx, orderId: string, actorId: string, reason: string, onlyPlaced = false) {
+  await tx.$queryRaw`SELECT "id" FROM "PartsOrder" WHERE "id" = ${orderId} FOR UPDATE`;
+  const order = await tx.partsOrder.findUnique({ where: { id: orderId }, include: { shop: { select: { userId: true } } } });
+  if (!order) throw new OrderError(404, "Order not found.");
+  if (onlyPlaced && order.status !== "PLACED") return false;
+  const claimed = await tx.partsOrder.updateMany({ where: { id: orderId, status: { notIn: FINAL } }, data: {
+    status: "CANCELLED", cancelledAt: new Date(), cancelledBy: onlyPlaced ? "SYSTEM" : "ADMIN", cancelReason: reason,
+    stockReserved: false, courierLat: null, courierLng: null, courierAt: null,
+    ...(order.paymentStatus === "PENDING" ? { paymentStatus: "FAILED" } : {}),
+  } });
+  if (claimed.count !== 1) throw new OrderError(409, "This order is finished.");
+  if (order.stockReserved) await release(tx, orderId);
+  if (order.paymentStatus === "PAID") await queueRefund(tx, orderId);
+  if (order.paymentStatus === "PENDING") await tx.partsOrderPayment.updateMany({
+    where: { orderId, status: "PENDING" }, data: { status: "FAILED" },
+  });
+  const why: [string, string] = onlyPlaced ? publicSuspensionReason : [reason, reason];
+  await tx.partsOrderMessage.create({ data: { orderId, body: `${LABEL.CANCELLED[0]}: ${why[0]}||${LABEL.CANCELLED[1]}: ${why[1]}` } });
+  await tx.auditLog.create({ data: {
+    actorId, action: "PARTS_ORDER_CANCELLED", targetId: orderId,
+    details: { from: order.status, by: onlyPlaced ? "SHOP_SUSPENSION" : "ADMIN", reason },
+  } });
+  await notify(onlyPlaced ? [order.customerId] : [order.customerId, order.shop.userId], LABEL.CANCELLED, why, tx);
+  return order.paymentStatus === "PAID";
+}
+
+export async function adminCancelOrder(actorId: string, orderId: string, input: unknown) {
+  const reason = typeof input === "string" ? input.trim().slice(0, 300) : "";
+  if (!reason) throw new OrderError(400, "Give the customer a reason.");
+  const refund = await prisma.$transaction(tx => cancelByAdmin(tx, orderId, actorId, reason));
+  if (refund) await reconcileRefund(orderId);
+}
+
+export async function cancelPlacedOnSuspension(tx: Tx, shopId: string, actorId: string) {
+  const placed = await tx.partsOrder.findMany({ where: { shopId, status: "PLACED" }, select: { id: true }, orderBy: { id: "asc" } });
+  for (const { id } of placed) await cancelByAdmin(tx, id, actorId, SHOP_SUSPENDED_REASON, true);
+}
+
 /** The customer cancels his own order, only while it is still PLACED (nothing is reserved yet). */
 export async function customerCancel(customerId: string, orderId: string, reason?: string | null) {
   await expirePayments({ id: orderId, customerId });
@@ -263,7 +308,7 @@ export async function courierPing(shopUserId: string, orderId: string, lat: unkn
   if (!o || o.shop.userId !== shopUserId || !isShopVisible(o)) throw new OrderError(404, "Order not found.");
   if (o.status !== "OUT_FOR_DELIVERY") throw new OrderError(409, "Live location is shared only while the order is out for delivery.");
   if (o.courierAt && Date.now() - o.courierAt.getTime() < 5000) return o;
-  return prisma.partsOrder.update({ where: { id: o.id }, data: { courierLat: Math.round(lat * 1e5) / 1e5, courierLng: Math.round(lng * 1e5) / 1e5, courierAt: new Date() } });
+  return prisma.partsOrder.updateMany({ where: { id: o.id, status: "OUT_FOR_DELIVERY" }, data: { courierLat: Math.round(lat * 1e5) / 1e5, courierLng: Math.round(lng * 1e5) / 1e5, courierAt: new Date() } });
 }
 
 /** A live point is shown only while fresh (the owner's screen sends one every ~10 s). */

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { View, ViewStyle } from "react-native";
 import { GText } from "../../components/garage";
 import { isDevSeedTile } from "../../core/constants/files";
+import { API_URL, privateImageSource } from "../../core/config/api";
 
 /** Clean light studio background for product photos, in both themes (photos are shot on white / light grey). */
 export const PHOTO_BG = "#F4EFE8";
@@ -14,20 +15,29 @@ export const PHOTO_BG = "#F4EFE8";
  */
 export function PartPhoto({ uri, style, onFail }: { uri?: string | null; style?: ViewStyle; onFail?: () => void }) {
   const [bad, setBad] = useState(false);
-  const show = !!uri && !bad;
+  const [authenticated, setAuthenticated] = useState<{ uri: string; headers: Record<string, string> } | null>(null);
+  const gated = !!uri && uri.startsWith(`${API_URL}/files/private/`);
+  const source = gated ? authenticated?.uri === uri ? authenticated : null : uri ? { uri } : null;
   useEffect(() => {
+    setBad(false);
+    if (gated && uri) {
+      let alive = true;
+      void privateImageSource(uri.slice(API_URL.length)).then(value => { if (alive) setAuthenticated(value); }, () => { if (alive) setBad(true); });
+      return () => { alive = false; };
+    }
     if (!uri) onFail?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uri]);
+  }, [uri, gated]);
   const fail = () => {
     setBad(true);
     onFail?.();
   };
   return (
     <View style={[{ width: "100%", aspectRatio: 1, borderRadius: 14, overflow: "hidden", backgroundColor: PHOTO_BG, alignItems: "center", justifyContent: "center", padding: 6 }, style]}>
-      {show ? (
+      {source && !bad ? (
         <Image
-          source={{ uri }}
+          source={source}
+          cachePolicy={gated ? "none" : undefined}
           style={{ width: "100%", height: "100%" }}
           contentFit="scale-down"
           onError={fail}

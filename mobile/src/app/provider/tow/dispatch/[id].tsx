@@ -15,10 +15,11 @@ import { useLoad } from "../../../../core/hooks/useLoad";
 import { OrderMap } from "../../../../features/orders/orderBits";
 import { toSteps, towTone } from "../../../../features/requests/garageBits";
 import { buildTimeline, useProblemLabels, useTowStatusLabels } from "../../../../features/requests/requestBits";
-import { TowStatus, companyTowRequests } from "../../../../features/requests/requestsService";
+import { TowTimelineStatus, companyTowRequests } from "../../../../features/requests/requestsService";
 import { companyDispatch, liveLabel } from "../../../../features/tow/dispatchService";
 
-const PATH: (TowStatus | "ARRIVED")[] = ["REQUESTED", "ACCEPTED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS", "COMPLETED"];
+const DRIVER_PATH: TowTimelineStatus[] = ["REQUESTED", "ACCEPTED", "EN_ROUTE", "ARRIVED", "LOADING", "IN_PROGRESS", "DELIVERED", "COMPLETED"];
+const COMPANY_PATH: TowTimelineStatus[] = ["REQUESTED", "ACCEPTED", "EN_ROUTE", "IN_PROGRESS", "COMPLETED"];
 
 export default function CompanyDispatchDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -28,6 +29,10 @@ export default function CompanyDispatchDetail() {
   const state = useLoad(() => Promise.all([companyTowRequests.get(id), companyDispatch.drivers(), companyDispatch.nearest(id)]).then(([r, drivers, nearest]) => ({ r, drivers, nearest })), [id], 10_000);
   const [picking, setPicking] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const r = state.data?.r, drivers = state.data?.drivers ?? [];
+  let stage: TowTimelineStatus | undefined = r?.status;
+  if (r?.status === "EN_ROUTE" && r.loadingAt) stage = "LOADING";
+  else if (r?.status === "EN_ROUTE" && r.arrivedAt) stage = "ARRIVED";
+  else if (r?.status === "IN_PROGRESS" && r.deliveredAt) stage = "DELIVERED";
   const free = (state.data?.nearest ?? []).filter((d) => d.id !== r?.driver?.id);
   const away = (d: { distanceKm: number | null; source: string }) => d.distanceKm === null ? t("distance unknown", "المسافة غير معروفة") : `${d.distanceKm} ${t("km", "كم")} · ${d.source === "live" ? t("live", "مباشر") : t("from base", "من المقر")}`;
   const live = r?.driver?.live ?? null;
@@ -43,18 +48,20 @@ export default function CompanyDispatchDetail() {
       confirm: { title: t("Cancel this job?", "إلغاء هذه المهمة؟"), confirmLabel: t("Cancel job", "إلغاء المهمة"), reason: { label: t("Reason (the customer sees this)", "السبب (يراه الزبون)"), required: true } },
       run: (why?: string) => companyTowRequests.cancel(r.id, why ?? "").then(() => state.reload()) }] : []),
   ];
-  const classic = !!r && !r.driver && r.status === "REQUESTED" && !drivers.length;
+  const classic = !!r && !r.driver && (r.status === "REQUESTED" && !drivers.length || ["ACCEPTED", "EN_ROUTE", "IN_PROGRESS"].includes(r.status));
   const footer = !r ? undefined : r.canReassign && drivers.length
     ? <GButton icon="person-add-outline" label={r.driver ? t("Transfer to another driver", "التحويل إلى سائق آخر") : t("Assign a driver", "إسناد سائق")} busy={busy} disabled={busy} onPress={() => setPicking(true)} />
-    : classic ? <GButton icon="open-outline" label={t("Answer and choose a truck", "الرد واختيار شاحنة")} onPress={() => router.push({ pathname: "/provider/tow/requests/[id]", params: { id: r.id } })} />
+    : classic ? <GButton icon="open-outline" label={r.status === "REQUESTED" ? t("Answer and choose a truck", "الرد واختيار شاحنة") : t("Update job", "تحديث المهمة")} onPress={() => router.push({ pathname: "/provider/tow/requests/[id]", params: { id: r.id } })} />
     : undefined;
   return (
     <Page title={r ? `${r.customerName} · ${r.vehicle.make} ${r.vehicle.model}` : t("Request", "الطلب")} line={r?.pickupAddress ?? undefined} actions={actions.length ? actions : undefined}
       onRefresh={() => void state.reload()} refreshing={false} footer={footer}>
       <Loaded state={state}>{({ r }) => (
         <>
-          <View style={{ alignSelf: "flex-start" }}><StatusChip tone={towTone(r.status)} label={r.status === "EN_ROUTE" && r.arrivedAt ? L.ARRIVED : L[r.status]} /></View>
+          <View style={{ alignSelf: "flex-start" }}><StatusChip tone={towTone(r.status)} label={L[stage ?? r.status]} /></View>
           {error ? <Note tone="danger" icon="alert-circle-outline">{error}</Note> : null}
+          {r.driver && r.status !== "REQUESTED" ? <ManageEntry icon="chatbubbles-outline" title={t("Job conversation", "محادثة المهمة")}
+            sub={t("Read-only", "للقراءة فقط")} onPress={() => router.push({ pathname: "/provider/tow/dispatch/chat", params: { id: r.id } })} /> : null}
           <Block title={t("Driver", "السائق")}>
             <Facts rows={[[t("Driver", "السائق"), r.driver ? `${r.driver.name} · ${liveLabel(live, t)}` : t("No driver yet", "لا يوجد سائق بعد")], [t("The customer asked for", "طلب الزبون"), r.requestedDriver?.name]]} />
           </Block>
@@ -62,7 +69,7 @@ export default function CompanyDispatchDetail() {
           {r.approximate ? <Note icon="location-outline">{t("Approximate area. The address and phone are shared after acceptance.", "المنطقة تقريبية. يظهر العنوان ورقم الهاتف بعد القبول.")}</Note> : null}
           {r.pickup ? <OrderMap orderId={`tow:${r.id}`} height={260} delivery={r.pickup} shop={null} courier={live ? { lat: live.lat, lng: live.lng } : null} /> : null}
           <Block title={t("Status", "الحالة")}>
-            <View style={{ paddingVertical: 10 }}><Timeline steps={toSteps(buildTimeline(PATH, r.timeline as { status: TowStatus | "ARRIVED"; at: string }[], r.status === "EN_ROUTE" && r.arrivedAt ? "ARRIVED" : r.status, L))} /></View>
+            <View style={{ paddingVertical: 10 }}><Timeline steps={toSteps(buildTimeline(r.driver ? DRIVER_PATH : COMPANY_PATH, r.timeline, stage ?? r.status, L))} /></View>
           </Block>
           <Block title={t("Details", "التفاصيل")}>
             <Facts rows={[[t("Pickup", "الاستلام"), r.pickupAddress], [t("Destination", "الوجهة"), r.dropoffAddress], [t("Problem", "المشكلة"), problem[r.problemType]],

@@ -55,6 +55,8 @@ export function createProviderReviewRouter(kind: Kind) {
       kind,
       id: r.id,
       status: r.verificationStatus,
+      suspendedAt: "suspendedAt" in r ? r.suspendedAt : null,
+      suspensionReason: "suspensionReason" in r ? r.suspensionReason : null,
       rejectionReason: r.rejectionReason,
       submittedAt: r.submittedAt ? r.submittedAt.toISOString() : null,
       submissionVersion: r.submissionVersion,

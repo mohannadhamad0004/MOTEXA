@@ -12,5 +12,6 @@ export default function ShopOrderChat() {
   const markRead = useCallback(() => shopOrders.read(id), [id]);
   const send = useCallback((body: string) => shopOrders.send(id, body), [id]);
   return <ThreadPage title={t("Order chat", "محادثة الطلب")} line={t("With the customer", "مع الزبون")} mine="PROVIDER"
-    names={{ me: t("You", "أنت"), other: t("Customer", "الزبون") }} load={load} markRead={markRead} send={send} attachments={false} />;
+    names={{ me: t("You", "أنت"), other: t("Customer", "الزبون") }} load={load} markRead={markRead} send={send} attachments={false}
+    finishedNote={t("This order is finished.", "انتهى هذا الطلب.")} />;
 }

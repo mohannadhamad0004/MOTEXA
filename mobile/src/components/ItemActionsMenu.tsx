@@ -72,6 +72,7 @@ export function ActionsSheet({ visible, onClose, title, subtitle, actions }: { v
   const { t, isArabic } = useL();
   const { g, row, align } = useGarageTheme();
   const [pending, setPending] = useState<ItemAction | null>(null), [busy, setBusy] = useState(false), [reason, setReason] = useState(""), [message, setMessage] = useState<string | null>(null), [loadingMsg, setLoadingMsg] = useState(false), [opts, setOpts] = useState<{ id: string; label: string }[] | null>(null), [picked, setPicked] = useState<string | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
   useEffect(() => { if (!visible) { setPending(null); setReason(""); setMessage(null); setBusy(false); setOpts(null); setPicked(null); } }, [visible]);
 
   const execute = async (a: ItemAction, why?: string, pick?: string) => {
@@ -89,9 +90,9 @@ export function ActionsSheet({ visible, onClose, title, subtitle, actions }: { v
     if (a.disabled || busy) return;
     const confirm = a.confirm ?? (a.destructive ? {} : null);
     if (!confirm) { void execute(a); return; }
-    setPending(a); setReason(confirm.reason?.initial ?? ""); setMessage(null); setOpts(null); setPicked(null);
+    setPending(a); setReason(confirm.reason?.initial ?? ""); setMessage(null); setOpts(null); setPicked(null); setPreviewFailed(false);
     if (confirm.choices) confirm.choices().then(setOpts).catch((e) => { setOpts([]); setMessage(errorText(e, "")); });
-    if (typeof confirm.message === "function") { setLoadingMsg(true); confirm.message().then((m) => setMessage(m)).catch((e) => setMessage(errorText(e, ""))).finally(() => setLoadingMsg(false)); }
+    if (typeof confirm.message === "function") { setLoadingMsg(true); confirm.message().then((m) => setMessage(m)).catch((e) => { setPreviewFailed(true); setMessage(errorText(e, "")); }).finally(() => setLoadingMsg(false)); }
     else setMessage(confirm.message ?? null);
   };
 
@@ -118,7 +119,7 @@ export function ActionsSheet({ visible, onClose, title, subtitle, actions }: { v
                 style={{ color: g.ink, borderWidth: 1, borderColor: g.line, borderRadius: 12, padding: 12, minHeight: c.reason.numeric ? 48 : 84, textAlign: align.textAlign, backgroundColor: g.cardSoft, textAlignVertical: "top" }} />
             </View>
           ) : null}
-          <GButton variant={pending.destructive ? "danger" : "primary"} label={c.confirmLabel ?? pending.label} busy={busy} disabled={busy || loadingMsg || needReason || needPick} onPress={() => void execute(pending, reason, picked ?? undefined)} />
+          <GButton variant={pending.destructive ? "danger" : "primary"} label={c.confirmLabel ?? pending.label} busy={busy} disabled={busy || loadingMsg || previewFailed || needReason || needPick} onPress={() => void execute(pending, reason, picked ?? undefined)} />
           <GButton variant="ghost" label={t("Cancel", "إلغاء")} disabled={busy} onPress={() => setPending(null)} />
         </View>
       ) : (

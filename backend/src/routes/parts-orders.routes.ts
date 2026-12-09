@@ -6,7 +6,7 @@ import { prisma } from "../prisma.js";
 import { requireAuth, requireCustomer, requirePartsAdmin, requirePartsProvider } from "../middleware/auth.middleware.js";
 import { requireApprovedProvider } from "../services/provider-onboarding.js";
 import { notify } from "../services/provider-onboarding.js";
-import { FINAL, ORDER_STATUSES, OrderError, OrderStatus, courierPing, customerCanCancel, customerCancel, livePoint, parsePlace, placeOrder, shopMove, shopNext } from "../services/parts-orders.js";
+import { FINAL, ORDER_STATUSES, OrderError, OrderStatus, adminCancelOrder, courierPing, customerCanCancel, customerCancel, livePoint, parsePlace, placeOrder, shopMove, shopNext } from "../services/parts-orders.js";
 import { isShopVisible, shopVisibleOrders } from "../services/parts-order-shared.js";
 import { MAX_AUTOMATIC_REFUND_RETRIES, PAYMENT_NOT_COMPLETED, confirmCustomerPayment, confirmReference, expirePayments, reconcileRefund, startPayment, switchToCash } from "../services/parts-order-payments.js";
 import { CALLBACK_PATH, lahzaConfig, verifyWebhookSignature } from "../services/payments/lahza.js";
@@ -20,7 +20,7 @@ import { CALLBACK_PATH, lahzaConfig, verifyWebhookSignature } from "../services/
 const router = Router();
 const json = express.json({ limit: "16kb" });
 const customer = [requireAuth, requireCustomer, json];
-const shopSide = [requireAuth, requirePartsProvider, requireApprovedProvider, json];
+const shopSide = [requireAuth, requirePartsProvider, json];
 const admin = [requireAuth, requirePartsAdmin];
 
 const send = (res: any, e: unknown, label: string) => {
@@ -40,7 +40,7 @@ const BUCKET: Record<string, OrderStatus[]> = {
 const include = {
   items: true,
   onlinePayment: { select: { status: true, reference: true, refundSubmission: true, refundRequestedAt: true, refundAutoRetries: true, refundLastError: true } },
-  shop: { select: { id: true, userId: true, shopName: true, shopNameAr: true, city: true, address: true, locationAddress: true, workingHours: true, baseLat: true, baseLng: true } },
+  shop: { select: { id: true, userId: true, shopName: true, shopNameAr: true, city: true, address: true, locationAddress: true, workingHours: true, baseLat: true, baseLng: true, suspendedAt: true, verificationStatus: true } },
   customer: { select: { id: true, fullName: true } },
 } satisfies Prisma.PartsOrderInclude;
 type Row = Prisma.PartsOrderGetPayload<{ include: typeof include }>;
@@ -93,17 +93,24 @@ const shopInfo = (o: Row) => ({
 const onlineRefundStatus = (o: Row) => o.onlinePayment?.status === "REFUND_PENDING" || o.onlinePayment?.status === "REFUNDED" ? o.onlinePayment.status : null;
 const forCustomer = (o: Row, unread = 0) => ({ ...common(o, unread), shop: shopInfo(o), canCancel: customerCanCancel(o.status),
   shopCanSee: isShopVisible(o), onlineRefundStatus: onlineRefundStatus(o) });
-// Staff only receive the customer's exact delivery pin and note while the order is open.
-const staffDelivery = (o: Row) => o.fulfilment === "DELIVERY" && FINAL.includes(o.status)
-  ? { delivery: { lat: null, lng: null, area: o.deliveryArea, note: null } }
-  : {};
+const rounded = (point: number | null) => point === null ? null : Math.round(point * 100) / 100;
+function staffDelivery(o: Row) {
+  if (o.fulfilment !== "DELIVERY") return {};
+  if (FINAL.includes(o.status)) return { delivery: { lat: null, lng: null, area: o.deliveryArea, note: null } };
+  if (o.status === "PLACED") return { delivery: {
+    lat: rounded(o.deliveryLat), lng: rounded(o.deliveryLng), area: o.deliveryArea, note: null, approximate: true,
+  } };
+  return {};
+}
 const forShop = (o: Row, unread = 0) => ({
   ...common(o, unread),
   ...staffDelivery(o),
   customer: { firstName: firstName(o.customer.fullName) },
   // the shop's exact point, for the owner's own route
   shopPoint: o.shop.baseLat !== null && o.shop.baseLng !== null ? { lat: o.shop.baseLat, lng: o.shop.baseLng } : null,
-  next: shopNext(o.status, o.fulfilment),
+  next: o.shop.suspendedAt || o.shop.verificationStatus !== "APPROVED"
+    ? shopNext(o.status, o.fulfilment).filter(step => !["ACCEPTED", "REJECTED", "CANCELLED"].includes(step))
+    : shopNext(o.status, o.fulfilment),
 });
 const forAdmin = (o: Row) => ({ ...common(o, 0), ...staffDelivery(o), shop: shopInfo(o), customer: { firstName: firstName(o.customer.fullName) },
   onlineRefundStatus: onlineRefundStatus(o), shopCanSee: isShopVisible(o), paymentReference: o.onlinePayment?.reference ?? null,
@@ -133,6 +140,32 @@ const chatBody = (body: any) => {
   if (t.length > 1000) throw new OrderError(400, "A message can be at most 1000 characters.");
   return t;
 };
+
+const chatState = (order: { status: OrderStatus; payment: string; onlinePaidAt: Date | null }) => ({
+  canPost: !FINAL.includes(order.status) && isShopVisible(order),
+  finished: FINAL.includes(order.status),
+});
+
+async function postOrderMessage(o: Row, side: "customer" | "shop", body: string) {
+  const customer = side === "customer";
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "PartsOrder" WHERE "id" = ${o.id} FOR UPDATE`;
+    const current = await tx.partsOrder.findUniqueOrThrow({ where: { id: o.id } });
+    const state = chatState(current);
+    if (state.finished) throw new OrderError(409, "This order is finished.");
+    if (!state.canPost) throw new OrderError(409, "Order chat opens when the payment is complete.");
+    await tx.partsOrderMessage.create({ data: { orderId: o.id, senderId: customer ? o.customerId : o.shop.userId, body } });
+    await tx.partsOrder.update({ where: { id: o.id }, data: customer ? { customerReadAt: new Date() } : { shopReadAt: new Date() } });
+    const message = body.slice(0, 80);
+    if (customer) {
+      const author = firstName(o.customer.fullName);
+      await notify([o.shop.userId], ["New order message", "رسالة جديدة في طلب"], [`${author}: ${message}`, `${author}: ${message}`], tx);
+    } else {
+      await notify([o.customerId], ["New message from the shop", "رسالة جديدة من المتجر"],
+        [`${o.shop.shopName}: ${message}`, `${o.shop.shopNameAr || o.shop.shopName}: ${message}`], tx);
+    }
+  });
+}
 
 // =====================================================================
 // Customer
@@ -256,7 +289,7 @@ router.get("/catalog/orders/:id/messages", ...customer, async (req, res) => {
   try {
     const o = await myOrder(res, id(req.params.id));
     const unread = await unreadOf([o.id], "customer");
-    return res.json({ success: true, messages: await chatOf(o.id, o.customerId), unread: unread.get(o.id) ?? 0 });
+    return res.json({ success: true, ...chatState(o), messages: await chatOf(o.id, o.customerId), unread: unread.get(o.id) ?? 0 });
   } catch (e) {
     return send(res, e, "Order chat error");
   }
@@ -264,11 +297,7 @@ router.get("/catalog/orders/:id/messages", ...customer, async (req, res) => {
 router.post("/catalog/orders/:id/messages", ...customer, async (req, res) => {
   try {
     const o = await myOrder(res, id(req.params.id));
-    if (!isShopVisible(o)) throw new OrderError(409, "Order chat opens when the payment is complete.");
-    const body = chatBody(req.body);
-    await prisma.partsOrderMessage.create({ data: { orderId: o.id, senderId: o.customerId, body } });
-    await prisma.partsOrder.update({ where: { id: o.id }, data: { customerReadAt: new Date() } });
-    await notify([o.shop.userId], ["New order message", "رسالة جديدة في طلب"], [`${firstName(o.customer.fullName)}: ${body.slice(0, 80)}`, `${firstName(o.customer.fullName)}: ${body.slice(0, 80)}`]);
+    await postOrderMessage(o, "customer", chatBody(req.body));
     return res.json({ success: true, messages: await chatOf(o.id, o.customerId) });
   } catch (e) {
     return send(res, e, "Order chat error");
@@ -346,19 +375,15 @@ router.get("/parts/me/orders/:id/messages", ...shopSide, async (req, res) => {
   try {
     const o = await ownOrder(res, id(req.params.id));
     const unread = await unreadOf([o.id], "shop");
-    return res.json({ success: true, messages: await chatOf(o.id, o.customerId), unread: unread.get(o.id) ?? 0 });
+    return res.json({ success: true, ...chatState(o), messages: await chatOf(o.id, o.customerId), unread: unread.get(o.id) ?? 0 });
   } catch (e) {
     return send(res, e, "Order chat error");
   }
 });
 router.post("/parts/me/orders/:id/messages", ...shopSide, async (req, res) => {
   try {
-    const me = res.locals.authUser as { id: string };
     const o = await ownOrder(res, id(req.params.id));
-    const body = chatBody(req.body);
-    await prisma.partsOrderMessage.create({ data: { orderId: o.id, senderId: me.id, body } });
-    await prisma.partsOrder.update({ where: { id: o.id }, data: { shopReadAt: new Date() } });
-    await notify([o.customerId], ["New message from the shop", "رسالة جديدة من المتجر"], [`${o.shop.shopName}: ${body.slice(0, 80)}`, `${o.shop.shopNameAr || o.shop.shopName}: ${body.slice(0, 80)}`]);
+    await postOrderMessage(o, "shop", chatBody(req.body));
     return res.json({ success: true, messages: await chatOf(o.id, o.customerId) });
   } catch (e) {
     return send(res, e, "Order chat error");
@@ -385,7 +410,7 @@ router.get("/parts/me/delivery", ...shopSide, async (_req, res) => {
     return send(res, e, "Delivery settings error");
   }
 });
-router.put("/parts/me/delivery", ...shopSide, async (req, res) => {
+router.put("/parts/me/delivery", ...shopSide, requireApprovedProvider, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     const b = req.body ?? {};
@@ -441,6 +466,17 @@ router.get("/parts/admin/orders/:id", ...admin, async (req, res) => {
     return res.json({ success: true, order: forAdmin(o), messages: await chatOf(o.id, o.customerId) });
   } catch (e) {
     return send(res, e, "Admin order error");
+  }
+});
+
+router.post("/parts/admin/orders/:id/cancel", ...admin, json, async (req, res) => {
+  try {
+    const orderId = id(req.params.id);
+    await adminCancelOrder(res.locals.authUser.id, orderId, req.body?.reason);
+    const order = await prisma.partsOrder.findUniqueOrThrow({ where: { id: orderId }, include });
+    return res.json({ success: true, order: forAdmin(order) });
+  } catch (e) {
+    return send(res, e, "Admin order cancellation error");
   }
 });
 

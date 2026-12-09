@@ -27,6 +27,8 @@ export function ProviderHome({ area }: { area: ProviderArea }) {
   // tow: the open jobs themselves (new requests need an answer within minutes), re-read every 10 s like before
   const jobs = useLoad(() => (area === "tow" ? companyTowRequests.list() : Promise.resolve([])), [user.id, area], 10000);
   const m = state.data?.metrics;
+  const suspended = state.data?.identity.suspendedAt;
+  const suspensionReason = state.data?.identity.suspensionReason ?? "";
   const fresh = (jobs.data ?? []).filter((r) => r.status === "REQUESTED").length;
   const active = (jobs.data ?? []).filter((r) => ["ACCEPTED", "EN_ROUTE", "IN_PROGRESS"].includes(r.status)).length;
   const needs: (Need | null)[] = area === "tow" ? [
@@ -52,8 +54,11 @@ export function ProviderHome({ area }: { area: ProviderArea }) {
         title: state.data?.identity.name ?? t(cfg.eyebrow.en, cfg.eyebrow.ar),
         line: (m && cfg.line(m, t)) || undefined,
         top: { label: t(cfg.eyebrow.en, cfg.eyebrow.ar), actions: [] },
-        action: { kind: "button", label: t(cfg.action.en, cfg.action.ar), icon: cfg.action.icon, onPress: () => go(cfg.action.path) },
+        action: suspended
+          ? { kind: "button", label: area === "tow" ? t("Active jobs", "المهام الجارية") : t("Orders", "الطلبات"), icon: "receipt-outline", onPress: () => go(area === "tow" ? "/provider/tow/jobs?filter=active" : "/provider/parts/orders") }
+          : { kind: "button", label: t(cfg.action.en, cfg.action.ar), icon: cfg.action.icon, onPress: () => go(cfg.action.path) },
       }} />}>
+      {suspended ? <Note tone="danger" icon="pause-circle-outline">{t(`Suspended: ${suspensionReason}`, `موقوف: ${suspensionReason}`)}</Note> : null}
       <Section title={t("Needs you now", "بحاجة إليك الآن")}>
         <View style={{ gap: 8 }}>
           {shown.map((n) => <NeedsRow key={n.to} icon={n.icon} title={n.title} count={n.count} onPress={() => go(n.to)} />)}

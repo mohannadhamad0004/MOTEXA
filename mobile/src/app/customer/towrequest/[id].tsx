@@ -69,6 +69,8 @@ export default function TowRequestStatus() {
   };
 
   const r = state.data;
+  const [fitRevision, refit] = useState(0);
+  const cancelledForSuspension = r?.status === "CANCELLED" && r.cancelReason === "Provider suspended";
   const hasLive = !!r?.driver?.live && ["ACCEPTED", "EN_ROUTE", "IN_PROGRESS"].includes(r.status);
   useEffect(() => {
     if (!hasLive) return;
@@ -121,16 +123,16 @@ export default function TowRequestStatus() {
                 : t("Waiting for a driver to accept. If nobody answers in time, you can choose another company or driver.", "بانتظار قبول سائق. إن لم يرد أحد في الوقت المناسب يمكنك اختيار شركة أو سائق آخر.")}
             </Note>
           ) : null}
-          {r.timedOut ? (
+          {r.timedOut || cancelledForSuspension ? (
             <View style={{ gap: 10 }}>
-              <Note tone="danger" icon="time-outline">{t("Nobody accepted in time.", "لم يقبل أحد في الوقت المناسب.")}</Note>
+              <Note tone="danger" icon="time-outline">{cancelledForSuspension ? t("Provider suspended", "مقدّم الخدمة موقوف") : t("Nobody accepted in time.", "لم يقبل أحد في الوقت المناسب.")}</Note>
               <GButton icon="navigate-outline" label={t("Try Nearest available", "جرّب الأقرب المتاح")} onPress={() => router.replace({ pathname: "/customer/towrequest/new", params: { mode: "NEAREST" } })} />
               <GButton variant="secondary" icon="business-outline" label={t("Choose another company", "اختر شركة أخرى")} onPress={() => router.replace("/customer/tow")} />
               <GButton variant="secondary" icon="person-outline" label={t("Choose another driver", "اختر سائقًا آخر")} onPress={() => router.replace("/customer/tow/drivers")} />
             </View>
           ) : null}
           {r.status === "DECLINED" && r.declineReason ? <Note tone="danger" icon="close-circle-outline">{`${t("Declined by the company", "رفضته الشركة")}\n${r.declineReason}`}</Note> : null}
-          {r.status === "CANCELLED" && !r.timedOut ? (
+          {r.status === "CANCELLED" && !r.timedOut && !cancelledForSuspension ? (
             <Note tone="danger" icon="close-circle-outline">{`${r.cancelledBy === "COMPANY" ? t("Cancelled by the company", "ألغته الشركة") : r.cancelledBy === "ADMIN" ? t("Cancelled by MOTEXA", "ألغته موتكسا") : t("Cancelled by you", "ألغيته أنت")}${r.cancelReason ? `\n${r.cancelReason}` : ""}`}</Note>
           ) : null}
 
@@ -139,7 +141,8 @@ export default function TowRequestStatus() {
               <ListRow icon="map-outline" title={mapOpen ? t("Hide map", "إخفاء الخريطة") : t("View on map", "عرض على الخريطة")} onPress={() => setMapOpen(!mapOpen)} />
               {mapOpen ? (
                 <View style={{ marginTop: 8, borderRadius: gShape.small, overflow: "hidden" }}>
-                  <RequestRouteMap reqId={r.id} kind="tow" height={280} provider={{ ...provider!, name: r.driver ? r.driver.name : r.company.name }} providerStale={delayed || !!live?.stale} pickup={goal!} route={route} />
+                  <RequestRouteMap reqId={r.id} kind="tow" height={280} provider={{ ...provider!, name: r.driver ? r.driver.name : r.company.name }} providerStale={delayed || !!live?.stale} pickup={goal!} route={route} fitRevision={fitRevision} />
+                  <ListRow icon="locate-outline" title={t("Fit truck and destination on map", "عرض الشاحنة والوجهة على الخريطة")} onPress={() => refit(value => value + 1)} />
                 </View>
               ) : null}
               {live ? (
@@ -176,7 +179,7 @@ export default function TowRequestStatus() {
           {r.driver ? (
             <Section title={t("Your driver", "سائقك")}>
               <DriverCard d={r.driver} extra={route?.kind === "road" && route.minutes !== null && OPEN.includes(r.status) ? t(`About ${route.minutes} min to ${goal === r.dropoff ? "the destination" : "you"}`, `نحو ${route.minutes} د ${goal === r.dropoff ? "إلى الوجهة" : "إليك"}`) : null} />
-              {r.canChat ? (
+              {r.canChat || r.canReadChat ? (
                 <View style={{ marginTop: 10 }}>
                   <GButton icon="chatbubble-ellipses-outline" label={t("Chat with the driver", "محادثة السائق")} onPress={() => router.push({ pathname: "/customer/towrequest/chat", params: { id: r.id } })} />
                 </View>

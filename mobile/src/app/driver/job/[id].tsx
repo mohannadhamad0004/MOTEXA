@@ -122,7 +122,7 @@ export default function DriverJob() {
           {working && me ? <Note icon="radio-outline">{t("Sharing your location with the customer and your company while this screen is open.", "تتم مشاركة موقعك مع الزبون وشركتك أثناء فتح هذه الشاشة.")}</Note> : null}
           {j.approximate ? <Note icon="location-outline">{t("Approximate area. The address and phone are shared after acceptance.", "المنطقة تقريبية. يظهر العنوان ورقم الهاتف بعد القبول.")}</Note> : null}
           {target || me ? <OrderMap orderId={`tow:${j.id}`} height={Math.round(height * 0.5)} delivery={target} shop={null} courier={null} me={me} meFresh={meFresh} /> : null}
-          {["ACCEPTED", "EN_ROUTE", "IN_PROGRESS"].includes(j.status) ? <ManageEntry icon="chatbubble-ellipses-outline" title={t("Chat with the customer", "محادثة الزبون")} sub={t("Messages stay inside MOTEXA", "تبقى الرسائل داخل موتكسا")} onPress={() => router.push({ pathname: "/driver/job/chat", params: { id: j.id } })} /> : null}
+          {j.times.acceptedAt ? <ManageEntry icon="chatbubble-ellipses-outline" title={t("Chat with the customer", "محادثة الزبون")} sub={t("Messages stay inside MOTEXA", "تبقى الرسائل داخل موتكسا")} onPress={() => router.push({ pathname: "/driver/job/chat", params: { id: j.id } })} /> : null}
           <Block title={t("Job", "المهمة")}>
             <Facts rows={[[t("Customer", "الزبون"), j.customer.firstName], [t("Problem", "المشكلة"), problem[j.problemType]], [t("Note", "ملاحظة"), j.notes], [t("Destination", "الوجهة"), j.dropoffAddress], [t("Customer phone", "هاتف الزبون"), j.contactPhone]]} />
           </Block>

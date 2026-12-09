@@ -21,10 +21,10 @@ type Base = {
   deliveryFee: number | null;
   total: number;
   items: { id: string; productId: string | null; name: string; partNumber: string; unitPrice: number; quantity: number }[];
-  delivery: { lat: number | null; lng: number | null; area: string | null; note: string | null } | null;
+  delivery: { lat: number | null; lng: number | null; area: string | null; note: string | null; approximate?: boolean } | null;
   rejectReason: string | null;
   cancelReason: string | null;
-  cancelledBy: "CUSTOMER" | "SHOP" | "SYSTEM" | null;
+  cancelledBy: "CUSTOMER" | "SHOP" | "SYSTEM" | "ADMIN" | null;
   /** the owner's position while out for delivery and his screen is open (null otherwise) */
   live: LivePoint | null;
   timeline: { placedAt: string; acceptedAt: string | null; preparingAt: string | null; readyAt: string | null; outAt: string | null; completedAt: string | null; cancelledAt: string | null; rejectedAt: string | null };
@@ -47,7 +47,7 @@ export type DeliverySettings = { enabled: boolean; fee: number | null; areaNote:
 export type PlaceOrder = { shopId: string; items: { productId: string; quantity: number }[]; fulfilment: Fulfilment; payment?: PaymentMethod; deliveryLat?: number; deliveryLng?: number; deliveryNote?: string };
 export type CardCheckout = { authorizationUrl: string; reference: string; callbackUrl: string; closeUrl: string };
 
-type Chat = { messages: Message[]; unread: number };
+type Chat = { messages: Message[]; unread: number; canPost: boolean; finished: boolean };
 
 export const customerOrders = {
   paymentOptions: () => api<{ onlineCard: boolean }>("GET", "/parts-orders/payment-options"),
@@ -85,6 +85,7 @@ export const adminOrders = {
   },
   active: () => api<{ orders: AdminOrder[] }>("GET", "/parts/admin/orders/active-deliveries").then((r) => r.orders),
   get: (id: string) => api<{ order: AdminOrder; messages: Message[] }>("GET", `/parts/admin/orders/${id}`),
+  cancel: (id: string, reason?: string) => api<{ order: AdminOrder }>("POST", `/parts/admin/orders/${id}/cancel`, { reason }).then(r => r.order),
   retryRefund: (id: string) => api<{ order: AdminOrder }>("POST", `/parts/admin/orders/${id}/refund/retry`).then(r => r.order),
 };
 

@@ -373,13 +373,18 @@ export async function timeline(targetId: string) {
 }
 
 // ---------------------------------------------------------------- gate: provider actions only after APPROVED
-/** Use after requireAuth. The provider can log in and prepare the application, but cannot act as a provider until approved. */
-export async function requireApprovedProvider(_req: Request, res: Response, next: NextFunction) {
+async function checkApprovedProvider(res: Response, next: NextFunction, allowSuspended: boolean) {
   try {
     const u = res.locals.authUser as { id: string; role: string } | undefined;
     let status: string | undefined;
-    if (u?.role === "TOW_PROVIDER") status = (await prisma.towCompanyProfile.findUnique({ where: { userId: u.id }, select: { verificationStatus: true } }))?.verificationStatus;
-    else if (u?.role === "PARTS_PROVIDER") status = (await prisma.partsShopProfile.findUnique({ where: { userId: u.id }, select: { verificationStatus: true } }))?.verificationStatus;
+    const select = { verificationStatus: true, suspendedAt: true } as const;
+    const provider = u?.role === "TOW_PROVIDER" ? await prisma.towCompanyProfile.findUnique({ where: { userId: u.id }, select })
+      : u?.role === "PARTS_PROVIDER" ? await prisma.partsShopProfile.findUnique({ where: { userId: u.id }, select }) : null;
+    if (provider?.suspendedAt && !allowSuspended) {
+      res.status(409).json(errorBody("This provider is suspended."));
+      return;
+    }
+    if (provider) status = provider.verificationStatus;
     else if (u?.role === "GARAGE_OWNER") status = (await prisma.garageProfile.findUnique({ where: { userId: u.id }, select: { verificationStatus: true } }))?.verificationStatus;
     if (status !== "APPROVED") {
       res.status(403).json(errorBody("Your application has not been approved yet."));
@@ -390,6 +395,16 @@ export async function requireApprovedProvider(_req: Request, res: Response, next
     console.error("Approved provider check error:", e);
     res.status(500).json({ success: false, message: "Internal server error." });
   }
+}
+
+/** Use for new business and catalog mutations after authentication. */
+export function requireApprovedProvider(_req: Request, res: Response, next: NextFunction) {
+  return checkApprovedProvider(res, next, false);
+}
+
+/** Operational access stays available for work accepted before suspension. */
+export function requireVerifiedProvider(_req: Request, res: Response, next: NextFunction) {
+  return checkApprovedProvider(res, next, true);
 }
 
 export function sendError(res: Response, e: unknown, label: string) {

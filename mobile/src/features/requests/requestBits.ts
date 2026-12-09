@@ -1,5 +1,5 @@
 import { useL } from "../../core/hooks/useL";
-import type { TowProblem, TowStatus } from "./requestsService";
+import type { TowProblem, TowTimelineStatus } from "./requestsService";
 
 /** One step of a status timeline (buildTimeline); garageBits.toSteps turns it into the Garage Timeline. */
 export type TimelineItem = { key: string; label: string; at?: string; state: "done" | "now" | "next" | "failed"; tone?: "success" };
@@ -14,14 +14,15 @@ export function fmtDateTime(iso?: string | null) {
 
 export function useTowStatusLabels() {
   const { t } = useL();
-  // ARRIVED is a step, not a stored status (the driver reached the customer while EN_ROUTE)
-  const label: Record<TowStatus | "ARRIVED", string> = {
+  const label: Record<TowTimelineStatus, string> = {
     REQUESTED: t("Requested", "تم الطلب"),
     ACCEPTED: t("Accepted", "تم القبول"),
     DECLINED: t("Declined", "مرفوض"),
     EN_ROUTE: t("On the way", "في الطريق"),
     ARRIVED: t("Arrived", "وصل"),
+    LOADING: t("Loading", "تحميل المركبة"),
     IN_PROGRESS: t("In progress", "قيد التنفيذ"),
+    DELIVERED: t("Delivered", "تم التسليم"),
     COMPLETED: t("Completed", "مكتمل"),
     CANCELLED: t("Cancelled", "ملغى"),
   };

@@ -33,6 +33,7 @@ export type Product = {
   // Moderation is owned by MOTEXA admins; providers can read it but never write it.
   hidden: boolean;
   hiddenReason?: string | null;
+  ownerPausedAt?: string | null;
   // admin shop detail only: what a customer would get
   hasPhoto?: boolean;
   customerVisible?: boolean;
@@ -57,6 +58,8 @@ export type Shop = {
   address: string;
   verification: Verification;
   rejectionReason?: string | null;
+  suspendedAt?: string | null;
+  suspensionReason?: string | null;
   documents: { kind: string; fileName: string; uri?: string | null }[]; // private to admin + owner
   history: HistoryEntry[];
 };
@@ -87,6 +90,7 @@ type ApiProduct = {
   partType: PartType | null;
   isHidden: boolean;
   hiddenReason: string | null;
+  ownerPausedAt?: string | null;
   hasPhoto?: boolean;
   customerVisible?: boolean;
   createdAt?: string;
@@ -105,6 +109,8 @@ type ApiShop = {
   city: string;
   address: string | null;
   verificationStatus: Verification;
+  suspendedAt?: string | null;
+  suspensionReason?: string | null;
   rejectionReason: string | null;
   documents: { kind: string; fileName: string; uri?: string | null }[];
   history: HistoryEntry[];
@@ -128,6 +134,7 @@ const toProduct = (p: ApiProduct): Product => ({
   isUniversal: !!p.isUniversal,
   hidden: p.isHidden,
   hiddenReason: p.hiddenReason,
+  ownerPausedAt: p.ownerPausedAt,
   hasPhoto: p.hasPhoto,
   customerVisible: p.customerVisible,
   createdAt: p.createdAt,
@@ -143,6 +150,8 @@ const toShop = (s: ApiShop): Shop => ({
   city: s.city,
   address: s.address ?? "",
   verification: s.verificationStatus,
+  suspendedAt: s.suspendedAt,
+  suspensionReason: s.suspensionReason,
   rejectionReason: s.rejectionReason,
   documents: s.documents,
   history: s.history,
@@ -190,6 +199,10 @@ export const partsShopService = {
   /** Only the stock number changes (the server accepts a partial PATCH and refuses less than the reserved amount). */
   async setStock(_actor: Actor, id: string, stock: number) {
     const r = await api<{ product: ApiProduct }>("PATCH", `/parts/me/products/${id}`, { stock });
+    return toProduct(r.product);
+  },
+  async setPaused(id: string, paused: boolean) {
+    const r = await api<{ product: ApiProduct }>("PATCH", `/parts/me/products/${id}/pause`, { paused });
     return toProduct(r.product);
   },
   /** Delete one of my products (the server refuses while an accepted order or 3D history uses it). */

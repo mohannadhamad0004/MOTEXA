@@ -3,7 +3,8 @@ import express from "express";
 import type { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../prisma.js";
 import { requireAuth, requireCustomer, requirePartsProvider } from "../middleware/auth.middleware.js";
-import { requireApprovedProvider } from "../services/provider-onboarding.js";
+import { lockProvider, openForBusiness, SUSPENDED_PROVIDER } from "../services/provider-suspension.js";
+import { errorBody } from "../services/error-codes.js";
 
 // Part inquiries: a customer asks a parts shop about one product; both sides exchange messages.
 //  - /api/requests/part-inquiries/*   CUSTOMER, only their own inquiries.
@@ -24,7 +25,7 @@ class HttpError extends Error {
 const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 const idParam = (v: unknown) => String(v);
 const send = (res: any, e: unknown, label: string) => {
-  if (e instanceof HttpError) return res.status(e.code).json({ success: false, message: e.message, ...e.extra });
+  if (e instanceof HttpError) return res.status(e.code).json(errorBody(e.message, e.extra));
   console.error(`${label}:`, e);
   return res.status(500).json({ success: false, message: "Internal server error." });
 };
@@ -33,10 +34,10 @@ const log = (tx: Prisma.TransactionClient, actorId: string, action: string, targ
 
 const customer = [requireAuth, requireCustomer, express.json()];
 // a shop can answer inquiries only after MOTEXA approved its application
-const shopSide = [requireAuth, requirePartsProvider, requireApprovedProvider, express.json()];
+const shopSide = [requireAuth, requirePartsProvider, express.json()];
 
 const inquiryInclude = {
-  shop: { select: { id: true, shopName: true, city: true, verificationStatus: true } },
+  shop: { select: { id: true, shopName: true, city: true, verificationStatus: true, suspendedAt: true } },
   customer: { select: { id: true, fullName: true } }, // never the email
   messages: { orderBy: { createdAt: "asc" as const } },
 };
@@ -56,6 +57,7 @@ const base = (i: InquiryRow) => ({
   createdAt: i.createdAt,
   updatedAt: i.updatedAt,
   closedAt: i.closedAt,
+  canReply: i.status !== "CLOSED" && i.shop.verificationStatus === "APPROVED" && !i.shop.suspendedAt,
 });
 
 const customerView = (i: InquiryRow, withMessages: boolean) => ({
@@ -79,11 +81,15 @@ const statusFilter = (q: unknown) => {
 };
 
 /** Adds a message and moves the status: shop reply -> ANSWERED, customer reply after an answer -> OPEN. Refuses a closed inquiry. */
-async function addMessage(inquiryId: string, senderId: string, side: "CUSTOMER" | "SHOP", rawBody: unknown) {
+async function addMessage(inquiryId: string, shopId: string, senderId: string, side: "CUSTOMER" | "SHOP", rawBody: unknown) {
   const body = text(rawBody, MAX_BODY + 1);
   if (!body) throw new HttpError(400, "A message is required.");
   if (body.length > MAX_BODY) throw new HttpError(400, `A message can have at most ${MAX_BODY} characters.`);
   await prisma.$transaction(async (tx) => {
+    await lockProvider(tx, "PARTS_SHOP", shopId);
+    if (!await tx.partsShopProfile.findFirst({ where: { id: shopId, ...openForBusiness }, select: { id: true } })) {
+      throw new HttpError(409, SUSPENDED_PROVIDER);
+    }
     const next = side === "SHOP" ? "ANSWERED" : "OPEN";
     // Atomic: only a non-closed inquiry takes the message.
     const moved = await tx.partInquiry.updateMany({ where: { id: inquiryId, status: { not: "CLOSED" } }, data: { status: next } });
@@ -121,12 +127,16 @@ router.post("/requests/part-inquiries", ...customer, async (req, res) => {
 
     // Only a product a customer can see: not hidden, shop approved. Anything else looks like it does not exist.
     const product = await prisma.partsProduct.findFirst({
-      where: { id: productId, isHidden: false, shop: { verificationStatus: "APPROVED" } },
+      where: { id: productId, isHidden: false, ownerPausedAt: null, shop: openForBusiness },
       select: { id: true, name: true, partNumber: true, shopId: true },
     });
     if (!product) throw new HttpError(404, "Product not found.");
 
     const id = await prisma.$transaction(async (tx) => {
+      await lockProvider(tx, "PARTS_SHOP", product.shopId);
+      if (!await tx.partsProduct.findFirst({ where: { id: productId, isHidden: false, ownerPausedAt: null, shop: openForBusiness }, select: { id: true } })) {
+        throw new HttpError(404, "Product not found.");
+      }
       const existing = await tx.partInquiry.findFirst({
         where: { customerId: me.id, productId: product.id, status: { not: "CLOSED" } },
         select: { id: true },
@@ -190,7 +200,7 @@ router.post("/requests/part-inquiries/:id/messages", ...customer, async (req, re
   try {
     const me = res.locals.authUser as { id: string };
     const inq = await ownInquiry(res, idParam(req.params.id));
-    await addMessage(inq.id, me.id, "CUSTOMER", req.body?.body);
+    await addMessage(inq.id, inq.shopId, me.id, "CUSTOMER", req.body?.body);
     return res.status(201).json({ success: true, inquiry: customerView(await ownInquiry(res, inq.id), true) });
   } catch (e) {
     return send(res, e, "Part inquiry message error");
@@ -255,7 +265,7 @@ router.post("/parts/me/inquiries/:id/messages", ...shopSide, async (req, res) =>
     const me = res.locals.authUser as { id: string };
     const { shop, row } = await shopInquiry(res, idParam(req.params.id));
     if (shop.verificationStatus === "REJECTED") throw new HttpError(403, "Your shop application was rejected. You cannot reply to inquiries.");
-    await addMessage(row.id, me.id, "SHOP", req.body?.body);
+    await addMessage(row.id, shop.id, me.id, "SHOP", req.body?.body);
     return res.status(201).json({ success: true, inquiry: shopView((await shopInquiry(res, row.id)).row, true) });
   } catch (e) {
     return send(res, e, "Shop inquiry message error");

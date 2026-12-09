@@ -1,7 +1,7 @@
 import { router, type Href } from "expo-router";
 import { AppearanceSection } from "./AppearanceSection";
 import { View } from "react-native";
-import { ErrorState, GText, Section } from "../../components/garage";
+import { ErrorState, GText, Note, Section } from "../../components/garage";
 import { ManageEntry } from "../../components/manage/ManagePage";
 import { LogOut, Page } from "../../components/manage/Page";
 import { useL } from "../../core/hooks/useL";
@@ -70,11 +70,14 @@ export function ProfileHub({ area }: { area: ProviderArea }) {
     return { name: s.name, city: s.city, address: s.address, lat: s.baseLat, lng: s.baseLng };
   }, [user.id, area]);
   const w = where.data;
+  const summary = useLoad(() => portalApi.summary(area), [user.id, area], 30000);
+  const suspension = summary.data?.identity;
   const pin = w && w.lat !== null && w.lng !== null ? { id: "me", name: w.name, lat: w.lat, lng: w.lng, kind: (area === "tow" ? "tow" : "hq") as "tow" | "hq", dim: false } : null;
   const loc = area === "tow" ? "/provider/tow/service-area" : "/provider/parts/business";
   return (
     <Page title={w?.name ?? t("Profile", "الملف")} line={w?.city} back={false} tabBar onRefresh={() => void where.reload()} refreshing={false}>
       {where.error && !w ? <ErrorState text={where.error} onRetry={where.reload} retryLabel={t("Retry", "إعادة المحاولة")} /> : null}
+      {suspension?.suspendedAt ? <Note tone="danger" icon="pause-circle-outline">{t(`Suspended: ${suspension.suspensionReason ?? ""}`, `موقوف: ${suspension.suspensionReason ?? ""}`)}</Note> : null}
       {GROUPS[area].map((gr) => (
         <Section key={gr.en} title={t(gr.en, gr.ar)}>
           <View style={{ gap: 8 }}>{gr.rows.map((r) => <ManageEntry key={r.path} icon={r.icon} title={t(r.en, r.ar)} onPress={() => go(r.path)} />)}</View>

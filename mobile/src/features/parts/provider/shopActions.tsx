@@ -1,5 +1,5 @@
 // "⋮" menu actions for the Parts SHOP owner's lists (products, 3D requests). Same API calls as the old buttons / screens; only actions valid
-// for the item's CURRENT state. Owners cannot hide a listing (moderation only) and the server has no "available" switch: a product is
+// for the item's CURRENT state. Owner pause is independent of moderation. A product is
 // sold out when its stock is 0, so "Mark available" asks for the new stock.
 import { router, type Href } from "expo-router";
 import type { ItemAction } from "../../../components/ItemActionsMenu";
@@ -23,6 +23,17 @@ export function shopProductActions(t: T, p: Product, reload: () => unknown): Ite
     { key: "open", label: t("Open", "فتح"), icon: "open-outline", run: () => go(`/provider/parts/${p.id}`) },
     { key: "edit", label: t("Edit", "تعديل"), icon: "create-outline", run: () => go(`/provider/parts/products/edit/${p.id}`) },
   ];
+  const paused = !!p.ownerPausedAt;
+  out.push({
+    key: "pause", label: paused ? t("Resume listing", "استئناف عرض المنتج") : t("Pause listing", "إيقاف عرض المنتج"),
+    icon: paused ? "play-circle-outline" : "pause-circle-outline",
+    confirm: {
+      title: paused ? t("Resume this listing?", "استئناف عرض هذا المنتج؟") : t("Pause this listing?", "إيقاف عرض هذا المنتج؟"),
+      message: paused && p.hidden ? t("MOTEXA has hidden this listing. It will stay hidden until an admin restores it.", "أخفت موتكسا هذا المنتج. سيبقى مخفيًا حتى يعيد المسؤول عرضه.")
+        : paused ? undefined : t("Customers will no longer see this listing. Your stock stays the same.", "لن يظهر هذا المنتج للعملاء. ستبقى كمية المخزون كما هي."),
+    },
+    run: async () => { await partsShopService.setPaused(p.id, !paused); await reload(); },
+  });
   if (p.stock > 0)
     out.push({
       key: "soldout", label: t("Mark sold out", "تحديد كنافد"), icon: "remove-circle-outline", disabled: reserved > 0,

@@ -126,7 +126,7 @@ test("the customer in-stock filter excludes a product while its last unit is res
   }
 });
 
-test("Parts Admin delivery detail and history redact the exact pin and note on final orders", async () => {
+test("Parts Admin receives approximate, exact and masked delivery data in order", async () => {
   const admin = await prisma.user.findFirstOrThrow({ where: { role: "SUPER_ADMIN", status: "ACTIVE" } });
   const token = jwt.sign({ sub: admin.id, sessionVersion: admin.sessionVersion }, process.env.JWT_SECRET!, { expiresIn: "5m" });
   const point = { lat: 32.22152, lng: 35.24518 };
@@ -140,8 +140,10 @@ test("Parts Admin delivery detail and history redact the exact pin and note on f
     assert.equal(response.status, 200);
     return response.json();
   };
+  assert.deepEqual((await get(`/parts/admin/orders/${o.id}`)).order.delivery, { lat: 32.22, lng: 35.25, area: "Nablus", note: null, approximate: true });
+  await shopMove(ownerId, o.id, "ACCEPTED");
   assert.deepEqual((await get(`/parts/admin/orders/${o.id}`)).order.delivery, { ...point, area: "Nablus", note: "Exact delivery directions" });
-  await customerCancel(customerId, o.id, "Test delivery redaction");
+  await shopMove(ownerId, o.id, "CANCELLED", "Test delivery redaction");
   const masked = { lat: null, lng: null, area: "Nablus", note: null };
   assert.deepEqual((await get(`/parts/admin/orders/${o.id}`)).order.delivery, masked);
   const list = await get("/parts/admin/orders?status=CANCELLED");

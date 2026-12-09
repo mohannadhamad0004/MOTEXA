@@ -36,7 +36,7 @@ export default function ShopDeliveryMap() {
           {error ? <Note tone="danger" icon="alert-circle-outline">{error}</Note> : null}
           {problem ? <Note tone="danger" icon="location-outline">{problem}</Note> : null}
           {sharing && me ? <Note icon="radio-outline">{t("Sharing your location with the customer while this screen is open.", "تتم مشاركة موقعك مع الزبون أثناء فتح هذه الشاشة.")}</Note> : null}
-          <OrderMap orderId={o.id} height={Math.round(height * 0.5)} delivery={o.delivery?.lat != null && o.delivery.lng != null ? { lat: o.delivery.lat, lng: o.delivery.lng } : null} shop={o.shopPoint} courier={null} me={me} meFresh={meFresh} />
+          <OrderMap orderId={o.id} height={Math.round(height * 0.5)} delivery={o.delivery?.lat != null && o.delivery.lng != null ? { lat: o.delivery.lat, lng: o.delivery.lng } : null} shop={o.shopPoint} courier={null} me={me} meFresh={meFresh} approximate={o.delivery?.approximate} />
         </View>
       )}</Loaded>
     </Page>

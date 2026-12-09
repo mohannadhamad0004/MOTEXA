@@ -32,14 +32,14 @@ export async function providerSummary(uid: string, area: PortalArea) {
       prisma.towRequest.count({ where: { ...where, status: "COMPLETED", completedAt: { gte: dayStart } } }),
     ]);
     const counts = Object.fromEntries(jobs.map(x => [x.status, x._count]));
-    return { identity: { id: p.id, name: "companyName" in p ? p.companyName : "", city: p.city, status: p.verificationStatus },
-      metrics: { requests: jobs.reduce((n,x) => n+x._count,0), newRequests: counts.REQUESTED ?? 0, activeJobs: activeTow.reduce((n,s)=>n+(counts[s]??0),0), completedJobs: counts.COMPLETED??0, cancelledJobs: counts.CANCELLED??0, declinedJobs: counts.DECLINED??0, trucks: fleet.reduce((n,x)=>n+x._count,0), approvedTrucks: fleet.find(x=>x.verificationStatus==="APPROVED")?._count??0, availableTrucks: available, drivers, offlineDrivers:offline,busyDrivers:busy,freeDrivers:free, completedToday: doneToday },
+    return { identity: { id: p.id, name: "companyName" in p ? p.companyName : "", city: p.city, status: p.verificationStatus, suspendedAt: p.suspendedAt, suspensionReason: p.suspensionReason },
+      metrics: { requests: jobs.reduce((n,x) => n+x._count,0), newRequests: counts.REQUESTED ?? 0, activeJobs: activeTow.reduce((n,s)=>n+(counts[s]??0),0), completedJobs: counts.COMPLETED??0, cancelledJobs: counts.CANCELLED??0, declinedJobs: counts.DECLINED??0, trucks: fleet.reduce((n,x)=>n+x._count,0), approvedTrucks: fleet.find(x=>x.verificationStatus==="APPROVED")?._count??0, availableTrucks: p.suspendedAt ? 0 : available, drivers, offlineDrivers:offline,busyDrivers:busy,freeDrivers:p.suspendedAt ? 0 : free, completedToday: doneToday },
       recent: recent.map(r=>({ id:r.id,title:r.pickupAddress,status:r.status,updatedAt:r.updatedAt,kind:"tow" })) };
   }
   const where = { shopId: p.id };
   const [total, visible, hidden, photos, stock, orders, inquiries, models, modelProducts, fitted, recent] = await Promise.all([
     prisma.partsProduct.count({where}),
-    prisma.partsProduct.count({where:{...where,isHidden:false,shop:{verificationStatus:"APPROVED"},...hasPhoto}}),
+    prisma.partsProduct.count({where:{...where,isHidden:false,ownerPausedAt:null,shop:{verificationStatus:"APPROVED",suspendedAt:null},...hasPhoto}}),
     prisma.partsProduct.count({where:{...where,isHidden:true}}),
     prisma.partsProduct.count({where:{...where,...hasPhoto}}),
     prisma.$queryRaw<{ units: bigint; reserved: bigint; low: bigint; out: bigint }[]>`SELECT COALESCE(SUM(stock),0)::bigint AS units, COALESCE(SUM("reservedStock"),0)::bigint AS reserved, COUNT(*) FILTER (WHERE stock - "reservedStock" BETWEEN 1 AND 5) AS low, COUNT(*) FILTER (WHERE stock - "reservedStock" <= 0) AS out FROM "PartsProduct" WHERE "shopId" = ${p.id}`,
@@ -52,12 +52,12 @@ export async function providerSummary(uid: string, area: PortalArea) {
   ]);
   const counts=Object.fromEntries(orders.map(x=>[x.status,x._count]));
   const s=stock[0];
-  return {identity:{id:p.id,name:"shopName" in p?p.shopName:"",city:p.city,status:p.verificationStatus},metrics:{products:total,visibleProducts:visible,hiddenProducts:hidden,missingPhotos:total-photos,stockUnits:Number(s.units),reservedUnits:Number(s.reserved),availableUnits:Number(s.units-s.reserved),lowStock:Number(s.low),outOfStock:Number(s.out),pendingOrders:orders.filter(x=>!["DELIVERED","PICKED_UP","CANCELLED","REJECTED"].includes(x.status)).reduce((n,x)=>n+x._count,0),completedOrders:(counts.DELIVERED??0)+(counts.PICKED_UP??0),openInquiries:inquiries.filter(x=>x.status!=="CLOSED").reduce((n,x)=>n+x._count,0),products3d:modelProducts,without3d:total-modelProducts,pending3d:models.filter(x=>!["DRAFT","PUBLISHED","REJECTED"].includes(x.status)).reduce((n,x)=>n+x._count,0),fitmentCovered:fitted},recent:recent.map(r=>({id:r.id,title:r.items[0]?.name??r.id,status:r.status,updatedAt:r.updatedAt,kind:"order"}))};
+  return {identity:{id:p.id,name:"shopName" in p?p.shopName:"",city:p.city,status:p.verificationStatus,suspendedAt:p.suspendedAt,suspensionReason:p.suspensionReason},metrics:{products:total,visibleProducts:visible,hiddenProducts:hidden,missingPhotos:total-photos,stockUnits:Number(s.units),reservedUnits:Number(s.reserved),availableUnits:Number(s.units-s.reserved),lowStock:Number(s.low),outOfStock:Number(s.out),pendingOrders:orders.filter(x=>!["DELIVERED","PICKED_UP","CANCELLED","REJECTED"].includes(x.status)).reduce((n,x)=>n+x._count,0),completedOrders:(counts.DELIVERED??0)+(counts.PICKED_UP??0),openInquiries:inquiries.filter(x=>x.status!=="CLOSED").reduce((n,x)=>n+x._count,0),products3d:modelProducts,without3d:total-modelProducts,pending3d:models.filter(x=>!["DRAFT","PUBLISHED","REJECTED"].includes(x.status)).reduce((n,x)=>n+x._count,0),fitmentCovered:fitted},recent:recent.map(r=>({id:r.id,title:r.items[0]?.name??r.id,status:r.status,updatedAt:r.updatedAt,kind:"order"}))};
 }
 
 export async function shopProfile(uid:string) {
   const s=await prisma.partsShopProfile.findUniqueOrThrow({where:{userId:uid}});
-  return {id:s.id,name:s.shopName,nameAr:s.shopNameAr,city:s.city,address:s.address,workingHours:s.workingHours,baseLat:s.baseLat,baseLng:s.baseLng,categories:s.categories,brandName:s.brandName,branchName:s.branchName,status:s.verificationStatus};
+  return {id:s.id,name:s.shopName,nameAr:s.shopNameAr,city:s.city,address:s.address,workingHours:s.workingHours,baseLat:s.baseLat,baseLng:s.baseLng,categories:s.categories,brandName:s.brandName,branchName:s.branchName,status:s.verificationStatus,suspendedAt:s.suspendedAt,suspensionReason:s.suspensionReason};
 }
 export async function updateShopProfile(uid:string,body:Record<string,unknown>) {
   const s=await portalOwner(uid,"parts");
