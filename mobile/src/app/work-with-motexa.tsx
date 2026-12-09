@@ -112,11 +112,12 @@ function Apply({ user }: { user: SessionUser }) {
   const ready = !!kind && understood && terms && (kind === "MECHANIC" || (businessName.trim().length >= 2 && phone.trim() && city));
   return (
     <>
-      {apps.length > 0 && (
-        <Note tone="danger" icon="close-circle-outline">
-          {t(`Your ${workKindLabel(t, apps[0].kind).toLowerCase()} application was rejected. You can apply for another kind of work.`, `رُفض طلبك (${workKindLabel(t, apps[0].kind)}). يمكنك التقديم لنوع عمل آخر.`)}
+      {apps.map(({ kind, rejectionReason }) => (
+        <Note key={kind} tone="danger" icon="close-circle-outline">
+          {t(`Your ${workKindLabel(t, kind).toLowerCase()} application was rejected. You can apply for another kind of work.`, `رُفض طلبك (${workKindLabel(t, kind)}). يمكنك التقديم لنوع عمل آخر.`)}
+          {rejectionReason && `\n\n${t("Reason from MOTEXA", "السبب من MOTEXA")}\n${rejectionReason}`}
         </Note>
-      )}
+      ))}
       <Section title={t("What do you offer?", "ماذا تقدّم؟")} style={{ marginTop: 40 }}>
         <View style={{ gap: 10 }}>
           {KINDS.filter((k) => !apps.some((a) => a.kind === k.kind)).map((k) => {

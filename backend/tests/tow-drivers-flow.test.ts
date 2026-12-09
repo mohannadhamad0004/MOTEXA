@@ -246,11 +246,14 @@ T("steps cannot be skipped or undone; chat; live location only for the assigned 
   const live = (await call("cust", "GET", `/requests/tow/${jobId}`)).json.request.driver.live;
   assert.ok(live && Math.abs(live.lat - 32.2215) < 1e-6 && live.stale === false);
   assert.equal(await step("LOADING"), 200);
+  assert.equal((await call("cust", "PATCH", `/requests/tow/${jobId}/cancel`, {})).status, 409, "loading has already closed cancellation");
   assert.equal(await step("IN_PROGRESS"), 200);
   assert.equal((await call("cust", "PATCH", `/requests/tow/${jobId}/cancel`, { reason: "x" })).status, 409, "no cancel while towing");
   assert.equal(await step("COMPLETED"), 409, "delivered first");
   assert.equal(await step("DELIVERED"), 200);
-  assert.equal((await call("cust", "GET", `/requests/tow/${jobId}`)).json.request.stage, "DELIVERED");
+  const delivered = (await call("cust", "GET", `/requests/tow/${jobId}`)).json.request;
+  assert.equal(delivered.stage, "DELIVERED");
+  assert.deepEqual(delivered.timeline.map((entry: { status: string }) => entry.status), ["REQUESTED", "ACCEPTED", "EN_ROUTE", "ARRIVED", "LOADING", "IN_PROGRESS", "DELIVERED"]);
   assert.equal((await call("cust", "POST", `/requests/tow/${jobId}/review`, { stars: 5 })).status, 409, "not completed yet");
   assert.equal(await step("COMPLETED"), 200);
 });
@@ -311,8 +314,17 @@ T("nearest available: the server picks the nearest FREE driver; needs a pickup p
   assert.equal((await call("drv", "GET", "/driver/me")).json.driver.status, "FREE", "driver and truck are free again");
 });
 
-T("a company request (no driver) shows the responsible company before any driver is assigned", async () => {
+T("a company request requires a free driver and still waits for assignment by the company", async () => {
   await prisma.towDriver.update({ where: { id: driverId }, data: { offline: true } });
+  const before = await prisma.towRequest.count({ where: { companyId } });
+  try {
+    const unavailable = await call("cust", "POST", "/requests/tow", { mode: "COMPANY", companyId, ...reqBody() });
+    assert.equal(unavailable.status, 409, unavailable.text);
+    assert.equal(unavailable.json.errorCode, "NO_COMPANY_DRIVER_AVAILABLE");
+    assert.equal(await prisma.towRequest.count({ where: { companyId } }), before);
+  } finally {
+    await prisma.towDriver.update({ where: { id: driverId }, data: { offline: false } });
+  }
   const r = await call("cust", "POST", "/requests/tow", { mode: "COMPANY", companyId, ...reqBody() });
   assert.equal(r.status, 201, r.text);
   requests.push(r.json.request.id);

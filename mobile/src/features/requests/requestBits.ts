@@ -62,22 +62,3 @@ export function buildTimeline<S extends string>(path: S[], happened: { status: S
   return items;
 }
 
-/** One sentence that says where a tow request stands. */
-export function towHeadline(t: (en: string, ar: string) => string, status: TowStatus, name: string) {
-  switch (status) {
-    case "REQUESTED":
-      return t(`Waiting for ${name} to answer`, `بانتظار رد ${name}`);
-    case "ACCEPTED":
-      return t(`${name} accepted your request`, `${name} قبلت طلبك`);
-    case "EN_ROUTE":
-      return t(`${name} is on the way`, `${name} في الطريق إليك`);
-    case "IN_PROGRESS":
-      return t(`${name} is working on your car`, `${name} تعمل على سيارتك`);
-    case "COMPLETED":
-      return t("Tow completed", "اكتمل السحب");
-    case "DECLINED":
-      return t(`${name} declined your request`, `${name} رفضت طلبك`);
-    default:
-      return t("Request cancelled", "تم إلغاء الطلب");
-  }
-}

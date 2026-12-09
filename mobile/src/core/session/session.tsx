@@ -10,7 +10,7 @@ export type SessionUser = {
   status: string;
   adminPermissions: { permission: string }[];
   /** Work with MOTEXA: this account's provider applications (from /auth/me). */
-  applications?: { kind: "MECHANIC" | "TOW" | "PARTS" | "GARAGE"; status: string }[];
+  applications?: { kind: "MECHANIC" | "TOW" | "PARTS" | "GARAGE"; status: string; rejectionReason?: string }[];
 };
 
 /** A customer with a provider application of one of these kinds: may open that application's wizard (UX only; the server checks). */

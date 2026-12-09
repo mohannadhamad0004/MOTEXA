@@ -13,8 +13,10 @@ import { useLoad } from "../../core/hooks/useLoad";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
 import { DriverWizard } from "../fleet/DriverWizard";
 import { TruckWizard } from "../fleet/TruckWizard";
+import { towFleetCountLabel } from "../tow/countLabels";
 import { CompanyDriver, DriverStatus, companyDispatch } from "../tow/dispatchService";
 import { companyDriverActions, companyTruckActions } from "../tow/provider/companyActions";
+import { isTruckAvailableForNewWork } from "../tow/truckAvailability";
 import { Truck, towFleetService } from "../tow/towService";
 import { useTruckLabels } from "../tow/truckBits";
 import { asActor, useSessionUser } from "../shared/session";
@@ -30,7 +32,7 @@ function Avatar({ uri, name, wide }: { uri: string | null; name: string; wide?: 
 }
 
 export function FleetTab({ initial = "drivers" }: { initial?: Part }) {
-  const { t } = useL();
+  const { t, isArabic } = useL();
   const user = useSessionUser();
   const { type } = useTruckLabels();
   const tabRoot = useInTabs();
@@ -45,7 +47,7 @@ export function FleetTab({ initial = "drivers" }: { initial?: Part }) {
     d.status === "UNAPPROVED" ? (d.approval === "PENDING" ? (d.approvalReason ? `${t("MOTEXA asked for changes", "طلبت موتكسا تعديلات")}: ${d.approvalReason}` : t("Waiting for MOTEXA to review the licence", "بانتظار مراجعة موتكسا للرخصة")) : `${d.approval === "REJECTED" ? t("Licence rejected", "تم رفض الرخصة") : t("Suspended", "موقوف")}${d.approvalReason ? `: ${d.approvalReason}` : ""}`)
     : d.status === "NO_TRUCK" ? t("No truck ready to work", "لا توجد شاحنة جاهزة للعمل") : null;
   const truckChip = (x: Truck): { tone: Tone; label: string } =>
-    x.verification !== "APPROVED" ? { tone: "warning", label: x.verification === "PENDING" ? t("Awaiting approval", "بانتظار الاعتماد") : t("Rejected", "مرفوضة") } : x.operational === "AVAILABLE" ? chip("FREE") : x.operational === "BUSY" ? chip("BUSY") : chip("OFFLINE");
+    x.verification !== "APPROVED" ? { tone: "warning", label: x.verification === "PENDING" ? t("Awaiting approval", "بانتظار الاعتماد") : t("Rejected", "مرفوضة") } : isTruckAvailableForNewWork(x) ? chip("FREE") : x.hasActiveJob || x.operational === "BUSY" ? chip("BUSY") : chip("OFFLINE");
   const ownerDrives = !!drivers?.some((d) => d.isOwner);
   const approved = (trucks ?? []).filter((x) => x.verification === "APPROVED");
   const done = () => { setWizard(null); void state.reload(); };
@@ -61,7 +63,7 @@ export function FleetTab({ initial = "drivers" }: { initial?: Part }) {
   return (
     <>
       <ManagePage<CompanyDriver | Truck> title={t("Fleet", "الأسطول")} back={!tabRoot} tabBar={tabRoot}
-        line={drivers && trucks ? t(`${drivers.length} drivers · ${trucks.length} trucks`, `${drivers.length} سائقين · ${trucks.length} شاحنات`) : undefined}
+        line={drivers && trucks ? towFleetCountLabel(drivers.length, trucks.length, isArabic) : undefined}
         tabs={{ value: part, onChange: (k) => setPart(k as Part), options: [{ key: "drivers", label: t("Drivers", "السائقون"), count: drivers?.length }, { key: "trucks", label: t("Trucks", "الشاحنات"), count: trucks?.length }] }}
         above={above}
         items={part === "drivers" ? driverRows : truckRows} keyOf={(x) => x.id}

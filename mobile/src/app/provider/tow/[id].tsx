@@ -14,6 +14,7 @@ import { useLoad } from "../../../core/hooks/useLoad";
 import { TruckWizard } from "../../../features/fleet/TruckWizard";
 import { asActor, useSessionUser } from "../../../features/shared/session";
 import { towFleetService, type Operational } from "../../../features/tow/towService";
+import { isTruckAvailableForNewWork, isTruckEligibleForNewWork } from "../../../features/tow/truckAvailability";
 import { docLabel, expiredList, useTruckLabels } from "../../../features/tow/truckBits";
 
 const OPS: Record<Operational, [Tone, string, string]> = { AVAILABLE: ["success", "Available", "متاح"], BUSY: ["warning", "Busy", "مشغولة"], OUT_OF_SERVICE: ["neutral", "Out of service", "خارج الخدمة"] };
@@ -29,9 +30,14 @@ export default function TruckDetail() {
   const [editing, setEditing] = useState(false);
   if (isNew) return <Page title={t("Add truck", "إضافة شاحنة")}><TruckWizard onSaved={() => goBack("/provider/tow/fleet")} onClose={() => goBack("/provider/tow/fleet")} /></Page>;
   const truck = state.data;
-  const ops = truck ? OPS[truck.operational] : null;
+  const reportedAvailable = truck?.operational === "AVAILABLE";
+  const ops: [Tone, string, string] | null = truck
+    ? truck.hasActiveJob ? OPS.BUSY
+      : reportedAvailable && !isTruckAvailableForNewWork(truck) ? ["neutral", "Unavailable", "غير متاحة"]
+      : OPS[truck.operational]
+    : null;
   const actions: ItemAction[] = !truck ? [] : [
-    ...(truck.verification === "APPROVED" && !truck.hasActiveJob ? [{ key: "ops", icon: truck.operational === "AVAILABLE" ? "pause-circle-outline" as const : "play-circle-outline" as const,
+    ...(truck.verification === "APPROVED" && !truck.hasActiveJob && !truck.archivedAt && (reportedAvailable || isTruckEligibleForNewWork(truck)) ? [{ key: "ops", icon: truck.operational === "AVAILABLE" ? "pause-circle-outline" as const : "play-circle-outline" as const,
       label: truck.operational === "AVAILABLE" ? t("Set out of service", "تعيين خارج الخدمة") : t("Set available", "تعيين كمتاح"),
       run: () => towFleetService.setOperational(asActor(user), truck.id, truck.operational === "AVAILABLE" ? "OUT_OF_SERVICE" : "AVAILABLE").then(() => state.reload()) }] : []),
     { key: "remove", label: t("Remove truck", "إزالة الشاحنة"), icon: "trash-outline", destructive: true, disabled: truck.hasActiveJob,

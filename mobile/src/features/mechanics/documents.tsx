@@ -12,7 +12,13 @@ import { useL } from "../../core/hooks/useL";
 import { gType, useGarageTheme } from "../../theme/garage";
 
 export async function pickMechanicDocument(kind: string) {
-  const result = await DocumentPicker.getDocumentAsync({ type: ["image/jpeg", "image/png", "application/pdf"], copyToCacheDirectory: true, multiple: false });
+  const result = await DocumentPicker.getDocumentAsync({
+    type: ["image/jpeg", "image/png", "application/pdf"],
+    // Read the Android user's selected content URI immediately. Expo Go's scoped file
+    // system can reject the copy that DocumentPicker puts in its Android cache.
+    copyToCacheDirectory: Platform.OS !== "android",
+    multiple: false,
+  });
   if (result.canceled) return null;
   const a = result.assets[0];
   if (a.size && a.size > 5 * 1024 * 1024) throw Error("Choose a document under 5 MB.");

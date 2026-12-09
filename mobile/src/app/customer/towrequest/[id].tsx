@@ -8,9 +8,10 @@ import { useLoad } from "../../../core/hooks/useLoad";
 import { catalogService } from "../../../features/catalog/catalogService";
 import { REFRESH_MS } from "../../../features/mechanics/mechanicsService";
 import { shortId } from "../../../features/requests/activeRequest";
-import { toSteps, towTone } from "../../../features/requests/garageBits";
-import { buildTimeline, towHeadline, useProblemLabels, useTowStatusLabels } from "../../../features/requests/requestBits";
+import { towTone } from "../../../features/requests/garageBits";
+import { fmtDateTime, useProblemLabels, useTowStatusLabels } from "../../../features/requests/requestBits";
 import { TowStatus, customerTowRequests } from "../../../features/requests/requestsService";
+import { towHeadline, towStageLabel } from "../../../features/requests/towPresentation";
 import { WhileYouWait } from "../../../features/requests/WhileYouWait";
 import { RequestRouteMap } from "../../../features/shared/RequestRouteMap";
 import { MAPS_AVAILABLE } from "../../../features/shared/maps";
@@ -18,7 +19,6 @@ import { RouteSummary, useRoute } from "../../../features/shared/useRoute";
 import { useTruckLabels } from "../../../features/tow/truckBits";
 import { customerAfter } from "../../../features/tow/dispatchService";
 import { CompanyLine, DriverCard } from "../../../features/tow/DriverCard";
-import { fmtDateTime } from "../../../features/requests/requestBits";
 import { gShape, gType, useGarageTheme } from "../../../theme/garage";
 
 // The status bar. The server gives `stage` (ON_THE_WAY / ARRIVED / LOADING / TOWING / DELIVERED, else the status itself).
@@ -100,10 +100,10 @@ export default function TowRequestStatus() {
         <GarageHero
           variant="detail"
           onBack={() => (router.canGoBack() ? router.back() : router.navigate("/customer/requests"))}
-          title={r ? towHeadline(t, r.status, r.company.name) : t("Tow request", "طلب سحب")}
+          title={r ? towHeadline(t, r.status, r.company.name, r.stage) : t("Tow request", "طلب سحب")}
           line={r ? `${r.company.name} · ${r.company.city} · ${shortId(r.id)}` : shortId(id)}
         >
-          {r ? <StatusChip tone={towTone(r.status)} label={statusLabel[r.status]} /> : null}
+          {r ? <StatusChip tone={towTone(r.status)} label={towStageLabel(t, r.stage) ?? statusLabel[r.status]} /> : null}
         </GarageHero>
       }
     >

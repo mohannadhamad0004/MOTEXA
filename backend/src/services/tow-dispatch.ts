@@ -23,6 +23,7 @@ export { WORKING } from "./tow-privacy.js";
 import { restingPoint } from "./tow-cards.js";
 
 const EMAIL_TAKEN = "This email cannot be used for a new driver. Use another email."; // neutral: never says whether the address is registered
+const SUSPENDED_ONLINE = "A suspended driver cannot go online.";
 export class DispatchError extends Error {
   constructor(public code: number, message: string) {
     super(message);
@@ -33,6 +34,9 @@ type Tx = Prisma.TransactionClient;
 /** How long a new offer waits for an answer (TOW_OFFER_MINUTES, default 3). */
 export const offerMs = () => Math.max(1, Number(process.env.TOW_OFFER_MINUTES) || 3) * 60_000;
 export const newDeadline = () => new Date(Date.now() + offerMs());
+export const openOffer = (now: Date): Prisma.TowRequestWhereInput => ({
+  OR: [{ offerExpiresAt: null }, { offerExpiresAt: { gt: now } }],
+});
 /** The exact trail is private to the job: it is deleted when the job ends (only the distance summary stays). */
 export const dropTrail = (requestId: string) => prisma.towJobTrail.deleteMany({ where: { requestId } });
 /** The job ended or moved on: delete its trail and forget the driver's last point, so a later job never shows it. */
@@ -188,6 +192,7 @@ export async function updateDriver(ownerUserId: string, driverId: string, b: any
   }
   if (b?.offline !== undefined) {
     if (typeof b.offline !== "boolean") throw new DispatchError(400, "offline must be true or false.");
+    if (!b.offline && d.approval === "SUSPENDED") throw new DispatchError(409, SUSPENDED_ONLINE);
     data.offline = b.offline;
   }
   if (b?.licenceNumber !== undefined) {
@@ -200,16 +205,19 @@ export async function updateDriver(ownerUserId: string, driverId: string, b: any
   const stored: string[] = [];
   let old: string[] = [];
   try {
-    const out = await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
       if (b?.photo) old = old.concat(await putDriverFile(tx, ownerUserId, d.id, "DRIVER_PHOTO", b.photo, stored));
       if (b?.licencePhoto) old = old.concat(await putDriverFile(tx, ownerUserId, d.id, "DRIVER_LICENCE", b.licencePhoto, stored));
-      const row = await tx.towDriver.update({ where: { id: d.id }, data });
+      if (data.offline === false) {
+        const updated = await tx.towDriver.updateMany({ where: { id: d.id, approval: { not: "SUSPENDED" } }, data });
+        if (!updated.count) throw new DispatchError(409, SUSPENDED_ONLINE);
+      } else {
+        await tx.towDriver.update({ where: { id: d.id }, data });
+      }
       const changed = [...Object.keys(data), ...(b?.photo ? ["photo"] : []), ...(b?.licencePhoto ? ["licencePhoto"] : [])];
       await tx.auditLog.create({ data: { actorId: ownerUserId, action: "TOW_DRIVER_UPDATED", targetId: d.id, details: { changed } } }); // field names only: no phone / licence values in the log
-      return row;
     });
     await Promise.all(old.map((k) => removeStoredFile(k)));
-    return out;
   } catch (e) {
     await Promise.all(stored.map((k) => removeStoredFile(k)));
     throw e;
@@ -368,15 +376,18 @@ const tell = async (r: { customerId: string; companyId: string }, driverUserId: 
 export async function driverAccept(userId: string, requestId: string) {
   const { d, r } = await myJob(userId, requestId);
   if (r.status !== "REQUESTED") throw new DispatchError(409, "This job is no longer waiting for you.");
+  if (r.offerExpiresAt && r.offerExpiresAt.getTime() <= Date.now()) throw new DispatchError(409, "This offer has expired.");
+  if (d.offline) throw new DispatchError(409, "Go online to accept a job.");
   if (d.approval !== "APPROVED") throw new DispatchError(403, "Your licence is not approved yet.");
   if (!d.truckId) throw new DispatchError(409, "You have no truck linked. Ask your company to link one.");
   await prisma.$transaction(async (tx) => {
     const claimed = await tx.truck.updateMany({ where: { id: d.truckId!, companyId: d.companyId, ...truckReady }, data: { operationalStatus: "BUSY" } });
     if (!claimed.count) throw new DispatchError(409, "Your truck can't take work right now (not available, not approved or a document expired).");
     const t = await tx.truck.findUniqueOrThrow({ where: { id: d.truckId! } });
+    const now = new Date();
     const moved = await tx.towRequest.updateMany({
-      where: { id: r.id, driverId: d.id, status: "REQUESTED" },
-      data: { status: "ACCEPTED", acceptedAt: new Date(), assignedTruckId: t.id, assignedTruckType: t.truckType, assignedTruckMake: t.make, assignedTruckModel: t.model, assignedTruckYear: t.year },
+      where: { id: r.id, driverId: d.id, status: "REQUESTED", driver: { offline: false, approval: "APPROVED", truckId: t.id }, ...openOffer(now) },
+      data: { status: "ACCEPTED", acceptedAt: now, assignedTruckId: t.id, assignedTruckType: t.truckType, assignedTruckMake: t.make, assignedTruckModel: t.model, assignedTruckYear: t.year },
     });
     if (!moved.count) throw new DispatchError(409, "This job is no longer waiting for you."); // rolls the truck claim back
     await tx.auditLog.create({ data: { actorId: userId, action: "TOW_REQUEST_ACCEPTED", targetId: r.id, details: { driverId: d.id, truckId: t.id } } });
@@ -388,9 +399,14 @@ export async function driverDecline(userId: string, requestId: string, reason: u
   const { d, r } = await myJob(userId, requestId);
   const why = typeof reason === "string" && reason.trim() ? reason.trim().slice(0, 300) : null;
   if (!why) throw new DispatchError(400, "Give your company a reason.");
-  const moved = await prisma.towRequest.updateMany({ where: { id: r.id, driverId: d.id, status: "REQUESTED" }, data: { driverId: null } });
-  if (!moved.count) throw new DispatchError(409, "Only a job you have not accepted yet can be declined.");
-  await prisma.auditLog.create({ data: { actorId: userId, action: "TOW_JOB_DRIVER_DECLINED", targetId: r.id, details: { driverId: d.id, reason: why } } });
+  await prisma.$transaction(async (tx) => {
+    const moved = await tx.towRequest.updateMany({
+      where: { id: r.id, driverId: d.id, status: "REQUESTED", ...openOffer(new Date()) },
+      data: { driverId: null, triedDriverIds: [...new Set([...r.triedDriverIds, d.id])] },
+    });
+    if (!moved.count) throw new DispatchError(409, "Only an open offer you have not accepted can be declined.");
+    await tx.auditLog.create({ data: { actorId: userId, action: "TOW_JOB_DRIVER_DECLINED", targetId: r.id, details: { driverId: d.id, reason: why } } });
+  });
   const owner = await ownerOf(r.companyId);
   if (owner !== userId) await notify([owner], B("A driver declined a job", "رفض سائق مهمة"), B(`${firstName(d.user.fullName)}: ${why}. Assign it to another driver.`, `${firstName(d.user.fullName)}: ${why}. أسندها إلى سائق آخر.`));
 }
@@ -467,7 +483,14 @@ export async function setOffline(userId: string, offline: unknown) {
   const d = await myDriver(userId);
   // Offline = no more sharing: the stored point goes too (kept only while a job is active: the customer is following him)
   const onJob = offline && (await prisma.towRequest.count({ where: { driverId: d.id, status: { in: [...WORKING] } } })) > 0;
-  return prisma.towDriver.update({ where: { id: d.id }, data: { offline, ...(offline && !onJob ? { lastLat: null, lastLng: null, lastAt: null } : {}) } });
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.towDriver.updateMany({
+      where: { id: d.id, ...(!offline ? { approval: { not: "SUSPENDED" as const } } : {}) },
+      data: { offline, ...(offline && !onJob ? { lastLat: null, lastLng: null, lastAt: null } : {}) },
+    });
+    if (!updated.count) throw new DispatchError(409, SUSPENDED_ONLINE);
+    await tx.auditLog.create({ data: { actorId: userId, action: "TOW_DRIVER_AVAILABILITY_CHANGED", targetId: d.id, details: { offline } } });
+  });
 }
 
 /** While Online (about every 60 s, services/presence.ts): only his latest point is stored; refused while Offline or not approved. */

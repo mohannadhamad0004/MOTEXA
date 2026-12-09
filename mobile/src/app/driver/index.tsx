@@ -25,8 +25,9 @@ export default function DriverHome() {
   const state = useLoad(() => driverApi.me(), [], 15_000);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const d = state.data?.driver;
+  const canGoOnline = d?.approval === "APPROVED";
   const toggle = async () => {
-    if (!d || busy) return;
+    if (!d || !canGoOnline || busy) return;
     setBusy(true); setError(null);
     // Online = his position goes to the company and the tow admins about every 60 s while the app is open (driver/_layout)
     try { await driverApi.setOffline(!d.offline); setDutyOnline(d.offline && d.approval === "APPROVED"); await state.reload(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -43,7 +44,7 @@ export default function DriverHome() {
       hero={<HeroLayout config={{
         tab: "tow", title: d?.name ?? t("My jobs", "مهامي"), line: d ? [d.company, statusLabel[d.status]].filter(Boolean).join(" · ") : undefined,
         top: { label: t("Driver", "السائق"), actions: [] },
-        action: d ? { kind: "toggle", label: d.offline ? t("Go online", "اتصل الآن") : t("Online", "متصل"), icon: "radio-outline", on: !d.offline, busy, onPress: () => void toggle() } : undefined,
+        action: d && canGoOnline ? { kind: "toggle", label: d.offline ? t("Go online", "اتصل الآن") : t("Online", "متصل"), icon: "radio-outline", on: !d.offline, busy, onPress: () => void toggle() } : undefined,
       }} />}>
       {error ? <Note tone="danger" icon="alert-circle-outline">{error}</Note> : null}
       {state.error && !d ? <Note tone="danger" icon="alert-circle-outline">{state.error}</Note> : null}
@@ -63,7 +64,7 @@ export default function DriverHome() {
             [t("Plate", "اللوحة"), d.truck?.plate]]} />
         </Block>
       ) : null}
-      {d && !d.offline ? <Note icon="radio-outline">{t("Online: your company and MOTEXA see where you are (about every minute, only while MOTEXA is open). Go offline to stop sharing.", "متصل: ترى شركتك وموتكسا موقعك (كل دقيقة تقريبًا، فقط أثناء فتح موتكسا). اقطع الاتصال لإيقاف المشاركة.")}</Note> : null}
+      {d && canGoOnline && !d.offline ? <Note icon="radio-outline">{t("Online: your company and MOTEXA see where you are (about every minute, only while MOTEXA is open). Go offline to stop sharing.", "متصل: ترى شركتك وموتكسا موقعك (كل دقيقة تقريبًا، فقط أثناء فتح موتكسا). اقطع الاتصال لإيقاف المشاركة.")}</Note> : null}
       {past.length ? <Section title={t("Recent", "الأخيرة")}><View>{past.map(row)}</View></Section> : null}
       <AppearanceSection />
       <LogOut />

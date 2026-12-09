@@ -7,6 +7,7 @@ import { useL } from "../../../core/hooks/useL";
 import { useSessionUser } from "../../../core/session/session";
 import { LocationProblem, useCurrentLocation } from "../../../features/shared/useCurrentLocation";
 import { DriverCard } from "../../../features/tow/DriverCard";
+import { freeDriverCountLabel } from "../../../features/tow/countLabels";
 import { NearbyDriver, nearbyDrivers } from "../../../features/tow/dispatchService";
 import { gType, useGarageTheme } from "../../../theme/garage";
 
@@ -38,7 +39,7 @@ export default function ChooseDriver() {
   return (
     <GaragePage
       onRefresh={load}
-      hero={<GarageHero variant="detail" onBack={() => (router.canGoBack() ? router.back() : router.navigate("/customer/tow"))} title={t("Choose a driver", "اختر سائقًا")} line={list ? t(`${list.length} free drivers`, `${list.length} سائقين متاحين`) : undefined} />}
+      hero={<GarageHero variant="detail" onBack={() => (router.canGoBack() ? router.back() : router.navigate("/customer/tow"))} title={t("Choose a driver", "اختر سائقًا")} line={list ? freeDriverCountLabel(list.length, isArabic) : undefined} />}
     >
       {loc.dialog}
       <GButton

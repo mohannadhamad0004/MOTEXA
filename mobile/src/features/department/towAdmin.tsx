@@ -13,6 +13,7 @@ import { useL } from "../../core/hooks/useL";
 import { useLoad } from "../../core/hooks/useLoad";
 import { review } from "../provider/api";
 import { TowCompany, Truck, towAdminService } from "../tow/towService";
+import { isTruckAvailableForNewWork } from "../tow/truckAvailability";
 import { AdminHero } from "./adminHero";
 import { providerActions } from "./itemActions";
 import { ApplicationsList } from "./partsAdmin";
@@ -47,7 +48,7 @@ export function TowAdminHome() {
         </View>
       </Section>
       <Kpis items={[
-        { label: t("Available trucks", "شاحنات متاحة"), value: fleet.data ? approved.filter((x) => x.operational === "AVAILABLE" && !x.hasActiveJob).length : null, icon: "checkmark-circle-outline", onPress: () => go("/dept/directory") },
+        { label: t("Available trucks", "شاحنات متاحة"), value: fleet.data ? approved.filter(isTruckAvailableForNewWork).length : null, icon: "checkmark-circle-outline", onPress: () => go("/dept/directory") },
         { label: t("Trucks on a job", "شاحنات في مهمة"), value: fleet.data ? approved.filter((x) => x.hasActiveJob).length : null, icon: "navigate-outline", onPress: () => go("/dept/tows") },
         { label: t("Tow companies", "شركات السحب"), value: s?.approvedCompanies, icon: "business-outline", onPress: () => go("/dept/directory") },
         { label: t("Waiting for review", "بانتظار المراجعة"), value: s ? (s.pendingCompanies ?? 0) + (s.pendingTrucks ?? 0) + (s.pendingDrivers ?? 0) : null, icon: "clipboard-outline", onPress: () => go("/dept/requests") },

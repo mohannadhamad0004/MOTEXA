@@ -18,6 +18,7 @@ import { TowStatus, companyTowRequests } from "../../../../features/requests/req
 import { MAPS_AVAILABLE, TripMap } from "../../../../features/shared/maps";
 import { asActor, useSessionUser } from "../../../../features/shared/session";
 import { towFleetService } from "../../../../features/tow/towService";
+import { isTruckAvailableForNewWork } from "../../../../features/tow/truckAvailability";
 import { useTruckLabels } from "../../../../features/tow/truckBits";
 
 const NEXT = {
@@ -46,7 +47,7 @@ export default function CompanyRequestDetail() {
   const accept = (truckId: string) => act(async () => {
     try { await companyTowRequests.accept(id, truckId); hapticSuccess(); } catch (e) { hapticError(); throw e; }
   }).catch(() => undefined);
-  const available = (fleet.data?.trucks ?? []).filter((x) => x.verification === "APPROVED" && x.operational === "AVAILABLE");
+  const available = (fleet.data?.trucks ?? []).filter(isTruckAvailableForNewWork);
   const next = r ? NEXT[r.status as keyof typeof NEXT] : undefined;
   const actions: ItemAction[] = !r ? [] : [
     ...(!r.approximate && r.pickup ? [{ key: "pickup", label: t("Open pickup in Google Maps", "افتح نقطة الاستلام في خرائط جوجل"), icon: "navigate-outline" as const, run: () => void Linking.openURL(mapsDirectionsUrl(r.pickup!)) }] : []),

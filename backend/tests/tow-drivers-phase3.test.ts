@@ -15,6 +15,7 @@ let up = false;
 const tok: Record<string, string> = {};
 const users: string[] = [];
 const jobs: string[] = [];
+const existingOnline: { id: string; updatedAt: Date }[] = [];
 let companyId = "", A = "", B = "", aUser = "", bUser = "", aTruck = "", bTruck = "", custId = "";
 
 const call = async (who: string | null, method: string, path: string, body?: unknown) => {
@@ -35,6 +36,9 @@ const ping = async (who: string, id: string, lat: number, lng: number) => { awai
 before(async () => {
   try { up = (await fetch(API + "/health")).ok; } catch { up = false; }
   if (!up) return;
+  // The test runner copies development fixtures. Keep global nearest searches on this suite's drivers.
+  existingOnline.push(...await prisma.towDriver.findMany({ where: { offline: false }, select: { id: true, updatedAt: true } }));
+  await prisma.towDriver.updateMany({ where: { id: { in: existingOnline.map((d) => d.id) } }, data: { offline: true } });
   const hash = await argon2.hash(PASS, { type: argon2.argon2id });
   const mk = async (key: string, role: any) => { const u = await prisma.user.create({ data: { email: `${tag}.${key}@motexa.test`, fullName: `${key} Tester Person`, role, status: "ACTIVE", passwordHash: hash } }); users.push(u.id); return u; };
   const owner = await mk("owner", "TOW_PROVIDER");
@@ -58,6 +62,7 @@ after(async () => {
   await prisma.auditLog.deleteMany({ where: { OR: [{ targetId: { in: ids } }, { actorId: { in: users } }] } });
   await prisma.notification.deleteMany({ where: { userId: { in: users } } });
   await prisma.user.deleteMany({ where: { id: { in: users } } });
+  await Promise.all(existingOnline.map((d) => prisma.towDriver.update({ where: { id: d.id }, data: { offline: false, updatedAt: d.updatedAt } })));
   await prisma.$disconnect();
 });
 
@@ -218,4 +223,93 @@ T("company stats come from real jobs", async () => {
   assert.equal(s.drivers.find((d: any) => d.id === B).completed, 0);
   assert.equal(s.drivers.find((d: any) => d.id === B).rating.avg, null);
   void aUser;
+});
+
+T("an expired offer cannot be accepted before the next sweep, including a company truck claim", async () => {
+  await free();
+  for (const mode of ["COMPANY", "DRIVER"] as const) {
+    const created = await call("cust", "POST", "/requests/tow", { mode, companyId, ...(mode === "DRIVER" ? { driverId: A } : {}), ...body() });
+    assert.equal(created.status, 201, created.text);
+    const id = created.json.request.id;
+    jobs.push(id);
+    await expire(id);
+    const acceptance = mode === "DRIVER"
+      ? await call("a", "POST", `/driver/jobs/${id}/accept`)
+      : await call("owner", "PATCH", `/tow/me/requests/${id}/accept`, { truckId: aTruck });
+    assert.equal(acceptance.status, 409, acceptance.text);
+    assert.equal(acceptance.json.errorCode, "TOW_OFFER_EXPIRED");
+    assert.match(acceptance.json.message, /expired/);
+    assert.equal((await prisma.truck.findUniqueOrThrow({ where: { id: aTruck } })).operationalStatus, "AVAILABLE");
+    await sweepOffers();
+    assert.equal((await view(id)).timedOut, true);
+  }
+});
+
+T("going Offline after an offer prevents acceptance until the driver returns Online", async () => {
+  const created = await call("cust", "POST", "/requests/tow", { mode: "DRIVER", driverId: A, ...body() });
+  assert.equal(created.status, 201, created.text);
+  const id = created.json.request.id;
+  jobs.push(id);
+  assert.equal((await call("a", "PUT", "/driver/me/availability", { offline: true })).status, 200);
+  try {
+    const acceptance = await call("a", "POST", `/driver/jobs/${id}/accept`);
+    assert.equal(acceptance.status, 409, acceptance.text);
+    assert.equal(acceptance.json.errorCode, "TOW_DRIVER_OFFLINE");
+    assert.match(acceptance.json.message, /go online/i);
+    assert.equal((await view(id)).status, "REQUESTED");
+    assert.equal((await prisma.truck.findUniqueOrThrow({ where: { id: aTruck } })).operationalStatus, "AVAILABLE");
+  } finally {
+    await call("a", "PUT", "/driver/me/availability", { offline: false });
+  }
+  assert.equal((await call("a", "POST", `/driver/jobs/${id}/accept`)).status, 200);
+  await free();
+});
+
+T("declining a nearest offer returns it to dispatch, then expiry skips the driver who declined", async () => {
+  const created = await call("cust", "POST", "/requests/tow", { mode: "NEAREST", ...body() });
+  assert.equal(created.status, 201, created.text);
+  const id = created.json.request.id;
+  jobs.push(id);
+  assert.equal(created.json.request.driver.id, A);
+  assert.equal((await call("a", "POST", `/driver/jobs/${id}/decline`, { reason: "I cannot take it" })).status, 200);
+  const pending = await view(id);
+  assert.equal(pending.status, "REQUESTED");
+  assert.equal(pending.driver, null);
+  await expire(id);
+  await sweepOffers();
+  assert.equal((await view(id)).driver.id, B);
+  assert.deepEqual((await prisma.towRequest.findUniqueOrThrow({ where: { id } })).triedDriverIds, [A]);
+  await free();
+});
+
+T("nearest mode explains that no driver is available when all eligible drivers are Offline", async () => {
+  await prisma.towDriver.updateMany({ where: { id: { in: [A, B] } }, data: { offline: true } });
+  try {
+    const result = await call("cust", "POST", "/requests/tow", { mode: "NEAREST", ...body() });
+    assert.equal(result.status, 409, result.text);
+    assert.match(result.json.message, /no driver is available right now/i);
+  } finally {
+    await prisma.towDriver.updateMany({ where: { id: { in: [A, B] } }, data: { offline: false } });
+  }
+});
+
+T("nearest reoffer skips a company where the customer already has an active tow", async () => {
+  const hash = await argon2.hash(PASS);
+  const owner = await prisma.user.create({ data: { fullName: "E2E Tow Other Owner", email: `${tag}.other-owner@motexa.test`, role: "TOW_PROVIDER", status: "ACTIVE", passwordHash: hash } });
+  const driver = await prisma.user.create({ data: { fullName: "E2E Tow Other Driver", email: `${tag}.other-driver@motexa.test`, role: "TOW_DRIVER", status: "ACTIVE", passwordHash: hash } });
+  users.push(owner.id, driver.id);
+  const other = await prisma.towCompanyProfile.create({ data: { userId: owner.id, companyName: `E2E Tow Other ${tag}`, city: "Nablus", phone: "0599111222", verificationStatus: "APPROVED" } });
+  const truck = await prisma.truck.create({ data: { companyId: other.id, plateNumber: `${tag}-other`, truckType: "FLATBED", make: "Isuzu", model: "NPR", baseLat: BASE.lat + 0.0001, baseLng: BASE.lng, verificationStatus: "APPROVED", operationalStatus: "AVAILABLE" } });
+  await prisma.towDriver.create({ data: { userId: driver.id, companyId: other.id, truckId: truck.id, phone: "0599111333", approval: "APPROVED" } });
+  const nearest = await call("cust", "POST", "/requests/tow", { mode: "NEAREST", ...body() });
+  const different = await call("cust", "POST", "/requests/tow", { mode: "COMPANY", companyId: other.id, ...body() });
+  assert.equal(nearest.status, 201, nearest.text);
+  assert.equal(different.status, 201, different.text);
+  const id = nearest.json.request.id;
+  jobs.push(id, different.json.request.id);
+  assert.equal(nearest.json.request.driver.id, A);
+  await expire(id);
+  await sweepOffers();
+  assert.equal((await view(id)).driver.id, B);
+  assert.equal((await view(different.json.request.id)).status, "REQUESTED");
 });

@@ -5,6 +5,7 @@ import type { ItemAction } from "../../../components/ItemActionsMenu";
 import { companyTowRequests, type CompanyTowRequest } from "../../requests/requestsService";
 import { companyDispatch, type CompanyDriver } from "../dispatchService";
 import { towFleetService, type Truck } from "../towService";
+import { isTruckEligibleForNewWork } from "../truckAvailability";
 
 type T = (en: string, ar: string) => string;
 const go = (path: string) => router.push(path as Href);
@@ -16,9 +17,9 @@ export function companyDriverActions(t: T, d: CompanyDriver, o: { reload: () => 
   if (d.job) out.push({ key: "job", label: t("Open current job", "فتح المهمة الحالية"), icon: "navigate-outline", run: () => router.push({ pathname: "/provider/tow/dispatch/[id]", params: { id: d.job!.id } }) });
   if (o.edit) out.push({ key: "edit", label: t("Edit", "تعديل"), icon: "create-outline", run: o.edit });
   if (o.changeTruck) out.push({ key: "truck", label: t("Change truck", "تغيير الشاحنة"), icon: "car-outline", run: o.changeTruck });
-  if (d.offline)
+  if (d.offline && d.approval === "APPROVED")
     out.push({ key: "online", label: t("Set online", "تعيين كمتصل"), icon: "play-circle-outline", success: t("Driver is online.", "السائق متصل."), run: async () => { await companyDispatch.updateDriver(d.id, { offline: false }); await o.reload(); } });
-  else
+  else if (!d.offline)
     out.push({
       key: "offline", label: t("Set offline", "تعيين كغير متصل"), icon: "pause-circle-outline", destructive: true,
       confirm: { title: t("Set this driver offline?", "تعيين هذا السائق كغير متصل؟"), message: t("Customers cannot choose him and he gets no new jobs until you set him online again.", "لا يستطيع الزبائن اختياره ولا يصله عمل جديد حتى تعيده متصلًا."), confirmLabel: t("Set offline", "تعيين كغير متصل") },
@@ -35,14 +36,14 @@ export function companyTruckActions(t: T, x: Truck, o: { reload: () => unknown; 
     { key: "open", label: t("Open", "فتح"), icon: "open-outline", run: () => go(`/provider/tow/${x.id}`) },
     { key: "edit", label: t("Edit", "تعديل"), icon: "create-outline", ...onJob, run: o.edit },
   ];
-  if (x.verification === "APPROVED") {
+  if (x.verification === "APPROVED" && !x.archivedAt) {
     if (x.operational === "AVAILABLE")
       out.push({
         key: "oos", label: t("Out of service", "خارج الخدمة"), icon: "pause-circle-outline", destructive: true, ...onJob,
         confirm: { title: t("Take this truck out of service?", "إخراج هذه الشاحنة من الخدمة؟"), message: t("Customers cannot choose it until you set it available again.", "لا يستطيع الزبائن اختيارها حتى تعيدها متاحة."), confirmLabel: t("Out of service", "خارج الخدمة") },
         success: t("Truck is out of service.", "الشاحنة خارج الخدمة."), run: async () => { await towFleetService.setOperational(ACTOR, x.id, "OUT_OF_SERVICE"); await o.reload(); },
       });
-    else
+    else if (isTruckEligibleForNewWork(x))
       out.push({ key: "available", label: t("Set available", "تعيين كمتاح"), icon: "play-circle-outline", ...onJob, success: t("Truck is available.", "الشاحنة متاحة."), run: async () => { await towFleetService.setOperational(ACTOR, x.id, "AVAILABLE"); await o.reload(); } });
   }
   out.push({

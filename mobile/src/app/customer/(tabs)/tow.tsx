@@ -8,6 +8,7 @@ import { useL } from "../../../core/hooks/useL";
 import { useSessionUser } from "../../../core/session/session";
 import { TowCompanyRow, catalogService } from "../../../features/catalog/catalogService";
 import { RatingText } from "../../../features/tow/DriverCard";
+import { freeDriverCountLabel } from "../../../features/tow/countLabels";
 import { WhileYouWait } from "../../../features/requests/WhileYouWait";
 import { LocationProblem, useCurrentLocation } from "../../../features/shared/useCurrentLocation";
 import type { TruckType } from "../../../features/tow/towService";
@@ -51,7 +52,7 @@ function CompanyCard({ x }: { x: TowCompanyRow }) {
               icon={free ? "checkmark-circle" : "time-outline"}
               label={free ? `${x.availableTrucks} ${x.availableTrucks === 1 ? t("truck free", "شاحنة متاحة") : t("trucks free", "شاحنات متاحة")}` : t("No free truck", "لا توجد شاحنة متاحة")}
             />
-            {x.freeDrivers !== undefined ? <GText soft style={[gType.caption, align, { marginTop: 4 }]}>{t(`${x.freeDrivers} free drivers`, `${x.freeDrivers} سائقين متاحين`)}</GText> : null}
+            {x.freeDrivers !== undefined ? <GText soft style={[gType.caption, align, { marginTop: 4 }]}>{freeDriverCountLabel(x.freeDrivers, isArabic)}</GText> : null}
           </View>
         </View>
       </View>

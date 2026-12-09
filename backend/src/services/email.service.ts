@@ -1,5 +1,9 @@
+import { appendFile, mkdir } from "node:fs/promises";
 import { Resend } from "resend";
 import nodemailer from "nodemailer";
+
+const devEmailDirectory = new URL("../../storage/", import.meta.url);
+const devEmailLog = new URL("dev-emails.log", devEmailDirectory);
 
 async function deliverEmail(message: {
   to: string[];
@@ -45,9 +49,18 @@ async function deliverEmail(message: {
   }
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM_EMAIL;
-  // Development only: with no mail provider configured, print the message (invitation link, OTP) instead of failing.
+  // Development only: keep the same email line in the console and the ignored local storage directory.
   if ((!apiKey || !from) && process.env.NODE_ENV !== "production") {
-    console.log("[DEV EMAIL] to=" + message.to.join(",") + " subject=" + message.subject + " | " + message.text.split("\n").join(" "));
+    const line = `[DEV EMAIL] to=${message.to.join(",")} subject=${message.subject} | ${message.text}`.replace(/[\r\n]+/g, " ");
+    console.log(line);
+    if (process.env.NODE_ENV !== "test") {
+      try {
+        await mkdir(devEmailDirectory, { recursive: true, mode: 0o700 });
+        await appendFile(devEmailLog, line + "\n", { encoding: "utf8", mode: 0o600 });
+      } catch {
+        console.error("Could not append the development email to storage/dev-emails.log.");
+      }
+    }
     return { data: { id: "dev-console" }, error: null };
   }
   if (!apiKey || !from)

@@ -70,6 +70,19 @@ test('apply: token required, customers only, confirmation required, and it never
   assert.equal(await prisma.partsShopProfile.count({ where: { userId: c2.id } }), 0);
 });
 
+test('apply: simultaneous starts across departments create only one application', async () => {
+  const c = await mk('CUSTOMER');
+  const results = await Promise.all([
+    call(c, 'POST', '/apply/tow', BIZ),
+    call(c, 'POST', '/apply/parts', BIZ),
+  ]);
+  assert.deepEqual(results.map((reply) => reply.status).sort(), [201, 409]);
+  const [{ data: { application } }] = results.filter((reply) => reply.status === 201);
+  assert.equal(results.find((reply) => reply.status === 409).data.code, 'ALREADY_APPLIED');
+  assert.deepEqual((await call(c, 'GET', '/auth/me')).data.user.applications, [application]);
+  assert.equal(await prisma.auditLog.count({ where: { actorId: c.id, action: 'APPLICATION_STARTED' } }), 1);
+});
+
 test('apply: refused while the customer has an active request or order', async () => {
   const c = await mk('CUSTOMER');
   const req = await activeTowRequest(c.id);
@@ -138,6 +151,15 @@ test('provider approval: only that department admin, and it promotes the applica
   const shop3 = await readyForApproval('PARTS', r.id);
   assert.equal((await call(partsAdmin, 'POST', `/admin/providers/parts/applications/${shop3}/reject`, { reason: 'Test rejection' })).status, 200);
   assert.equal(await roleOf(r.id), 'CUSTOMER');
+
+  const rejectedTow = await mk('CUSTOMER'); await call(rejectedTow, 'POST', '/apply/tow', BIZ);
+  const rejectedCoId = await readyForApproval('TOW', rejectedTow.id);
+  const reason = 'Commercial registration could not be verified.';
+  assert.equal((await call(towAdmin, 'POST', `/admin/providers/tow/applications/${rejectedCoId}/reject`, { reason })).status, 200);
+  assert.deepEqual((await call(rejectedTow, 'GET', '/auth/me')).data.user.applications, [
+    { kind: 'TOW', status: 'REJECTED', rejectionReason: reason },
+  ]);
+  assert.deepEqual((await call(await mk('CUSTOMER'), 'GET', '/auth/me')).data.user.applications, []);
 });
 
 test('approval waits while the applicant still has an active request (tow, older company decision endpoint)', async () => {

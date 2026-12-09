@@ -4,7 +4,7 @@
 import { Image } from "expo-image";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useL } from "../../core/hooks/useL";
 import { privateImageSource } from "../../features/shared/api";
@@ -147,7 +147,7 @@ export function ThreadPage({ title, line, badge, mine, names, load, markRead, se
   const dayLabel = (iso: string) => (dayKey(iso) === today ? t("Today", "اليوم") : dayKey(iso) === yesterday ? t("Yesterday", "أمس") : iso.slice(0, 10));
   const canSend = !busy && (!!text.trim() || !!file);
   let lastDay = "";
-  return (
+  return <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
     <Page title={title} back={!tabBar} list trail={trail}>
       {viewer.element}
       <View style={{ paddingHorizontal: 20, gap: 6, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: g.line }}>
@@ -174,7 +174,6 @@ export function ThreadPage({ title, line, badge, mine, names, load, markRead, se
           <GText soft style={[gType.caption, align]}>{closed}</GText>
         </View>
       ) : (
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 10) + (tabBar ? 84 : 0), gap: 6, backgroundColor: g.card, borderTopWidth: 1, borderTopColor: g.line }}>
           {error && messages ? <GText accessibilityRole="alert" style={[gType.caption, align, { color: g.danger }]}>{error}</GText> : null}
           {file ? (
@@ -201,8 +200,7 @@ export function ThreadPage({ title, line, badge, mine, names, load, markRead, se
             </Pressable>
           </View>
         </View>
-      </KeyboardAvoidingView>
       )}
     </Page>
-  );
+  </KeyboardAvoidingView>;
 }

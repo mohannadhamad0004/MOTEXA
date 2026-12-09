@@ -7,7 +7,7 @@ import { prisma } from "../prisma.js";
 import { readPair } from "../geo.js";
 import { requireAuth, requireCustomer, requireTowProvider } from "../middleware/auth.middleware.js";
 import { notify, requireApprovedProvider } from "../services/provider-onboarding.js";
-import { DispatchError, checkRequestedDriver, endTrail, routeNewRequest, stageOf } from "../services/tow-dispatch.js";
+import { DispatchError, checkRequestedDriver, endTrail, freeDrivers, openOffer, routeNewRequest, stageOf } from "../services/tow-dispatch.js";
 import { isActiveTow, towJobPoint, towLocationForStaff } from "../services/tow-privacy.js";
 import { driverCards, freeDriversNear } from "../services/tow-cards.js";
 import { haversineKm } from "../geo.js";
@@ -85,8 +85,8 @@ const timeline = (r: Row) =>
       ["EN_ROUTE", r.enRouteAt],
       ["ARRIVED", r.arrivedAt],
       ["LOADING", r.loadingAt],
-      ["DELIVERED", r.deliveredAt],
       ["IN_PROGRESS", r.inProgressAt],
+      ["DELIVERED", r.deliveredAt],
       ["COMPLETED", r.completedAt],
       ["CANCELLED", r.cancelledAt],
     ] as [string, Date | null][]
@@ -237,6 +237,9 @@ router.post("/requests/tow", ...customerSide, async (req, res) => {
       if (!available) throw new HttpError(409, "This company has no available truck right now.");
       const active = await tx.towRequest.findFirst({ where: { customerId: me.id, companyId: company.id, status: { in: [...ACTIVE] } }, select: { id: true } });
       if (active) throw new HttpError(409, "You already have an active request with this company.", { existingRequestId: active.id });
+      if (mode === "COMPANY" && !(await freeDrivers(tx, company.id)).length) {
+        throw new HttpError(409, "No driver is available at this company right now. Choose another company or try again soon.");
+      }
       if (driverId) await checkRequestedDriver(tx, company.id, driverId);
       const created = await tx.towRequest.create({
         data: { customerId: me.id, companyId: company.id, ...(driverId ? { driverId, ...(mode === "DRIVER" ? { requestedDriverId: driverId } : {}) } : {}), choiceMode: mode, pickupAddress, dropoffAddress, contactPhone, vehicleMake, vehicleModel, vehicleYear: y ?? null, problemType, notes, pickupLat: pickup.lat, pickupLng: pickup.lng, dropoffLat: dropoff.lat, dropoffLng: dropoff.lng },
@@ -285,13 +288,16 @@ router.patch("/requests/tow/:id/cancel", ...customerSide, async (req, res) => {
     const me = res.locals.authUser as { id: string };
     const reason = req.body?.reason === undefined || req.body.reason === null || req.body.reason === "" ? null : text(req.body.reason, 500);
     const current = await ownRequest(res, idParam(req.params.id));
+    if (current.loadingAt || !["REQUESTED", "ACCEPTED", "EN_ROUTE"].includes(current.status)) {
+      throw new HttpError(409, "This request can no longer be cancelled.");
+    }
     // free until the driver is on the way; after that a reason is required and the company is warned
     const late = current.status === "EN_ROUTE";
     if (late && !reason) throw new HttpError(400, "Please give a reason: your driver is already on the way.");
     await prisma.$transaction(async (tx) => {
       // Atomic on the status we read: a request that moved on in the meantime (e.g. EN_ROUTE) is refused.
       const done = await tx.towRequest.updateMany({
-        where: { id: current.id, customerId: me.id, status: { in: ["REQUESTED", "ACCEPTED", "EN_ROUTE"] }, loadingAt: null },
+        where: { id: current.id, customerId: me.id, status: current.status, driverId: current.driverId, loadingAt: null },
         data: { status: "CANCELLED", cancelledAt: new Date(), cancelledBy: "CUSTOMER", cancelReason: reason },
       });
       if (!done.count) throw new HttpError(409, "This request can no longer be cancelled.");
@@ -352,6 +358,7 @@ router.patch("/tow/me/requests/:id/accept", ...companySide, async (req, res) => 
     const { company, row } = await companyRequest(res, idParam(req.params.id));
     if (company.verificationStatus === "REJECTED") throw new HttpError(403, REJECTED_MSG);
     if (row.driverId) throw new HttpError(409, "This job is with a driver: the driver accepts it (or reassign it).");
+    if (row.offerExpiresAt && row.offerExpiresAt.getTime() <= Date.now()) throw new HttpError(409, "This offer has expired.");
     const truckId = text(req.body?.truckId, 64);
     if (!truckId) throw new HttpError(400, "truckId is required.");
     await prisma.$transaction(async (tx) => {
@@ -369,11 +376,12 @@ router.patch("/tow/me/requests/:id/accept", ...companySide, async (req, res) => 
         if (expired) throw new HttpError(409, DOCUMENTS_EXPIRED_MESSAGE, { reason: "DOCUMENTS_EXPIRED" });
         throw new HttpError(409, "This truck is not available. Choose an approved, available truck.");
       }
+      const now = new Date();
       const moved = await tx.towRequest.updateMany({
-        where: { id: row.id, companyId: company.id, status: "REQUESTED" },
+        where: { id: row.id, companyId: company.id, driverId: null, status: "REQUESTED", ...openOffer(now) },
         data: {
           status: "ACCEPTED",
-          acceptedAt: new Date(),
+          acceptedAt: now,
           assignedTruckId: truck.id,
           assignedTruckType: truck.truckType,
           assignedTruckMake: truck.make,

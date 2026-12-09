@@ -10,30 +10,37 @@ export type ApplyKind = (typeof APPLY_KINDS)[keyof typeof APPLY_KINDS];
 export const ROLE_FOR: Record<ApplyKind, "MECHANIC" | "TOW_PROVIDER" | "PARTS_PROVIDER" | "GARAGE_OWNER"> = { MECHANIC: "MECHANIC", TOW: "TOW_PROVIDER", PARTS: "PARTS_PROVIDER", GARAGE: "GARAGE_OWNER" };
 
 /** The applications of an account, as { kind, status } (empty for most customers). */
-export async function applicationsOf(userId: string) {
-  const u = await prisma.user.findUnique({
+export async function applicationsOf(userId: string, db: Prisma.TransactionClient = prisma) {
+  const u = await db.user.findUnique({
     where: { id: userId },
     select: {
       mechanicProfile: { select: { verificationStatus: true } },
-      towCompanyProfile: { select: { verificationStatus: true } },
-      partsShopProfile: { select: { verificationStatus: true } },
-      garageProfile: { select: { verificationStatus: true } },
+      towCompanyProfile: { select: { verificationStatus: true, rejectionReason: true } },
+      partsShopProfile: { select: { verificationStatus: true, rejectionReason: true } },
+      garageProfile: { select: { verificationStatus: true, rejectionReason: true } },
     },
   });
-  const out: { kind: ApplyKind; status: string }[] = [];
+  const out: { kind: ApplyKind; status: string; rejectionReason?: string }[] = [];
   if (u?.mechanicProfile) out.push({ kind: "MECHANIC", status: u.mechanicProfile.verificationStatus });
-  if (u?.towCompanyProfile) out.push({ kind: "TOW", status: u.towCompanyProfile.verificationStatus });
-  if (u?.partsShopProfile) out.push({ kind: "PARTS", status: u.partsShopProfile.verificationStatus });
-  if (u?.garageProfile) out.push({ kind: "GARAGE", status: u.garageProfile.verificationStatus });
+  const businesses = [
+    ["TOW", u?.towCompanyProfile],
+    ["PARTS", u?.partsShopProfile],
+    ["GARAGE", u?.garageProfile],
+  ] as const;
+  for (const [kind, profile] of businesses) {
+    if (!profile) continue;
+    const { verificationStatus: status, rejectionReason } = profile;
+    out.push({ kind, status, ...(status === "REJECTED" && rejectionReason ? { rejectionReason } : {}) });
+  }
   return out;
 }
 
 /** A customer's open tow / mechanic requests and parts orders: they would be cut off from them once the account becomes a provider. */
-export async function activeCustomerWork(userId: string) {
+export async function activeCustomerWork(userId: string, db: Prisma.TransactionClient = prisma) {
   const [tow, mechanic, orders] = await Promise.all([
-    prisma.towRequest.count({ where: { customerId: userId, status: { in: ["REQUESTED", "ACCEPTED", "EN_ROUTE", "IN_PROGRESS"] } } }),
-    prisma.mechanicRequest.count({ where: { customerId: userId, status: { in: ["REQUESTED", "ACCEPTED", "IN_PROGRESS"] } } }),
-    prisma.partsOrder.count({ where: { customerId: userId, status: { notIn: FINAL_ORDER } } }),
+    db.towRequest.count({ where: { customerId: userId, status: { in: ["REQUESTED", "ACCEPTED", "EN_ROUTE", "IN_PROGRESS"] } } }),
+    db.mechanicRequest.count({ where: { customerId: userId, status: { in: ["REQUESTED", "ACCEPTED", "IN_PROGRESS"] } } }),
+    db.partsOrder.count({ where: { customerId: userId, status: { notIn: FINAL_ORDER } } }),
   ]);
   return tow + mechanic + orders;
 }

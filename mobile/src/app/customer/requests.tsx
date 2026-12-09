@@ -9,6 +9,7 @@ import { customerMechanicRequests } from "../../features/mechanics/mechanicsServ
 import { inquiryTone, mechTone, towTone } from "../../features/requests/garageBits";
 import { fmtDateTime, useTowStatusLabels } from "../../features/requests/requestBits";
 import { customerInquiries, customerTowRequests } from "../../features/requests/requestsService";
+import { towStageLabel } from "../../features/requests/towPresentation";
 import { customerOrders } from "../../features/orders/ordersService";
 import { orderTone, useOrderLabels } from "../../features/orders/orderBits";
 import { formatPrice } from "../../core/constants/money";
@@ -63,7 +64,7 @@ export default function MyRequests() {
       photo: "service.tow" as PhotoKey,
       title: r.company.name,
       sub: `${r.vehicle.make} ${r.vehicle.model} · ${r.pickupAddress}`,
-      status: towLabel[r.status],
+      status: towStageLabel(t, r.stage) ?? towLabel[r.status],
       tone: towTone(r.status),
       at: r.updatedAt,
       href: `/customer/towrequest/${r.id}`,
