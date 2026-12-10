@@ -3,7 +3,7 @@ import {useFonts} from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Image, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text as DisplayText, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/MotexaVisual';
@@ -19,7 +19,7 @@ const stories = [
 export default function Index() {
  const [editorialReady]=useFonts({MotexaEditorial:require('../../assets/fonts/GFSDidot-Regular.ttf')});
  const {isArabic, toggleLanguage}=useLanguage(); const insets=useSafeAreaInsets();const {fontScale}=useWindowDimensions(); const [screenSize,setScreenSize]=useState({width:390,height:844}); const {width,height}=screenSize;
- const [step,setStep]=useState(0), [reduced,setReduced]=useState(true);const reveal=useRef(new Animated.Value(1)).current;
+ const [step,setStep]=useState(0), [reduced,setReduced]=useState(true);const [reveal] = useState(() => new Animated.Value(1));
  const story=stories[step];const frameWidth=Math.min(width,560);const photoHeight=Math.min(Math.max(height*.46,260),440);const short=height<740;
  useEffect(()=>{let active=true;AccessibilityInfo.isReduceMotionEnabled().then(value=>{if(active)setReduced(value)}).catch(()=>{});const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);return()=>{active=false;sub.remove()}},[]);
  useEffect(()=>{if(reduced){reveal.setValue(1);return;}reveal.setValue(0);const animation=Animated.timing(reveal,{toValue:1,duration:420,useNativeDriver:true,isInteraction:false});animation.start();return()=>{animation.stop();reveal.setValue(1)}},[step,reduced,reveal]);

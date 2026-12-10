@@ -64,8 +64,7 @@ export function FilterSheet({
     return () => {
       live = false;
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only when the sheet opens
-  }, [visible]);
+  }, [category, group, value, visible]);
 
   // A brand picked earlier stays visible even if the current list no longer has it, so it can be switched off.
   const brandList = [...new Set([...(brands ?? []), ...draft.brands])].sort((a, b) => a.localeCompare(b));

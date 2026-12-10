@@ -1,3 +1,4 @@
+import { TEST_API_URL } from "./test-api.mjs";
 // STEP DRIVERS, phases 3-5 over HTTP (dev backend on :5000; skipped when it is not running): offer timeouts and re-offers,
 // reassign during a job, the live trail (private, deleted at the end), admin history / cancel / reports, company stats.
 // Own company, two drivers and customers (deleted at the end); uses the seeded admin.tow@ / admin.parts@.
@@ -7,7 +8,7 @@ import argon2 from "argon2";
 import { prisma } from "../src/prisma.js";
 import { sweepOffers } from "../src/services/tow-offers.js";
 
-const API = process.env.API_URL || "http://127.0.0.1:5000/api";
+const API = TEST_API_URL;
 const PASS = "Motexa-Dev-1234!";
 const tag = `p3${Date.now()}`;
 const BASE = { lat: 32.2211, lng: 35.2544 };
@@ -29,7 +30,7 @@ const login = async (email: string) => (await (await fetch(API + "/auth/login", 
 const body = (over: any = {}) => ({ pickupAddress: "Test pickup street", dropoffAddress: "Test garage", contactPhone: "0599000111", vehicleMake: "Toyota", vehicleModel: "Corolla", problemType: "WONT_START", pickupLat: BASE.lat, pickupLng: BASE.lng, dropoffLat: 32.23, dropoffLng: 35.27, ...over });
 const expire = (id: string) => prisma.towRequest.update({ where: { id }, data: { offerExpiresAt: new Date(Date.now() - 1000) } });
 const view = async (id: string) => (await call("cust", "GET", `/requests/tow/${id}`)).json.request;
-const T = (name: string, fn: () => Promise<void>) => test(name, async (t) => { if (!up) return t.skip("backend not running on :5000"); await fn(); });
+const T = (name: string, fn: () => Promise<void>) => test(name, async (t) => { if (!up) return t.skip("isolated test API unavailable"); await fn(); });
 /** a ping the server will accept (it ignores points closer than 5 s) */
 const ping = async (who: string, id: string, lat: number, lng: number) => { await prisma.towDriver.updateMany({ where: { user: { email: `${tag}.${who}@motexa.test` } }, data: { lastAt: new Date(Date.now() - 10_000) } }); return call(who, "POST", `/driver/jobs/${id}/location`, { lat, lng }); };
 

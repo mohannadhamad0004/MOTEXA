@@ -55,13 +55,12 @@ export default function MyCar3D() {
     });
     return () => { live = false; };
   }, [product, genId,poll]);
-  const fitting = parts.filter(x => !!x.model && !!genId && (!!x.universal || x.fitsIds.includes(genId))); // universal = a "Universal by size" rim
-  // bumpers replace the car's own bumper: only on cars whose confirmed part map has it
-  const shown = fitting.filter(x => canPreviewPart(x)&&(!isBumper(x.type) || !!model?.partMap?.[bumperLabel(x.type)]));
+  const eligible = useMemo(() => parts.filter(x => canPreviewPart(x) && !!genId &&
+    (!!x.universal || x.fitsIds.includes(genId)) && (!isBumper(x.type) || !!model?.partMap?.[bumperLabel(x.type)])), [parts, genId, model]);
+  const shown = useMemo(() => eligible.filter(x => !fitErrors[x.type]), [eligible, fitErrors]);
   const fits = shown.length > 0;
-  const shownParts=shown.map(x=>x.part).join();
   const kits: Kit[] = useMemo(() => shown.filter(x => !off[x.part]).map(x => ({ type: x.type, file: x.model!.file, size: x.model!.size, paintMatch: paint && x.type !== "RIMS", finish: x.model!.finish ?? null, adj: NO_ADJUST,
-    fit: x.autoFit?.fit, baseAdj: x.autoFit?.adj ?? null })), [shownParts, off, paint, acc,model]); // eslint-disable-line react-hooks/exhaustive-deps
+    fit: x.autoFit?.fit, baseAdj: x.autoFit?.adj ?? null })), [shown, off, paint]);
   const back = () => (router.canGoBack() ? router.back() : router.navigate("/customer/profile"));
   const label = (x: { type: CustomerPart["type"] }) => t(...ACCESSORY_TYPE_LABELS[x.type]);
   const paintable = kits.some(k => k.type !== "RIMS"), rim = shown.find(x => x.type === "RIMS");
@@ -83,6 +82,7 @@ export default function MyCar3D() {
       ) : !model ? (
         <View style={{ padding: 20, gap: 12 }}>
           <ComingSoon car={car} />
+          {product ? <Note tone="warning">{t(...ACCESSORY_FIT_UNAVAILABLE)}</Note> : null}
           <GButton variant="secondary" icon="color-palette-outline" label={t("Edit active car or colour", "تعديل السيارة النشطة أو اللون")} onPress={() => car.id ? openEditGarageCar(car.id) : openMyCarPicker()} />
         </View>
       ) : (
@@ -92,7 +92,7 @@ export default function MyCar3D() {
           {!model.paintMaterials.length && !model.bakedPaint ? <GText soft style={[gType.caption, { textAlign: "center", marginHorizontal: 20 }]}>{t("This model keeps its original finish; your selected paint is not applied.", "يحتفظ هذا النموذج بلونه الأصلي؛ لا يُطبّق عليه لون الطلاء المحدد.")}</GText> : null}
           <ScrollView style={{ flexGrow: 0, maxHeight: "50%" }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, gap: 12 }}>
             {product && !fits && (loadedFor === `${product}|${genId}` || accessoryError) ? <Note tone="warning">{accessoryError ? t("Could not load this accessory. Refresh and try again.", "تعذّر تحميل هذه القطعة. حدّث وحاول مجددًا.") : t(...ACCESSORY_FIT_UNAVAILABLE)}</Note> : null}
-            {shown.filter(x => !off[x.part] && fitErrors[x.type]).map(x => <Note key={x.part} tone="danger">{`${label(x)}: ${t(...ACCESSORY_FIT_UNAVAILABLE)}`}</Note>)}
+            {fits ? eligible.filter(x => fitErrors[x.type]).map(x => <Note key={x.part} tone="danger">{`${label(x)}: ${t(...ACCESSORY_FIT_UNAVAILABLE)}`}</Note>) : null}
             {fits ? <>
               <GText style={[gType.label, { fontWeight: "800" }, align]}>{acc?.kit ? t("Body kit", "طقم هيكل") : label(shown[0]!)}</GText>
               <View style={[row, { gap: 8, flexWrap: "wrap" }]}>

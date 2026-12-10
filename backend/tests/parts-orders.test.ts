@@ -1,3 +1,4 @@
+import { TEST_API_URL } from "./test-api.mjs";
 // Order flow on the isolated test database with a fresh customer and a visible product.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -109,7 +110,7 @@ test("the customer in-stock filter excludes a product while its last unit is res
   const catalogProduct = async (inStock: boolean) => {
     const query = new URLSearchParams({ shopId: product.shopId, q: product.partNumber });
     if (inStock) query.set("inStock", "1");
-    const response = await fetch(`${process.env.API_URL}/catalog/parts?${query}`, { headers: { Authorization: `Bearer ${token}` } });
+    const response = await fetch(`${TEST_API_URL}/catalog/parts?${query}`, { headers: { Authorization: `Bearer ${token}` } });
     assert.equal(response.status, 200);
     const { products } = await response.json();
     return products.find((part: { id: string }) => part.id === product.id);
@@ -136,7 +137,7 @@ test("Parts Admin receives approximate, exact and masked delivery data in order"
   } });
   orders.push(o.id);
   const get = async (path: string) => {
-    const response = await fetch(`${process.env.API_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    const response = await fetch(`${TEST_API_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } });
     assert.equal(response.status, 200);
     return response.json();
   };

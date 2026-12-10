@@ -6,7 +6,7 @@
 //   REJECTED        -> status screen with the reason
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
-import { ReactNode, useCallback, useRef, useState } from "react";
+import { useLayoutEffect, ReactNode, useCallback, useRef, useState } from "react";
 import { View } from "react-native";
 import { ProviderButton, ProviderCard, ProviderChoice, ProviderNote } from "./kit";
 import { pickMechanicDocument } from "../mechanics/documents";
@@ -620,7 +620,7 @@ export default function Onboarding() {
   const [editing, setEditing] = useState(false);
   const [step, setStep] = useState<"info" | "documents" | "review">("info");
   const editingRef = useRef(false);
-  editingRef.current = editing;
+  useLayoutEffect(() => { editingRef.current = editing; }, [editing]);
 
   const load = useCallback(async () => {
     try {

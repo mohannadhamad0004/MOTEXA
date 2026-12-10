@@ -25,7 +25,7 @@ type Props={
 export default function ActivationExperience(p:Props){
  const {dark}=useAppearance();const {isArabic:ar}=useLanguage();const insets=useSafeAreaInsets();
  const otpInput=useRef<TextInput>(null);const [focused,setFocused]=useState('');
- const [now,setNow]=useState(Date.now());
+ const [now,setNow]=useState(Date.now);
  useEffect(()=>{if(!p.lastSentAt||p.step!=='verify')return;setNow(Date.now());const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[p.lastSentAt,p.step]);
  const resendWait=p.lastSentAt?Math.max(0,Math.ceil((60000-(now-p.lastSentAt))/1000)):0;
  const text=(en:string,arabic:string)=>ar?arabic:en;

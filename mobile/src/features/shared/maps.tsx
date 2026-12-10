@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
 import { GButton, GText, SkeletonBlock } from "../../components/garage";
@@ -248,7 +248,7 @@ function LeafletMap({
   const [attempt, setAttempt] = useState(0);
   const json = useMemo(() => JSON.stringify({ ...data, bottomInset }), [data, bottomInset]);
   const dataRef = useRef(data);
-  dataRef.current = data;
+  useLayoutEffect(() => { dataRef.current = data; }, [data]);
 
   // Push the current data into the page once it is initialised, and again whenever it changes.
   useEffect(() => {
@@ -423,7 +423,7 @@ export function TripMap({ pickup, dropoff, height = 200, bare, bottomInset }: { 
     const pins: MapData["pins"] = [{ id: "a", name: "A", lat: pickup.lat, lng: pickup.lng, kind: "a" }];
     if (dropoff) pins.push({ id: "b", name: "B", lat: dropoff.lat, lng: dropoff.lng, kind: "b" });
     return { mode: "trip", pins, me: null, movable: false, fitKey: pins.map((p) => `${p.lat},${p.lng}`).join("|"), theme };
-  }, [pickup.lat, pickup.lng, dropoff?.lat, dropoff?.lng, theme]);
+  }, [pickup.lat, pickup.lng, dropoff, theme]);
   return <LeafletMap height={height} data={data} bare={bare} bottomInset={bottomInset} />;
 }
 
@@ -505,7 +505,7 @@ export function ServiceMap({
       theme,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pinsKey, JSON.stringify(me), meFresh, selectedId, JSON.stringify(pickup), movePickup, JSON.stringify(route), JSON.stringify(fit), fitKey, JSON.stringify(pad), JSON.stringify(focus), radar, reduced, JSON.stringify(highlight), mini, theme]
+    [pinsKey, me, meFresh, selectedId, pickup, movePickup, route, fit, fitKey, pad, focus, radar, reduced, highlight, mini, theme]
   );
   return <LeafletMap bare height={height} data={data} bottomInset={bottomInset} onSelect={onSelect} onBackground={onBackground} onPickup={onPickupMove} onFailedChange={onFailedChange} />;
 }

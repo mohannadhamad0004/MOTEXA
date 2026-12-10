@@ -113,7 +113,8 @@ async function accessoryReview(a: Full, tx: Tx) {
   const optimized = !!bytes && processing?.qualityGate === "PASS" && processing.optimizedBytes === bytes.length;
   const preview = a.preview as {generationId?: string; modelRevision?: string; fitSnapshot?: {carRevision: string; partRevision: string; fitVersion: number; updatedAt: string}} | null;
   const saved = await tx.accessoryAutoFit.findMany({where: {accessoryId: a.id}}), keys = new Set(activeModels().map(m=>m.key));
-  const targets = await Promise.all((await accessoryTargets(a.id,tx)).map(async g=>{
+  const targets = [];
+  for (const g of await accessoryTargets(a.id,tx)) {
     const has3d = !!g.model3dKey && g.isPublished && keys.has(g.model3dKey) && !!modelFileSha(g.model3dKey);
     const map = isBumper(a.accessoryType) && g.model3dKey ? await tx.carPartMap.findUnique({where: {model3dKey: g.model3dKey}}) : null;
     const space = isBumper(a.accessoryType) ? bumperSpace(map, g.model3dKey!, a.accessoryType) : null;
@@ -123,9 +124,9 @@ async function accessoryReview(a: Full, tx: Tx) {
     const state = isAccessoryFitRunning(a.id) ? "RUNNING" : !current ? "NOT_RUN" : data?.failed ? "FAILED" : !fit?.approvedAt && (data?.needsCorrection || data?.previousCorrection) ? "NEEDS_CORRECTION" : fit?.approvedAt ? "APPROVED" : "PASSED";
     const snapshot = preview?.fitSnapshot;
     const previewCurrent = !!fit && current && preview?.generationId === g.id && preview.modelRevision === modelRevision(a) && snapshot?.carRevision === fit.carRevision && snapshot.partRevision === fit.partRevision && snapshot.fitVersion === fit.fitVersion && snapshot.updatedAt === fit.updatedAt.toISOString();
-    return {generationId: g.id, model3dKey: g.model3dKey, name: `${g.vehicle.make} ${g.nameEn}`, nameAr: `${g.vehicle.makeAr} ${g.nameAr}`, has3d, partMap, semanticPart: a.accessoryType,
-      fit: {state, current, approvedAt: current ? fit?.approvedAt ?? null : null, reason: current ? data?.failed ?? null : fit ? "The car or accessory changed. Run automatic fit again." : null}, previewCurrent};
-  }));
+    targets.push({generationId: g.id, model3dKey: g.model3dKey, name: `${g.vehicle.make} ${g.nameEn}`, nameAr: `${g.vehicle.makeAr} ${g.nameAr}`, has3d, partMap, semanticPart: a.accessoryType,
+      fit: {state, current, approvedAt: current ? fit?.approvedAt ?? null : null, reason: current ? data?.failed ?? null : fit ? "The car or accessory changed. Run automatic fit again." : null}, previewCurrent});
+  }
   const blockers: {code: string; message: string; generationId?: string}[] = [];
   const block = (code: string, message: string, generationId?: string)=>blockers.push({code,message,...(generationId?{generationId}:{})});
   if (a.status !== "READY_FOR_FINAL_REVIEW") block("REVIEW_CONFLICT","A private generated candidate awaiting final review is required.");
@@ -537,9 +538,14 @@ export function createAccessory3DService(run: <T>(fn: (tx: Tx) => Promise<T>) =>
       const product = await tx.partsProduct.findUnique({ where: { id: a.productId }, select: { name: true, brand: true, partNumber: true, category: true, shop: { select: { id: true, shopName: true, accessory3dMonthlyCredits: true } } } });
       const gens = await accessoryTargets(a.id,tx);
       const keys = new Set(activeModels().map(m => m.key));
+      const fits = [];
+      for (const g of gens) {
+        fits.push({ id: g.id, name: `${g.vehicle.make} ${g.nameEn}`, nameAr: `${g.vehicle.makeAr} ${g.nameAr}`, years: [g.yearFrom, g.yearTo],
+          has3d: !!g.model3dKey && g.isPublished && keys.has(g.model3dKey), fit: await fitEligibility(a.id, g.id, a.privateModelPath, tx) });
+      }
       return { ...accessoryShape(a), review: await accessoryReview(a,tx), providerTaskId: a.providerTaskId, product, creditsThisMonth: await creditsThisMonth(tx, a.shopId), monthlyCredits: product?.shop.accessory3dMonthlyCredits ?? 5,
         mode: generationMode() === "mock" ? "mock" : "real", paidEnabled: paidGenerationEnabled() && !!process.env.MESHY_API_KEY?.trim(), estimatedProviderCredits: MESHY_GENERATION_CREDITS,
-        fits: await Promise.all(gens.map(async g => ({ id: g.id, name: `${g.vehicle.make} ${g.nameEn}`, nameAr: `${g.vehicle.makeAr} ${g.nameAr}`, years: [g.yearFrom, g.yearTo], has3d: !!g.model3dKey && g.isPublished && keys.has(g.model3dKey), fit:await fitEligibility(a.id,g.id,a.privateModelPath,tx) }))) };
+        fits };
     }),
     approve: (uid: string, id: string) => run(async tx => {
       const a = await admin(tx, id, true);
@@ -672,7 +678,13 @@ export function createAccessory3DService(run: <T>(fn: (tx: Tx) => Promise<T>) =>
       const a=await admin(tx,id,true);
       if(a.status!=="PUBLISHED"||!a.publishedFile||!a.publishedAt)return fail("PUBLICATION_BLOCKED","Only a previously published model can be reactivated or deactivated.",409);
       if(enabled&&!existsSync(path.join(PUBLIC_ACCESSORY_DIR,a.publishedFile+".glb")))return fail("PUBLICATION_BLOCKED","The published model file is missing.",409);
-      if(enabled){const fits=await Promise.all((await accessoryTargets(id,tx)).map(g=>fitEligibility(id,g.id,a.privateModelPath,tx)));if(!fits.some(f=>f.allowed))return fail("FIT_REVIEW_REQUIRED","No current allowed fit exists. Rerun and review the fits.",409);}
+      if(enabled){
+        let allowed = false;
+        for (const g of await accessoryTargets(id,tx)) {
+          if ((await fitEligibility(id,g.id,a.privateModelPath,tx)).allowed) { allowed = true; break; }
+        }
+        if (!allowed) return fail("FIT_REVIEW_REQUIRED","No current allowed fit exists. Rerun and review the fits.",409);
+      }
       const row=await tx.productAccessory3D.update({where:{id},data:{deactivatedAt:enabled?null:new Date()},include});
       await audit(tx,uid,enabled?"REACTIVATE":"UNPUBLISH",id);
       const nm=await productName(tx,a.productId);

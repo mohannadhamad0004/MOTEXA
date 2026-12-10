@@ -125,10 +125,10 @@ export function useCar3D(p: Car3DProps, send: (m: object) => void) {
           (e) => key === modelFile(m) ? setError(String(e?.message ?? e)) : onFitError.current?.(String(e?.message ?? e).slice(0, 300), privateKits.find(k => k.file === key)?.type ?? null)
         );
   }, [m, assetLoader, privateKits]);
-  const retry = () => {
+  const retry = useCallback(() => {
     setReady(false);
     setShown(false);
     setError(null);
-  };
+  }, []);
   return { onMessage, shown, error, retry };
 }

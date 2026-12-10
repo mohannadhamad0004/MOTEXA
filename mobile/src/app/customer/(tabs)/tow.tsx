@@ -81,7 +81,7 @@ export default function CustomerTow() {
   const sort: Sort = sortChoice === "nearest" && !me ? "available" : (sortChoice ?? (me ? "nearest" : "available"));
   const filtered = !!(city.trim() || name.trim() || truckType || availableOnly);
 
-  const useMyLocation = async () => {
+  const locateMe = async () => {
     const p = await loc.locate();
     if (p) {
       setMe(p);
@@ -263,7 +263,7 @@ export default function CustomerTow() {
                 forgetLocation();
                 setSheet(null);
               } else {
-                const p = await useMyLocation();
+                const p = await locateMe();
                 if (p) setSheet(null);
               }
             }}

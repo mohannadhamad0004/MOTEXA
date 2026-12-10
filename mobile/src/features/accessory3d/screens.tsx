@@ -1,3 +1,4 @@
+import { PrivateImage } from "./PrivateImage";
 // Feature 2 screens: the shop's "Submit for 3D" form, the Parts Admin review (/dept/accessory3d) and the zone editor
 // (/dept/accessory-zones). Photos, generated models and previews are private: loaded with the session token into memory only.
 import { type Href, router, useLocalSearchParams } from "expo-router";
@@ -66,15 +67,6 @@ export function Check({ label, checked, onPress, disabled }: { label: string; ch
     <GText style={[gType.bodySm, align, { flex: 1, minWidth: 0 }]}>{label}</GText>
   </Pressable>;
 }
-/** A private image fetched with the session (data URI in memory, never on disk). */
-export function PrivateImage({ load, label, height = 150, width = "100%" }: { load: () => Promise<string>; label: string; height?: number; width?: number | `${number}%` }) {
-  const { g } = useGarageTheme(); const { t } = useL();
-  const [uri, setUri] = useState<string | null>(null), [failed, setFailed] = useState(false);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { let live = true; load().then(b => live && setUri(`data:image/jpeg;base64,${b}`), () => live && setFailed(true)); return () => { live = false; }; }, [label]);
-  return uri ? <Image accessibilityLabel={label} source={{ uri }} resizeMode="cover" style={{ width, height, borderRadius: 12, backgroundColor: g.cardSoft }} />
-    : <View style={{ width, height, borderRadius: 12, backgroundColor: g.cardSoft, alignItems: "center", justifyContent: "center", padding: 8 }}><GText soft style={gType.tiny}>{failed ? t("Could not load", "تعذّر التحميل") : t("Loading…", "جارٍ التحميل…")}</GText></View>;
-}
 export function PreviewGrid({ preview, load }: { preview: NonNullable<Preview>; load: (view: string) => () => Promise<string> }) {
   const { t } = useL(); const { row, align } = useGarageTheme();
   // a new fit or render changes the key, so mounted images reload instead of showing the old six views
@@ -125,9 +117,9 @@ function StatusCard({ a, admin, product }: { a: Accessory; admin?: boolean; prod
 
 /** One section of the shop form: registered by id (so the problem list can scroll to it) and outlined in red while it has a problem. The outline sits in
  *  the margin, so nothing shifts. Defined at top level so typing in a field never remounts it. */
-function SpotView({ id, spots, on, children }: { id: string; spots: { current: Record<string, View | null> }; on: boolean; children: React.ReactNode }) {
+function SpotView({ id, bind, on, children }: { id: string; bind: (id: string, view: View | null) => void; on: boolean; children: React.ReactNode }) {
   const { g } = useGarageTheme();
-  return <View ref={r => { spots.current[id] = r; }} collapsable={false} style={{ borderWidth: 2, borderColor: on ? g.danger : "transparent", borderRadius: 16, margin: -2 }}>{children}</View>;
+  return <View ref={r => bind(id, r)} collapsable={false} style={{ borderWidth: 2, borderColor: on ? g.danger : "transparent", borderRadius: 16, margin: -2 }}>{children}</View>;
 }
 
 // ---------------- shop ----------------
@@ -165,6 +157,7 @@ function ClassicShopAccessory3DScreen() {
   type Spot = "type" | "fits" | "size" | "installedGen" | "partPhotos" | "installedPhotos" | "consent";
   type Issue = { field: Spot; msg: string };
   const scrollRef = useRef<ScrollView>(null), spots = useRef<Record<string, View | null>>({});
+  const bindSpot = (id: string, view: View | null) => { spots.current[id] = view; };
   const [tried, setTried] = useState(false), [serverIssues, setServerIssues] = useState<Issue[] | null>(null);
   // saved details only: adding / removing a photo bumps updatedAt but must not wipe what the shop is typing
   const detailsSig = JSON.stringify([a?.status, a?.accessoryType, a?.fitsGenerationIds, a?.size, a?.rim, a?.installedGenerationId, a?.installed360, a?.fitmentNotes]);
@@ -287,12 +280,12 @@ function ClassicShopAccessory3DScreen() {
         {a ? <StatusCard a={a} /> : null}
         {a?.preview ? <Section title={t("Your private 3D preview", "معاينتك الخاصة ثلاثية الأبعاد")}><PreviewGrid preview={a.preview} load={load} /></Section> : null}
 
-        <SpotView id="type" spots={spots} on={bad("type")}><Section title={t("1. What is it?", "١. ما القطعة؟")}>
+        <SpotView id="type" bind={bindSpot} on={bad("type")}><Section title={t("1. What is it?", "١. ما القطعة؟")}>
           <View style={[row, { flexWrap: "wrap", gap: 8 }]}>{types.map(k => <Chip key={k} label={t(...ACCESSORY_TYPE_LABELS[k])} on={form.type === k} onPress={() => editable && setForm({ ...form, type: k })} />)}</View>
           {(form.type === "FRONT_BUMPER" && /\brear\b|خلف/i.test(state.data.productName ?? "")) || (form.type === "REAR_BUMPER" && /\bfront\b|أمام/i.test(state.data.productName ?? "")) ? <View style={{ marginTop: 8 }}><Note tone="warning" icon="alert-circle-outline">{t(`The product is called "${state.data.productName}" but you chose ${t(...ACCESSORY_TYPE_LABELS[form.type!]).toLowerCase()}. Check it is the right one.`, `اسم المنتج "${state.data.productName}" لكنك اخترت ${ACCESSORY_TYPE_LABELS[form.type!][1]}. تأكد أنه الصحيح.`)}</Note></View> : null}
         </Section></SpotView>
 
-        <SpotView id="fits" spots={spots} on={bad("fits")}><Section title={t("2. Which cars does it fit?", "٢. ما السيارات المناسبة؟")}>
+        <SpotView id="fits" bind={bindSpot} on={bad("fits")}><Section title={t("2. Which cars does it fit?", "٢. ما السيارات المناسبة؟")}>
           {bumper ? <Note icon="car-outline" tone={state.data.isUniversal ? "danger" : undefined}>{state.data.isUniversal
             ? t("Bumpers are made for specific cars: untick Universal on the product, then choose the exact generations.", "المصدات مصنوعة لسيارات محددة: ألغِ خيار «عام» في المنتج ثم اختر الأجيال بدقة.")
             : t("Bumpers are car-specific: choose the exact generation(s). Customers see \"View on my car\" only for those cars.", "المصدات خاصة بسيارات محددة: اختر الجيل أو الأجيال بدقة. يرى العملاء «اعرضها على سيارتي» لتلك السيارات فقط.")}</Note> : null}
@@ -310,7 +303,7 @@ function ClassicShopAccessory3DScreen() {
           </>}
         </Section></SpotView>
 
-        <SpotView id="size" spots={spots} on={bad("size")}><Section title={t("3. Real size", "٣. المقاس الحقيقي")}>
+        <SpotView id="size" bind={bindSpot} on={bad("size")}><Section title={t("3. Real size", "٣. المقاس الحقيقي")}>
           <GText soft style={[gType.caption, align, { marginBottom: 8 }]}>{t("Used to scale the part on the customer's car. The first field is required.", "يُستخدم لضبط مقاس القطعة على سيارة العميل. الحقل الأول مطلوب.")}{form.type && state.data.sizeRanges?.[form.type] ? ` ${t(`Expected: ${state.data.sizeRanges[form.type]!.min}–${state.data.sizeRanges[form.type]!.max} mm.`, `المتوقع: ${state.data.sizeRanges[form.type]!.min}–${state.data.sizeRanges[form.type]!.max} مم.`)}` : ""}</GText>
           <View style={[row, { flexWrap: "wrap", gap: 10 }]}>
             {[need, ...(need === "rimInches" ? [] : (["widthMm", "heightMm", "depthMm", "lengthMm"] as const).filter(k => k !== need))].map(k =>
@@ -328,7 +321,7 @@ function ClassicShopAccessory3DScreen() {
           </> : null}
         </Section></SpotView>
 
-        <SpotView id="installedGen" spots={spots} on={bad("installedGen")}><Section title={t("4. Car shown in the installed photos", "٤. السيارة في صور التركيب")}>
+        <SpotView id="installedGen" bind={bindSpot} on={bad("installedGen")}><Section title={t("4. Car shown in the installed photos", "٤. السيارة في صور التركيب")}>
           {bySize ? <View style={{ gap: 8 }}>
             {form.installedGen ? <View style={[row]}><Chip label={name(form.installedGen)} on /></View> : null}
             {editable ? <Field label={t("Search a car generation", "ابحث عن جيل السيارة")} value={search} onChange={setSearch} placeholder={t("e.g. E36, Corolla", "مثال: E36، كورولا")} /> : null}
@@ -340,19 +333,19 @@ function ClassicShopAccessory3DScreen() {
         </Section></SpotView>
 
         {a ? <>
-          <SpotView id="partPhotos" spots={spots} on={bad("partPhotos")}><Section title={t("5. Photos of the loose part (2–4)", "٥. صور القطعة منفردة (٢–٤)")}>
+          <SpotView id="partPhotos" bind={bindSpot} on={bad("partPhotos")}><Section title={t("5. Photos of the loose part (2–4)", "٥. صور القطعة منفردة (٢–٤)")}>
             <Note icon="camera-outline">{t("Plain, light background. The part alone, whole and in focus. 2–4 different angles: front, back, and from each end.", "خلفية فاتحة وسادة. القطعة وحدها كاملة وواضحة. ٢–٤ زوايا مختلفة: أمام وخلف ومن كل طرف.")}</Note>
             <View style={{ marginTop: 10 }}><PhotoStrip photos={a.partPhotos} load={load} onRemove={editable ? id => void work(() => shopAccessoryApi.removePhoto(productId, id, part), state.reload) : undefined} /></View>
             {editable && a.partPhotos.length < 4 ? <GButton style={{ marginTop: 10 }} variant="secondary" icon="add" label={t("Add part photo", "إضافة صورة القطعة")} disabled={busy} onPress={() => void add("PART")} /> : null}
           </Section></SpotView>
-          <SpotView id="installedPhotos" spots={spots} on={bad("installedPhotos")}><Section title={t("6. Installed on a car (1–24)", "٦. مركّبة على سيارة (١–٢٤)")}>
+          <SpotView id="installedPhotos" bind={bindSpot} on={bad("installedPhotos")}><Section title={t("6. Installed on a car (1–24)", "٦. مركّبة على سيارة (١–٢٤)")}>
             <Note icon="camera-outline">{t("Front, side, rear and 3/4 views of the part on the car. For a 360° view take 12 or more photos walking around the car, keeping the same distance.", "صور أمامية وجانبية وخلفية و٣/٤ للقطعة على السيارة. لعرض ٣٦٠° التقط ١٢ صورة أو أكثر وأنت تدور حول السيارة على المسافة نفسها.")}</Note>
             <View style={{ marginTop: 10 }}><PhotoStrip photos={a.installedPhotos} load={load} onRemove={editable ? id => void work(() => shopAccessoryApi.removePhoto(productId, id, part), state.reload) : undefined} /></View>
             {editable && a.installedPhotos.length < 24 ? <GButton style={{ marginTop: 10 }} variant="secondary" icon="add" label={t("Add installed photo", "إضافة صورة تركيب")} disabled={busy} onPress={() => void add("INSTALLED")} /> : null}
           </Section></SpotView>
           {editable ? <Card style={{ marginTop: 14 }}>
             <Field label={t("Fitment notes (optional)","ملاحظات التركيب (اختيارية)")} value={fitmentNotes} onChange={setFitmentNotes}/>
-            <SpotView id="consent" spots={spots} on={bad("consent")}><Check checked={consent} disabled={busy} onPress={() => setConsent(v => !v)} label={t("I own these photos. MOTEXA may create a 3D model of this part (with Meshy) and show it and the installed photos to customers.", "أملك هذه الصور. يجوز لموتكسا إنشاء نموذج ثلاثي الأبعاد لهذه القطعة (عبر Meshy) وعرضه وعرض صور التركيب للعملاء.")} /></SpotView>
+            <SpotView id="consent" bind={bindSpot} on={bad("consent")}><Check checked={consent} disabled={busy} onPress={() => setConsent(v => !v)} label={t("I own these photos. MOTEXA may create a 3D model of this part (with Meshy) and show it and the installed photos to customers.", "أملك هذه الصور. يجوز لموتكسا إنشاء نموذج ثلاثي الأبعاد لهذه القطعة (عبر Meshy) وعرضه وعرض صور التركيب للعملاء.")} /></SpotView>
             {tried && shown.length ? <View style={{ gap: 6, marginVertical: 8 }}>
               <Note tone="danger" icon="alert-circle-outline">{t(`${shown.length} ${shown.length === 1 ? "thing needs" : "things need"} fixing before you can submit. Tap one to go to it:`, `${shown.length} ${shown.length === 1 ? "أمر يحتاج" : "أمور تحتاج"} إلى تصحيح قبل الإرسال. اضغط على أحدها للانتقال إليه:`)}</Note>
               {shown.map((i, k) => <Pressable key={k + i.msg} accessibilityRole="button" accessibilityLabel={i.msg} onPress={() => scrollTo(i.field)} style={[row, { minHeight: 44, alignItems: "center", gap: 8, paddingVertical: 6 }]}>
@@ -875,7 +868,7 @@ function ZoneEditor({ carKey: key }: { carKey: string }) {
     const keepMeshes = current?.replace?.meshes;
     if (replaces && ((repOn && repBox) || keepMeshes)) z.replace = { ...(repOn && repBox ? { box: repBox } : {}), ...(keepMeshes ? { meshes: keepMeshes } : {}) };
     return z.box || z.meshes || z.replace ? z : null;
-  }, [valid, fitOn, fit.join(), repOn, rep.join(), current, replaces]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [valid, fitOn, fit, repOn, rep, current, replaces]); // eslint-disable-line react-hooks/exhaustive-deps
   // the preview follows the draft, debounced (each change rebuilds the car's cut zones)
   const draftKey = JSON.stringify(draft);
   const [shown, setShown] = useState<AccessoryZone | null>(null);

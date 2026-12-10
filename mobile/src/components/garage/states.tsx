@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { Animated, DimensionValue, Easing, View } from "react-native";
 import { useReduced } from "../../motion";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
@@ -33,7 +33,7 @@ export function ErrorState({ text, onRetry, retryLabel = "Retry" }: { text: stri
 export function SkeletonBlock({ width = "100%", height = 16, radius = gShape.small }: { width?: DimensionValue; height?: number; radius?: number }) {
   const { g } = useGarageTheme();
   const reduced = useReduced();
-  const v = useRef(new Animated.Value(0.55)).current;
+  const [v] = useState(() => new Animated.Value(0.55));
   useEffect(() => {
     if (reduced) return;
     const loop = Animated.loop(

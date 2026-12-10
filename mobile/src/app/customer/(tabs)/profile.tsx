@@ -1,3 +1,4 @@
+import { LogOut } from "../../../components/manage/Page";
 import { router } from "expo-router";
 import { View } from "react-native";
 import { Card, Chip, GarageHero, GaragePage, GButton, GIcon, GText, ListRow, Section } from "../../../components/garage";
@@ -7,7 +8,7 @@ import { useLanguage } from "../../../i18n/LanguageContext";
 import { carName } from "../../../features/catalog/catalogBits";
 import { openMyCarPicker, useMyCar } from "../../../features/catalog/myCar";
 import { CarPreview } from "../../../features/car3d/CarPreview";
-import { signOut, useSessionUser } from "../../../features/shared/session";
+import { useSessionUser } from "../../../features/shared/session";
 import { gShape, gType, useGarageTheme } from "../../../theme/garage";
 import { applicationStatus, workKindLabel } from "../../../features/work/ProviderAccountNote";
 
@@ -103,7 +104,7 @@ export default function CustomerProfile() {
       ) : null}
 
       <View style={{ marginTop: 28 }}>
-        <GButton variant="danger" icon="log-out-outline" label={t("Sign out", "تسجيل الخروج")} onPress={signOut} />
+        <LogOut />
       </View>
     </GaragePage>
   );

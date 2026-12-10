@@ -20,7 +20,7 @@ const API=apiUrl();
 export default function PasswordRecoveryScreen(){
  const {dark}=useAppearance();const {isArabic:ar}=useLanguage();const insets=useSafeAreaInsets();
  const [step,setStep]=useState<Step>('email'),[email,setEmail]=useState(''),[otp,setOtp]=useState(''),[password,setPassword]=useState(''),[confirm,setConfirm]=useState(''),[resetToken,setResetToken]=useState('');
- const [show,setShow]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(''),[focused,setFocused]=useState(''),[lastSent,setLastSent]=useState(0),[now,setNow]=useState(Date.now());
+ const [show,setShow]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(''),[focused,setFocused]=useState(''),[lastSent,setLastSent]=useState(0),[now,setNow]=useState(Date.now);
  const busy=useRef(false),alive=useRef(true),controller=useRef<AbortController|null>(null),codeInput=useRef<TextInput>(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;controller.current?.abort();};},[]);
  useEffect(()=>{if(step!=='code'||!lastSent)return;const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[step,lastSent]);

@@ -1,3 +1,4 @@
+import { TEST_API_URL } from "./test-api.mjs";
 // Work with MOTEXA (docs/agents/AUTH-REDESIGN.md, stage B): POST /apply/:kind, customer applicants on the wizard endpoints, and the
 // role promotion that only the approval by that department's admin performs. Own fixtures (@example.invalid), removed at the end.
 import { test, after } from 'node:test'; import assert from 'node:assert/strict';
@@ -5,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../src/prisma.js';
 import { CATEGORY_KEYS } from '../src/catalogCategories.ts';
-const API = process.env.API_URL || 'http://127.0.0.1:5000/api';
+const API = TEST_API_URL;
 const tag = 'apply-' + randomUUID().slice(0, 8);
 const token = (u) => jwt.sign({ role: u.role, sessionVersion: u.sessionVersion }, process.env.JWT_SECRET, { subject: u.id, expiresIn: '10m', algorithm: 'HS256' });
 const call = async (u, method, path, body) => {

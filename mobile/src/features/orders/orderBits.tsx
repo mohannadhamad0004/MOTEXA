@@ -1,6 +1,6 @@
 // Shared pieces of the parts-order screens (customer, shop owner, parts admin): labels, tones, the status timeline, the money
 // card, a quantity stepper, the order map and the owner's live location while he delivers.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useCallback, useEffect, useRef, useState } from "react";
 import { pingWarning } from "../shared/locationPolicy";
 import { View } from "react-native";
 import { Card, GIcon, GText, StatusChip, Tap, Timeline, TimelineStep, Tone } from "../../components/garage";
@@ -196,7 +196,7 @@ export function OrderMap({ orderId, height, delivery, shop, courier, me, meFresh
  */
 export function useShareLocation(key: string, sharing: boolean, send: (p: Point) => Promise<unknown>, opts: { minMs?: number; minMeters?: number } = {}) {
   const sendRef = useRef(send);
-  sendRef.current = send;
+  useLayoutEffect(() => { sendRef.current = send; }, [send]);
   const last = useRef(0);
   const lastPoint = useRef<Point | null>(null);
   const minMs = opts.minMs ?? 9_000, minMeters = opts.minMeters ?? 0;

@@ -1,3 +1,4 @@
+import { TEST_API_URL } from "./test-api.mjs";
 // Privacy: a mechanic sees the exact address, pin and phone ONLY during the active job (ACCEPTED / IN_PROGRESS). Before accepting
 // and after the job (COMPLETED / DECLINED / CANCELLED): nearest city + pin rounded to ~1 km, no phone; dates stay.
 // Name: first name until accepted, full name once accepted (kept in history).
@@ -6,7 +7,7 @@ import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../src/prisma.js';
-const API = process.env.API_URL || 'http://127.0.0.1:5000/api';
+const API = TEST_API_URL;
 const call = async (tok, method, path, body) => { const r = await fetch(API + path, { method, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, data: await r.json().catch(() => null) }; };
 const token = (u) => jwt.sign({ role: u.role, sessionVersion: u.sessionVersion }, process.env.JWT_SECRET, { subject: u.id, expiresIn: '10m', algorithm: 'HS256' });
 const EXACT = { locationText: 'Exact Street 12, Rafidia, Nablus', locationLat: 32.226789, locationLng: 35.243456, contactPhone: '+970 599 123 456' };

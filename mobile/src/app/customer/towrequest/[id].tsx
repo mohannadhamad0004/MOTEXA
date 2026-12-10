@@ -42,7 +42,7 @@ export default function TowRequestStatus() {
     LOADING: t("Loading", "التحميل"), TOWING: t("Towing", "جارٍ السحب"), DELIVERED: t("Delivered", "تم التسليم"), COMPLETED: t("Completed", "مكتمل"),
   };
   // one tick a second while a live point is shown, for "Last updated N s ago"
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now);
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState("");
   const [reporting, setReporting] = useState(false);

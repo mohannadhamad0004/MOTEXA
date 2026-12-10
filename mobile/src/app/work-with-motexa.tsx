@@ -10,7 +10,7 @@ import { applicationStatus, providerAccountText, workKindLabel, type WorkKind } 
 import { gType, useGarageTheme } from "../theme/garage";
 
 const KINDS: { kind: WorkKind; path: string; icon: GIconName; en: string; ar: string }[] = [
-  { kind: "MECHANIC", path: "mechanic", icon: "construct-outline", en: "Repairs at your workshop, on site or online.", ar: "إصلاح في ورشتك أو في الموقع أو عن بُعد." },
+  { kind: "MECHANIC", path: "mechanic", icon: "construct-outline", en: "Repairs at your workshop or on site.", ar: "إصلاح في ورشتك أو في الموقع." },
   { kind: "GARAGE", path: "garage", icon: "business-outline", en: "Your garage and its mechanics receive service requests.", ar: "يستقبل كراجك وميكانيكيوه طلبات الخدمة." },
   { kind: "TOW", path: "tow", icon: "car-outline", en: "Receive tow requests for your trucks.", ar: "استقبل طلبات السحب لشاحناتك." },
   { kind: "PARTS", path: "parts", icon: "cube-outline", en: "Sell car parts to MOTEXA customers.", ar: "بِع قطع السيارات لزبائن MOTEXA." },

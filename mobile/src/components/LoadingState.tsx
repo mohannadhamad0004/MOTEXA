@@ -1,11 +1,11 @@
-import {useEffect,useRef} from 'react';
+import { useState,useEffect} from 'react';
 import {Animated,StyleSheet,View} from 'react-native';
 import {useAppearance} from './Appearance';
 import {PanelFill} from './BrandSurfaces';
 import {Text,useReducedMotion} from './MotexaVisual';
 /** Decorative placeholders only; no invented values or accounts. */
 export function LoadingState({label,rows=2}:{label:string;rows?:number}){
- const {dark}=useAppearance(),reduced=useReducedMotion(),opacity=useRef(new Animated.Value(1)).current;
+ const {dark}=useAppearance(),reduced=useReducedMotion(); const [opacity] = useState(() => new Animated.Value(1));
  useEffect(()=>{if(reduced){opacity.setValue(1);return;}const animation=Animated.loop(Animated.sequence([Animated.timing(opacity,{toValue:.48,duration:650,useNativeDriver:true,isInteraction:false}),Animated.timing(opacity,{toValue:1,duration:650,useNativeDriver:true,isInteraction:false})]));animation.start();return()=>{animation.stop();opacity.setValue(1);};},[opacity,reduced]);
  return <View accessible accessibilityRole="progressbar" accessibilityLabel={label} style={styles.container}>
   <Text style={{color:dark?'#DEC3A1':'#62452D',fontSize:13,lineHeight:22}}>{label}</Text>

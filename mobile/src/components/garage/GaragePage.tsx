@@ -1,7 +1,7 @@
 // Page template for every customer screen: page background, safe area, scroll, pull-to-refresh, optional sticky bottom bar.
 // Entrance: a main tab's first visit in the session fades the hero and raises the cards 12 px with a 40 ms stagger; later visits
 // are a quick fade; detail pages fade + rise 8 px. Reduced motion: no movement.
-import { Children, ReactNode, isValidElement, useEffect, useRef, useState } from "react";
+import { Children, ReactNode, isValidElement, useEffect, useState } from "react";
 import { Animated, Easing, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { firstEntry, useReduced } from "../../motion";
@@ -13,7 +13,7 @@ import { gType } from "../../theme/garage";
 type Mode = "first" | "again" | "detail" | "none";
 
 function Rise({ mode, index, children }: { mode: Mode; index: number; children: ReactNode }) {
-  const v = useRef(new Animated.Value(mode === "none" ? 1 : 0)).current;
+  const [v] = useState(() => new Animated.Value(mode === "none" ? 1 : 0));
   useEffect(() => {
     if (mode === "none") return;
     const ms = mode === "first" ? 360 : mode === "detail" ? 240 : 150;

@@ -72,7 +72,7 @@ export type CatalogShopRow = {
 /** One model of the vehicle list (makes -> models -> year range), EN + AR names. */
 /** A model generation ("Corolla E210"); years may overlap with the next one. photoUrl is an /api/cars/... path (CC photo, credited). */
 export type GenerationRow = { id: string; code: string; nameEn: string; nameAr: string; yearFrom: number; yearTo: number; photoUrl: string | null; photoCredit: string | null; photoLicense: string | null; model3dKey: string | null };
-export type VehicleRow = { make: string; makeAr: string; model: string; modelAr: string; yearFrom: number; yearTo: number; generations?: GenerationRow[] };
+export type VehicleRow = { make: string; displayMake?: string; makeAr: string; model: string; modelAr: string; yearFrom: number; yearTo: number; generations?: GenerationRow[] };
 
 /** A vehicle that really appears in the fitment data of visible parts; make / model are the exact strings the parts filter expects. */
 export type CatalogVehicle = { make: string; model: string; yearFrom: number; yearTo: number; partCount: number; /** engine / variant labels shops entered for this vehicle */ trims: string[] };

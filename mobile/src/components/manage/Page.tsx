@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useL } from "../../core/hooks/useL";
 import { areaRoot, crumbsFor, type Crumb } from "../../core/nav/crumbs";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
-import { ErrorState, GButton, GIcon, GText, Note, SkeletonRows, StatusChip, type GIconName } from "../garage";
+import { ErrorState, GButton, GIcon, GText, Note, Sheet, SkeletonRows, StatusChip, type GIconName } from "../garage";
 import { signOut } from "../../core/session/session";
 import { useDocViewer } from "../../features/provider/ui";
 import { ItemActionsMenu, ToastHost, type ItemAction } from "../ItemActionsMenu";
@@ -256,15 +256,17 @@ export function LogOut() {
   const { t } = useL();
   const { row } = useGarageTheme();
   const [confirm, setConfirm] = useState(false);
-  if (!confirm) return <GButton variant="danger" icon="log-out-outline" label={t("Log out", "تسجيل الخروج")} onPress={() => setConfirm(true)} />;
   return (
-    <View style={{ gap: 10 }}>
-      <Note tone="warning" icon="alert-circle-outline">{t("Log out of MOTEXA on this phone?", "تسجيل الخروج من موتكسا على هذا الهاتف؟")}</Note>
-      <View style={[row, { gap: 10 }]}>
+    <>
+      <GButton variant="danger" icon="log-out-outline" label={t("Log out", "تسجيل الخروج")} onPress={() => setConfirm(true)} />
+      <Sheet visible={confirm} title={t("Log out", "????? ??????")} closeLabel={t("Close", "?????")} onClose={() => setConfirm(false)}
+        footer={<View style={[row, { gap: 10 }]}>
         <GButton flex variant="secondary" label={t("Stay", "البقاء")} onPress={() => setConfirm(false)} />
-        <GButton flex variant="danger" label={t("Yes, log out", "نعم، سجّل الخروج")} onPress={() => void signOut()} />
-      </View>
-    </View>
+        <GButton flex variant="danger" label={t("Yes, log out", "نعم، سجّل الخروج")} onPress={() => { setConfirm(false); void signOut(); }} />
+      </View>}>
+        <Note tone="warning" icon="alert-circle-outline">{t("Log out of MOTEXA on this phone?", "تسجيل الخروج من موتكسا على هذا الهاتف؟")}</Note>
+      </Sheet>
+    </>
   );
 }
 

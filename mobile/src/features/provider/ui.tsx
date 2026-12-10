@@ -5,7 +5,8 @@ import { Image } from "expo-image";
 import * as Sharing from "expo-sharing";
 import { File, Paths } from "expo-file-system";
 import { ReactNode, useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Platform, Pressable, SafeAreaView, View } from "react-native";
+import { ActivityIndicator, Modal, Platform, Pressable, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { GText as Text, Note } from "../../components/garage";
@@ -144,12 +145,12 @@ export function useDocViewer() {
     (d: { uri: string; label: string; mimeType: string }) => {
       setNote(null);
       if (d.mimeType === "application/pdf") {
-        openPdf(d.uri, m.t).catch((e) => setNote(e instanceof Error ? e.message : m.t("Could not open this document.", "تعذّر فتح هذا المستند.")));
+        openPdf(d.uri, t).catch((e) => setNote(e instanceof Error ? e.message : t("Could not open this document.", "تعذّر فتح هذا المستند.")));
         return;
       }
       setDoc(d);
     },
-    [m.t],
+    [t],
   );
   useEffect(() => {
     let alive = true;

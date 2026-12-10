@@ -38,7 +38,7 @@ export function CarPreview() {
   return (
     <Tap label={t("See your car in 3D", "شاهد سيارتك ثلاثية الأبعاد")} onPress={() => router.push("/customer/car3d")} style={[row, { alignItems: "center", gap: 12, padding: 10, borderRadius: gShape.cardLg, backgroundColor: g.card }, shadow(1)]}>
       <View pointerEvents="none" style={{ width: 128, height: 96, borderRadius: gShape.small, overflow: "hidden" }}>
-        <Car3DView model={model} color={car.color ?? DEFAULT_COLOR} bg={g.cardSoft} style={{ flex: 1 }} />
+        <Car3DView thumbnail model={model} color={car.color ?? DEFAULT_COLOR} bg={g.cardSoft} style={{ flex: 1 }} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <GText style={[gType.label, { fontWeight: "800" }, align]}>{t("See your car in 3D", "شاهد سيارتك ثلاثية الأبعاد")}</GText>

@@ -245,12 +245,12 @@ export function useForegroundLocationWatch({
   const [fix, setFix] = useState<LocationFix | null>(initialFix);
   const [issue, setIssue] = useState<LocationIssue | null>(null);
   const [shown, setShown] = useState<MessagePair | null>(null);
-  const [clock, setClock] = useState(Date.now());
+  const [clock, setClock] = useState(Date.now);
   const message = shown ? t(shown[0], shown[1]) : null;
 
   useEffect(() => {
     setFix(initialFix ?? null);
-  }, [initialFix?.timestamp, restartKey]);
+  }, [initialFix, restartKey]);
 
   useFocusEffect(
     useCallback(() => {

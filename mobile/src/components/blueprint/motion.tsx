@@ -55,11 +55,11 @@ export function Press({ style, children, onPressIn, onPressOut, ...p }: Omit<Pre
       accessibilityRole="button"
       {...p}
       onPressIn={(e) => {
-        if (!reduced) s.value = withTiming(M.press, { duration: M.feedback, easing: ease });
+        if (!reduced) s.set(withTiming(M.press, { duration: M.feedback, easing: ease }));
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        s.value = withTiming(1, { duration: M.feedback, easing: ease });
+        s.set(withTiming(1, { duration: M.feedback, easing: ease }));
         onPressOut?.(e);
       }}
       style={[style, a]}

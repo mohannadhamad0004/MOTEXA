@@ -1,3 +1,4 @@
+import { TEST_API_URL } from "./test-api.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
@@ -8,7 +9,7 @@ import { changeSuspension } from "../src/services/provider-suspension.js";
 import { closeSuspendedOffers, sweepOffers } from "../src/services/tow-offers.js";
 import { isPublic3DAsset } from "../src/services/vehicle3d-public-assets.js";
 
-const api = process.env.API_URL!;
+const api = TEST_API_URL;
 const tag = randomUUID();
 const users: string[] = [];
 const records: string[] = [];

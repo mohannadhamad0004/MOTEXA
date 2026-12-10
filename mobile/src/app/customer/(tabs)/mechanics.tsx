@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useLayoutEffect } from "react";
 import { View } from "react-native";
 import { Card, Chip, EmptyState, ErrorState, GaragePage, HeroLayout, GButton, GIcon, GText, IconButton, Note, OptionSheet, Rail, SearchBar, SkeletonRows, StatusChip, Tabs, Tap } from "../../../components/garage";
 import { CITIES, cityLabel } from "../../../core/constants/cities";
@@ -141,7 +141,7 @@ export default function CustomerMechanics() {
   );
   // `run` changes with `page`; the effect must only react to the filters, so it keeps its own reference.
   const runRef = useRef(run);
-  runRef.current = run;
+  useLayoutEffect(() => { runRef.current = run; }, [run]);
   useEffect(() => {
     const h = setTimeout(() => runRef.current("replace"), 350);
     return () => clearTimeout(h);
@@ -151,7 +151,7 @@ export default function CustomerMechanics() {
     mechanicCatalog.skills().then((s) => setCounts(Object.fromEntries(s.map((x) => [x.key, x.count])))).catch(() => setCounts({}));
   }, []);
 
-  const useMyLocation = async () => {
+  const locateMe = async () => {
     const p = await loc.locate();
     if (p) setMe(p);
     return p;
@@ -196,7 +196,7 @@ export default function CustomerMechanics() {
             line,
             action: me
               ? { kind: "toggle", on: true, icon: "navigate", label: t("Near you", "بالقرب منك"), onPress: forgetLocation }
-              : { kind: "toggle", on: false, icon: "navigate-outline", label: t("Use my location", "استخدم موقعي"), busy: loc.locating, onPress: () => void useMyLocation() },
+              : { kind: "toggle", on: false, icon: "navigate-outline", label: t("Use my location", "استخدم موقعي"), busy: loc.locating, onPress: () => void locateMe() },
           }}
         />
       }
@@ -298,7 +298,7 @@ export default function CustomerMechanics() {
               if (me) {
                 forgetLocation();
                 setCityOpen(false);
-              } else if (await useMyLocation()) setCityOpen(false);
+              } else if (await locateMe()) setCityOpen(false);
             }}
           />
         }

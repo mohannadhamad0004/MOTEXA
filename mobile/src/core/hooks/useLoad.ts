@@ -1,5 +1,5 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 /**
  * Loads on focus and whenever `deps` change. Only the newest load may write state: an older response, or one that
@@ -12,14 +12,19 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], pollMs?: numbe
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const generation = useRef(0);
+  const active = useRef<number | null>(null);
+  const focused = useRef(false);
+  const request = useRef(fn);
+  const previousDeps = useRef(deps);
   const run = useCallback((silent: boolean) => {
-    // A silent read does not supersede a visible load, but a visible load (or blur) supersedes it.
-    const mine = silent ? generation.current : ++generation.current;
+    if (silent && active.current !== null) return Promise.resolve();
+    const mine = ++generation.current;
+    active.current = mine;
     if (!silent) {
       setLoading(true);
       setError(null);
     }
-    return fn()
+    return Promise.resolve().then(request.current)
       .then((d) => {
         if (mine !== generation.current) return;
         setData(d);
@@ -29,18 +34,28 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], pollMs?: numbe
         if (mine === generation.current && !silent) setError(e?.message ?? "Error");
       })
       .finally(() => {
+        if (active.current === mine) active.current = null;
         if (mine === generation.current && !silent) setLoading(false);
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, []);
   const reload = useCallback(() => run(false), [run]);
+  useLayoutEffect(() => {
+    request.current = fn;
+    const previous = previousDeps.current;
+    if (previous.length === deps.length && deps.every((item, index) => Object.is(item, previous[index]))) return;
+    previousDeps.current = deps;
+    if (focused.current) void reload();
+  });
   // Reload whenever the screen regains focus so lists reflect edits made on a pushed screen.
   useFocusEffect(
     useCallback(() => {
-      reload();
+      focused.current = true;
+      void reload();
       const timer = pollMs ? setInterval(() => run(true), pollMs) : null;
       return () => {
         generation.current++;
+        active.current = null;
+        focused.current = false;
         if (timer) clearInterval(timer);
       };
     }, [reload, run, pollMs])

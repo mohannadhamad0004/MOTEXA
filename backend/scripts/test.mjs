@@ -8,7 +8,11 @@
 import 'dotenv/config';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { cp, lstat, mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises';
+import { once } from 'node:events';
 import { createServer } from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
 const dev = new URL(process.env.DATABASE_URL ?? '');
@@ -18,23 +22,40 @@ const dbOf = u => decodeURIComponent(u.pathname.slice(1));
 const devDb = dbOf(dev), testDb = dbOf(test);
 if (!/^[a-z0-9_]+_test$/.test(testDb) || testDb === devDb) { console.error(`Refusing to run: the test database must be a separate *_test database (got "${testDb}").`); process.exit(1); }
 const q = s => '"' + s.replaceAll('"', '""') + '"';
+const clientFor = (url, expected, options) => {
+  const client = new pg.Client({ connectionString: url.href, ...options });
+  if (client.database !== expected) throw new Error('Database URL parameters override the requested database.');
+  return client;
+};
+const verifyDatabase = async (client, expected) => {
+  const { rows: [identity] } = await client.query('SELECT current_database() AS name');
+  if (identity.name !== expected) throw new Error('Connected to an unexpected database.');
+};
 
 // 1) fresh test database
 const admin = new URL(test.href); admin.pathname = '/postgres';
-const root = new pg.Client({ connectionString: admin.href }); await root.connect();
+const root = clientFor(admin, 'postgres');
+const to = clientFor(test, testDb);
+const from = clientFor(dev, devDb, { options: '-c default_transaction_read_only=on' });
+await root.connect();
+await verifyDatabase(root, 'postgres');
 await root.query(`DROP DATABASE IF EXISTS ${q(testDb)} WITH (FORCE)`);
 await root.query(`CREATE DATABASE ${q(testDb)}`);
 await root.end();
+await to.connect();
+await verifyDatabase(to, testDb);
 
 // 2) schema from the migrations (same as every other environment)
-const env = { ...process.env, NODE_ENV: 'test', DATABASE_URL: test.href };
+const env = { ...process.env, NODE_ENV: 'test', DATABASE_URL: test.href, MOTEXA_TEST_RUN: '1' };
 const migrate = spawnSync('npx prisma migrate deploy', { env, stdio: 'inherit', shell: true });
 if (migrate.status !== 0) { console.error('prisma migrate deploy failed on the test database.'); process.exit(1); }
 
 // 3) read-only copy of the dev rows (FK / trigger checks off while loading)
-const from = new pg.Client({ connectionString: dev.href }), to = new pg.Client({ connectionString: test.href });
-await from.connect(); await to.connect();
+await from.connect();
 await from.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+await verifyDatabase(from, devDb);
+const { rows: [source] } = await from.query('SHOW transaction_read_only');
+if (source.transaction_read_only !== 'on') throw new Error('Development snapshot connection must be read only.');
 // RateLimit = runtime counters (login / signup), not data: the tests start with none
 const { rows: tables } = await from.query("SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('_prisma_migrations', 'RateLimit') ORDER BY tablename");
 await to.query("SET session_replication_role = replica");
@@ -60,17 +81,64 @@ const devPort = Number(process.env.PORT) || 5000;
 const port = await new Promise(res => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 const childEnv = { ...env, OTP_HASH_SECRET: randomBytes(32).toString('hex'), JWT_SECRET: randomBytes(32).toString('hex'), VEHICLE3D_MODE: 'mock',
   MESHY_ALLOW_PAID_GENERATION: '0', MESHY_API_KEY: '', SKETCHFAB_API_TOKEN: '', LAHZA_SECRET_KEY: '', LAHZA_CURRENCY: '', LAHZA_CALLBACK_URL: '',
-  API_URL: `http://127.0.0.1:${port}/api`, MOTEXA_DEV_PORT: String(devPort) };
-const cwd = new URL('../', import.meta.url);
-const server = spawn(process.execPath, ['--import', './scripts/register-typescript.mjs', '--import', './scripts/test-no-paid-provider.mjs', 'src/server.ts'],
-  { cwd, env: { ...childEnv, PORT: String(port) }, stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true });
-let up = false;
-for (let i = 0; i < 120 && !up; i++) { try { up = (await fetch(`http://127.0.0.1:${port}/api/health`)).ok; } catch { await new Promise(r => setTimeout(r, 500)); } }
-if (!up) { server.kill(); console.error('The test backend did not start.'); process.exit(1); }
-console.log(`Test backend on :${port} (dev port :${devPort} is blocked for tests).`);
+  API_URL: `http://127.0.0.1:${port}/api`, MOTEXA_DEV_PORT: String(devPort), MECHANIC_DOCUMENT_DIR: '.private/mechanic-documents',
+  SMTP_HOST: '', RESEND_API_KEY: '' };
 
-// 5) the tests: serial (shared fixtures), no provider keys, live provider hosts and the dev server blocked
+// Copy mutable fixture inputs so tests and the test API never write into the live asset tree.
+const repo = await realpath(fileURLToPath(new URL('../../', import.meta.url)));
+const privateDir = path.join(repo, '.private');
+await mkdir(privateDir, { recursive: true });
+if (await realpath(privateDir) !== privateDir) throw new Error('The test workspace must be inside the repository.');
+const stage = await mkdtemp(path.join(privateDir, 'backend-suite-'));
+const requiredInputs = ['backend/src', 'backend/tests', 'backend/scripts', 'backend/package.json', 'backend/tsconfig.json', 'backend/prisma',
+  'backend/public', 'docs/3d', '3d-source/_batch.json', 'mobile/src', 'mobile/package.json'];
+const optionalInputs = ['backend/storage/vehicle3d', 'backend/storage/provider-files', 'backend/storage/mechanic-documents',
+  '.private/three-r160', '3d-source/audit/vehicle-model-audit.json', '3d-source/audit/stage-a/before.json', '3d-source/qa-standins',
+  '3d-source/accessory-photos/test', '3d-source/rims/bbs-rs16'];
+const cwd = path.join(stage, 'backend');
 const files = process.argv.slice(2);
-const child = spawn(process.execPath, ['--import', './scripts/register-typescript.mjs', '--import', './scripts/test-no-paid-provider.mjs', '--test', '--test-concurrency=1',
-  ...(files.length ? files : ['tests/*.test.ts', 'tests/*.test.mjs'])], { cwd, stdio: 'inherit', windowsHide: true, env: childEnv });
-child.on('close', code => { server.kill(); process.exitCode = code ?? 1; });
+let server;
+try {
+  if (files.some(file => !/^tests[\\/][a-z0-9_-]+\.test\.(?:ts|mjs)$/i.test(file))) throw new Error('Pass a test file under backend/tests.');
+  for (const name of [...requiredInputs, ...optionalInputs]) {
+    const source = path.join(repo, name);
+    if (optionalInputs.includes(name) && !(await lstat(source).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    }))) continue;
+    await cp(source, path.join(stage, name), { recursive: true, dereference: true });
+  }
+  for (const name of ['backend/node_modules', 'mobile/node_modules/@playwright/test', 'mobile/node_modules/playwright',
+    'mobile/node_modules/playwright-core', 'mobile/node_modules/typescript']) {
+    const source = path.join(repo, name);
+    const target = path.join(stage, name);
+    await mkdir(path.dirname(target), { recursive: true });
+    try {
+      await symlink(source, target, process.platform === 'win32' ? 'junction' : 'dir');
+    } catch (error) {
+      if (!['EPERM', 'EACCES', 'ENOTSUP'].includes(error.code)) throw error;
+      await cp(source, target, { recursive: true, dereference: true });
+    }
+  }
+  const imports = ['--import', './scripts/register-typescript.mjs', '--import', './scripts/test-no-paid-provider.mjs'];
+  server = spawn(process.execPath, [...imports, 'src/server.ts'],
+    { cwd, env: { ...childEnv, PORT: String(port) }, stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true });
+  let up = false;
+  for (let i = 0; i < 120 && !up && server.exitCode === null; i++) {
+    try { up = (await fetch(`http://127.0.0.1:${port}/api/health`)).ok; } catch { /* Wait for the isolated API to start. */ }
+    if (!up) await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  if (!up) throw new Error('The test backend did not start.');
+  console.log(`Test backend on :${port} (development ports blocked, asset writes isolated).`);
+  const child = spawn(process.execPath, [...imports, '--test', '--test-concurrency=1',
+    ...(files.length ? files : ['tests/*.test.ts', 'tests/*.test.mjs'])], { cwd, stdio: 'inherit', windowsHide: true, env: childEnv });
+  const [code] = await once(child, 'close');
+  process.exitCode = code ?? 1;
+} finally {
+  if (server && server.exitCode === null && server.signalCode === null) {
+    const closed = once(server, 'close');
+    server.kill();
+    await closed;
+  }
+  if (path.dirname(await realpath(stage)) === privateDir) await rm(stage, { recursive: true, force: true, maxRetries: 3 });
+}

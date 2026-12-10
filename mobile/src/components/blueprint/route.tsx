@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 import { ease, M, useReduced } from "../../motion";
@@ -17,12 +17,12 @@ export type NodeState = "done" | "now" | "next" | "failed";
 export type Tone = "brand" | "success" | "danger";
 
 function usePrev<T>(v: T): T | undefined {
-  const r = useRef<T>(undefined);
-  const prev = r.current;
-  useEffect(() => {
-    r.current = v;
-  });
-  return prev;
+  const [snapshot, setSnapshot] = useState<{ current: T; previous?: T }>({ current: v });
+  if (!Object.is(v, snapshot.current)) {
+    setSnapshot({ current: v, previous: snapshot.current });
+    return snapshot.current;
+  }
+  return snapshot.previous;
 }
 
 /** Dashed track with a solid fill that grows (or shrinks) when `filled` changes. */
@@ -59,13 +59,9 @@ function Node({ size, state, color, delay, dot }: { size: number; state: NodeSta
   const { c } = useTheme();
   const reduced = useReduced();
   const prev = usePrev(state);
-  const first = useRef(true);
   const sc = useSharedValue(1);
   const ring = useSharedValue(0);
-  const arrived = !first.current && prev !== undefined && prev !== state && (state === "now" || state === "failed" || (state === "done" && prev === "next"));
-  useEffect(() => {
-    first.current = false;
-  }, []);
+  const arrived = prev !== undefined && prev !== state && (state === "now" || state === "failed" || (state === "done" && prev === "next"));
   useEffect(() => {
     if (!arrived || reduced) return;
     sc.value = withDelay(delay, withSequence(withTiming(0.8, { duration: 0 }), withTiming(1.08, { duration: 130, easing: ease }), withTiming(1, { duration: 90, easing: ease })));

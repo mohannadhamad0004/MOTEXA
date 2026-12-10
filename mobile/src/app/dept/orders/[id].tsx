@@ -76,7 +76,7 @@ export default function AdminOrderDetail() {
                     <GText style={[gType.caption, { fontWeight: "800", color: m.from === "SYSTEM" ? g.soft : g.ink }]}>{m.from === "SYSTEM" ? "MOTEXA" : m.from === "PROVIDER" ? t("Shop", "المتجر") : t("Customer", "الزبون")}</GText>
                     <GText soft style={[gType.tiny, { writingDirection: "ltr" }]}>{fmtDateTime(m.at)}</GText>
                   </View>
-                  <GText style={[gType.bodySm, align]}>{bi(isArabic, m.body)}</GText>
+                  <GText style={[gType.bodySm, align]}>{m.from === "SYSTEM" ? bi(isArabic, m.body) : m.body}</GText>
                 </View>
               ))}
             </Card>

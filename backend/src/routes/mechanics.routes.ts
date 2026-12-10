@@ -21,6 +21,7 @@ import {
   requireVerifiedMechanic,
 } from "../services/mechanic-policy.js";
 import { approvalBlocked, promoteApplicant } from "../services/applications.js";
+import { notify } from "../services/provider-onboarding.js";
 
 const router = Router(),
   privateRoot = path.resolve(
@@ -292,13 +293,9 @@ router.post("/me/submit", async (req, res) => {
       "MECHANIC_SUBMITTED",
       "Submitted for professional review",
     );
-    await tx.notification.create({
-      data: {
-        userId,
-        title: "Application submitted",
-        body: "Your mechanic application is under review. You cannot receive services until it is approved.",
-      },
-    });
+    await notify([userId], ["Application submitted", "تم إرسال الطلب"],
+      ["Your mechanic application is under review. You cannot receive services until it is approved.",
+        "طلب الميكانيكي قيد المراجعة. يمكنك استقبال الطلبات بعد الموافقة عليه."], tx);
   });
   res.json({ success: true, profile: await view(userId) });
 });
@@ -508,24 +505,15 @@ router.post("/admin/:userId/decision", reviewer, async (req, res) => {
     });
     await event(tx, res.locals.authUser.id, p.id, "MECHANIC_" + action, notes);
     if (action === "APPROVE") await promoteApplicant(tx, p.userId, "MECHANIC", res.locals.authUser.id);
-    await tx.notification.create({
-      data: {
-        userId: p.userId,
-        title:
-          status === "VERIFIED"
-            ? "Mechanic account approved"
-            : status === "NEEDS_COMPLETION"
-              ? "Application needs completion"
-              : status === "SUSPENDED"
-                ? "Mechanic services suspended"
-                : "Application decision",
-        body:
-          notes ||
-          (status === "VERIFIED"
-            ? "Your professional application is approved."
-            : "Your application status has changed."),
-      },
-    });
+    const title: [string, string] = status === "VERIFIED"
+      ? ["Mechanic account approved", "تمت الموافقة على حساب الميكانيكي"]
+      : status === "NEEDS_COMPLETION" ? ["Application needs completion", "يجب استكمال الطلب"]
+      : status === "SUSPENDED" ? ["Mechanic services suspended", "تم تعليق خدمات الميكانيكي"]
+      : ["Application decision", "قرار بشأن الطلب"];
+    const body: [string, string] = notes ? [notes, notes] : status === "VERIFIED"
+      ? ["Your professional application is approved.", "تمت الموافقة على طلبك المهني."]
+      : ["Your application status has changed.", "تغيّرت حالة طلبك."];
+    await notify([p.userId], title, body, tx);
   });
   res.json({ success: true, profile: await view(String(req.params.userId)) });
 });

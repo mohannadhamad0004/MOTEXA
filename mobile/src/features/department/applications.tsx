@@ -1,3 +1,4 @@
+import { bi } from "../provider/labels";
 // Provider applications in /dept (tow companies, parts shops and garages): the Messages tab (Inbox), one thread with an applicant, and the one
 // review route (company / shop = application review, truck = the truck review).
 import { Href, router } from "expo-router";
@@ -35,7 +36,7 @@ export function DeptMessages() {
       filters={kind ? <FilterChips value={show} onChange={setShow} filters={[{ key: "ALL", label: t("All", "الكل"), count: all.length }, { key: "UNREAD", label: t("Unread", "غير مقروءة"), count: all.filter(x => x.unread > 0).length }]} /> : undefined}
       items={rows} keyOf={x => x.id} rowHeight={72}
       renderItem={x => <ThreadRow name={x.name} at={x.at} unread={x.unread} onPress={() => go(`/dept/thread/${kind}/${x.id}`)} status={<GStatusChip {...appStatus(x.status, t)} />}
-        last={`${x.lastFrom === "ADMIN" ? t("You: ", "أنت: ") : ""}${(x.last.split("||")[isArabic && x.last.includes("||") ? 1 : 0] ?? "").trim()}`} />}
+        last={`${x.lastFrom === "ADMIN" ? t("You: ", "أنت: ") : ""}${x.lastFrom === "SYSTEM" ? bi(isArabic, x.last) : x.last}`} />}
       loading={!!kind && !state.data && !state.error} error={state.error} onRetry={() => void state.reload()}
       empty={{ text: !kind ? t("Mechanic applications are handled in the Requests tab.", "تُعالج طلبات الميكانيكيين في تبويب الطلبات.") : q || show !== "ALL" ? t("No conversation matches.", "لا توجد محادثة مطابقة.") : t("No conversations yet. A conversation starts when an owner submits or writes to you.", "لا توجد محادثات بعد. تبدأ المحادثة عند إرسال المالك طلبه أو مراسلتك.") }}
       onRefresh={() => void state.reload()} refreshing={false}

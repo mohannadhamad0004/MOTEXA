@@ -1,3 +1,4 @@
+import { TEST_API_URL } from "./test-api.mjs";
 // Auth redesign stage C (docs/agents/AUTH-REDESIGN.md): where accounts get their role.
 // 1. Source scan: a user write (prisma / tx / db .user.create|createMany|update|updateMany|upsert, or a nested `user: { create }`) that
 //    sets `role` to anything but the literal "CUSTOMER" must be in ALLOWED (file -> the role values it may write). Signup only ever
@@ -8,7 +9,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-const API = process.env.API_URL || 'http://127.0.0.1:5000/api';
+const API = TEST_API_URL;
 
 /** file (relative to backend/, "/" separators; a trailing "/" = a whole folder) -> role values it may write ("*" = any). */
 const ALLOWED = {

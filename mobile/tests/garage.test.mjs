@@ -82,6 +82,25 @@ test('successful add followed by failed refresh remains recorded and cannot dupl
   await h.store.add({make:'Kia',model:'Niro',year:2021}); assert.equal(h.store.getSnapshot().garageCars.length,1);
   await assert.rejects(h.store.add({make:'Kia',model:'Niro',year:2021}),/ALREADY_SAVED/);
 });
+test('save acknowledges the write while the Garage refresh is still pending', async () => {
+  const h = harness([]);
+  await h.store.hydrate('u');
+  const refresh = deferred();
+  const acknowledged = deferred();
+  h.api.getGarage = () => refresh.promise;
+  const input = { make: 'Kia', model: 'Niro', year: 2021 };
+  const saving = h.store.add(input, acknowledged.resolve);
+
+  await acknowledged.promise;
+  assert.equal(h.store.getSnapshot().loading, true);
+  assert.equal(h.store.getSnapshot().garageCars.length, 1);
+  await assert.rejects(h.store.add(input), /BUSY/);
+
+  refresh.resolve([car('new-1', true, input)]);
+  await saving;
+  assert.equal(h.store.getSnapshot().busy, false);
+  assert.equal(h.creates(), 1);
+});
 test('activation persists into a fresh store and selecting current car signals Parts to end a preview',async()=>{
   const h=harness(); await h.store.hydrate('u'); await h.store.activate('b');
   const restored=createGarageStore(h.api); await restored.hydrate('u'); assert.equal(restored.getSnapshot().activeCar.id,'b');

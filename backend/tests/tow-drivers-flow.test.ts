@@ -1,3 +1,4 @@
+import { TEST_API_URL } from "./test-api.mjs";
 // STEP DRIVERS, phases 1-2, end to end over HTTP against the dev backend on :5000 (skipped when it is not running):
 // company adds a driver (photo + licence) -> tow admin approves -> driver is FREE -> customer sees the card -> requests him -> driver
 // accepts -> strict steps -> chat -> completed -> customer rates -> ratings update. Also: permissions, validation, privacy.
@@ -9,7 +10,7 @@ import sharp from "sharp";
 import { prisma } from "../src/prisma.js";
 import { removeStoredFile } from "../src/uploads/providerFiles.js";
 
-const API = process.env.API_URL || "http://127.0.0.1:5000/api";
+const API = TEST_API_URL;
 const PASS = "Motexa-Dev-1234!";
 const tag = `d${Date.now()}`;
 let up = false;
@@ -66,7 +67,7 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-const T = (name: string, fn: () => Promise<void>) => test(name, async (t) => { if (!up) return t.skip("backend not running on :5000"); await fn(); });
+const T = (name: string, fn: () => Promise<void>) => test(name, async (t) => { if (!up) return t.skip("isolated test API unavailable"); await fn(); });
 const driverBody = (over: any = {}) => ({ fullName: "Sami Khalil Driver", email: `${tag}.drv@motexa.test`, phone: "0599222333", licenceNumber: "LIC-4455", licencePhoto: { dataBase64: b64(jpeg), name: "l.jpg" }, photo: { dataBase64: b64(webp), name: "p.webp" }, truckId: undefined as any, ...over });
 
 T("the old failure: a 300 KB body is refused by the 16 kb JSON limit that still guards small routes", async () => {

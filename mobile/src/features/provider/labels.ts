@@ -5,8 +5,13 @@ export type T = (en: string, ar: string) => string;
 
 /** Server texts that carry both languages are stored as "English||العربية". */
 export const bi = (ar: boolean, v: string) => {
-  const [en, a] = v.split("||");
-  return ar && a ? a : en;
+  const divider = v.indexOf("||");
+  if (divider < 0) return v;
+  const midpoint = (v.length - 2) / 2;
+  if (Number.isInteger(midpoint) && v.slice(midpoint, midpoint + 2) === "||" &&
+      v.slice(0, midpoint) === v.slice(midpoint + 2)) return v.slice(0, midpoint);
+  const en = v.slice(0, divider);
+  return ar ? v.slice(divider + 2) || en : en;
 };
 
 const DOC: Record<string, [string, string]> = {

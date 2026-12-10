@@ -317,6 +317,8 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   const [inset, setInset] = useState(0);
   const [topH, setTopH] = useState(0);
   const [focus, setFocus] = useState<{ lat: number; lng: number; key: string; zoom?: number } | null>(null);
+  const [dirId, setDirId] = useState<string | null>(null);
+  const [wantNearest, setWantNearest] = useState(false);
   const [mapCity, setMapCity] = useState<string | null>(null);
   const [req, setReq] = useState<Req | null>(null);
   const [reqProvider, setReqProvider] = useState<Provider | null>(null);
@@ -407,7 +409,6 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
     return () => clearTimeout(h);
   }, [searching]);
   // "Nearest": the closest matching provider (tow: one with a free truck first), once distances are known
-  const [wantNearest, setWantNearest] = useState(false);
   const nearest = () => {
     setSearching(true);
     if (!me || !live.fresh) loc.locate().then((p) => {
@@ -520,7 +521,6 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   const { route, loading: routing } = useRoute(step === "route" ? reqId : null, pickupPoint, toPoint);
 
   // ---- directions to a shop, inside MOTEXA: your location (asked once if needed) -> road route (straight line if the router fails) ----
-  const [dirId, setDirId] = useState<string | null>(null);
   const [dirStartKey, setDirStartKey] = useState("");
   const [dirBusy, setDirBusy] = useState(false);
   const [dirDenied, setDirDenied] = useState(false);

@@ -9,13 +9,13 @@ import { useTheme } from "../../theme/useTheme";
 /** Entering / exiting props that skip the very first mount, so nothing animates on first render. */
 function useFades() {
   const reduced = useReduced();
-  const mounted = useRef(false);
+  const [mounted, setMounted] = useState(false);
   useEffect(() => {
-    mounted.current = true;
+    setMounted(true);
   }, []);
   const ms = reduced ? M.reduced : M.chip;
   return {
-    entering: mounted.current ? FadeIn.duration(ms) : undefined,
+    entering: mounted ? FadeIn.duration(ms) : undefined,
     exiting: FadeOut.duration(reduced ? M.reduced : closeMs(M.chip)),
   };
 }

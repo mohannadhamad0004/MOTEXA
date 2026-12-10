@@ -1,3 +1,4 @@
+import { bi } from "../provider/labels";
 // /mechanic (docs/guide/10-ui-system.md). While applying the application is a Form step flow (Professional profile · Service options ·
 // Documents · Review and submit; Back + Save and continue / Submit in the sticky footer, "Save draft and close" in ⋮, "Discard
 // changes?" on leave). Otherwise a Dashboard: Mo hero with the ONE action (Continue verification / Open requests), the requests
@@ -52,15 +53,15 @@ export default function MechanicHome() {
   const { t } = useL();
   const duty = useLoad(() => (customer ? Promise.resolve(null) : mechanicDuty.get()), [customer], 30_000);
   // only the first read shows a skeleton: a later focus reload must not unmount the independent home (and its unsaved form)
-  const settled = useRef(false);
-  if (!duty.loading) settled.current = true;
-  if (!settled.current) return <Page title={t("Mechanic", "ميكانيكي")} back={false}><SkeletonRows count={5} /></Page>;
+  const [settled, setSettled] = useState(false);
+  useEffect(() => { if (!duty.loading) setSettled(true); }, [duty.loading]);
+  if (!settled && duty.loading) return <Page title={t("Mechanic", "ميكانيكي")} back={false}><SkeletonRows count={5} /></Page>;
   return duty.data ? <GarageMechanicHome duty={duty.data} reload={duty.reload} /> : <IndependentHome />;
 }
 
 function IndependentHome() {
   const customer = useSessionUser().role === "CUSTOMER"; // Work with MOTEXA applicant: still a customer account until approval
-  const { t } = useL();
+  const { t, isArabic } = useL();
   const { g, align } = useGarageTheme();
   const [profile, setProfile] = useState<MechanicProfile | null>(null), [form, setForm] = useState<Form | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [message, setMessage] = useState("");
@@ -220,8 +221,8 @@ function IndependentHome() {
         <Block title={t("Notifications", "الإشعارات")}>
           {notices.map((n, i) => (
             <View key={n.id} style={{ paddingVertical: 10, gap: 4, borderTopWidth: i ? 1 : 0, borderTopColor: g.line }}>
-              <GText style={[gType.label, align, { fontWeight: "700" }]}>{n.title}</GText>
-              <GText soft style={[gType.bodySm, align]}>{n.body}</GText>
+              <GText style={[gType.label, align, { fontWeight: "700" }]}>{bi(isArabic, n.title)}</GText>
+              <GText soft style={[gType.bodySm, align]}>{bi(isArabic, n.body)}</GText>
               <GText soft style={[gType.tiny, align]}>{fmtDateTime(n.createdAt)}</GText>
               {!n.readAt ? <GButton variant="ghost" icon="checkmark-done-outline" label={t("Mark as read", "تعليم كمقروء")} disabled={busy}
                 onPress={() => void run(async () => { await mechanicApi("/api/mechanics/notifications/" + n.id + "/read", "POST", {}); await refresh(); })} /> : null}

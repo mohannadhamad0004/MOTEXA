@@ -1,6 +1,7 @@
+import { TEST_API_URL } from "./test-api.mjs";
 // E-03 refresh tokens + login security, over HTTP on the npm-test backend (dev seed account customer@motexa.test).
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-const API = process.env.API_URL || 'http://127.0.0.1:5000/api', PASS = 'Motexa-Dev-1234!', EMAIL = 'customer@motexa.test';
+const API = TEST_API_URL, PASS = 'Motexa-Dev-1234!', EMAIL = 'customer@motexa.test';
 const post = async (path, body, ip) => { const r = await fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(ip ? { 'x-test-ip': ip } : {}) }, body: JSON.stringify(body) }); return { status: r.status, data: await r.json().catch(() => null) }; };
 const me = async (t) => (await fetch(API + '/auth/me', { headers: { authorization: 'Bearer ' + t } })).status;
 const login = () => post('/auth/login', { email: EMAIL, password: PASS });

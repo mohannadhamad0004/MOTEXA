@@ -229,12 +229,12 @@ export function Chip({
   const reduced = useReduced();
   const p = useSharedValue(on ? 1 : 0);
   const [ink, setInk] = useState(on);
-  const mounted = useRef(false);
+  const [mounted, setMounted] = useState(false);
   useEffect(() => {
     p.value = withTiming(on ? 1 : 0, { duration: reduced ? M.reduced : M.chip, easing: ease });
     // the label colour flips half-way through the fill
     const id = setTimeout(() => setInk(on), reduced ? 0 : M.chip / 2);
-    mounted.current = true;
+    setMounted(true);
     return () => clearTimeout(id);
   }, [on, reduced, p]);
   const { field, btn, line } = c; // strings only: the worklet must not capture the whole theme
@@ -255,7 +255,7 @@ export function Chip({
         ] as never
       }
     >
-      {check && on ? <InspectionCheck size={14} color={fg} animate={mounted.current} /> : null}
+      {check && on ? <InspectionCheck size={14} color={fg} animate={mounted} /> : null}
       {icon && !(check && on) ? <Icon name={icon} size={16} color={fg} /> : null}
       <Text numberOfLines={1} style={{ flexShrink: 1, color: fg, fontSize: 13, fontWeight: "600" }}>
         {label}

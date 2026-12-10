@@ -1,3 +1,4 @@
+import { TEST_API_URL } from "./test-api.mjs";
 // Garages + live locations (docs/agents/RUN-LOG.md, mechanics like tow). Own fixtures, removed afterwards (audit rows stay):
 //  1. only an APPROVED garage owner adds a mechanic, and only to his own garage; the new MECHANIC login stays PENDING (no Online switch,
 //     not listed to customers) until a mechanics admin approves it; an existing account can never become a garage mechanic (one or the other)
@@ -13,7 +14,7 @@ import jwt from 'jsonwebtoken';
 import sharp from 'sharp';
 import { prisma } from '../src/prisma.js';
 import { removeStoredFile } from '../src/uploads/providerFiles.js';
-const API = process.env.API_URL || 'http://127.0.0.1:5000/api';
+const API = TEST_API_URL;
 const call = async (tok, method, path, body) => {
   const r = await fetch(API + path, { method, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: body ? JSON.stringify(body) : undefined });
   let data = null; try { data = await r.json(); } catch { /* empty */ }

@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useMemo, useRef } from "react";
+import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { PanResponder, ScrollView, View, useWindowDimensions } from "react-native";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { ease, M, useReduced } from "../../motion";
@@ -45,21 +45,15 @@ export function MapPanel({
   const reduced = useReduced();
   // the sheet springs to its height (no bounce); reduced motion: a 150 ms fade of the height change
   const h = useSharedValue(target);
-  const sheetStyle = useAnimatedStyle(() => ({ height: h.value }));
-  const settle = (to: number) => {
-    h.value = reduced ? withTiming(to, { duration: M.reduced, easing: ease }) : withSpring(to, M.spring);
-  };
-  const latest = useRef({ collapsedH, expandedH, snap, onSnap, target, reduced });
-  latest.current = { collapsedH, expandedH, snap, onSnap, target, reduced };
+  const sheetStyle = useAnimatedStyle(() => ({ height: h.get() }));
+  const latest = useRef({ collapsedH, expandedH, snap, onSnap, reduced });
+  useLayoutEffect(() => {
+    latest.current = { collapsedH, expandedH, snap, onSnap, reduced };
+  }, [collapsedH, expandedH, onSnap, reduced, snap]);
   useEffect(() => {
-    if (wide) return;
-    settle(target);
-    onInset(target);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target, wide]);
-  useEffect(() => {
-    if (wide) onInset(0);
-  }, [wide, onInset]);
+    if (!wide) h.set(reduced ? withTiming(target, { duration: M.reduced, easing: ease }) : withSpring(target, M.spring));
+    onInset(wide ? 0 : target);
+  }, [h, onInset, reduced, target, wide]);
 
   const start = useRef(0);
   const pan = useMemo(
@@ -68,17 +62,18 @@ export function MapPanel({
         onStartShouldSetPanResponder: () => true,
         onPanResponderGrant: () => {
           cancelAnimation(h);
-          start.current = h.value;
+          start.current = h.get();
         },
         onPanResponderMove: (_, g) => {
           const { collapsedH: lo, expandedH: hi } = latest.current;
-          h.value = Math.max(lo * 0.7, Math.min(hi, start.current - g.dy));
+          h.set(Math.max(lo * 0.7, Math.min(hi, start.current - g.dy)));
         },
         onPanResponderRelease: (_, g) => {
           const { collapsedH: lo, expandedH: hi, snap: cur, onSnap: set } = latest.current;
           const tapped = Math.abs(g.dy) < 6 && Math.abs(g.dx) < 6;
           const next: Snap = tapped ? (cur === "expanded" ? "collapsed" : "expanded") : g.vy < -0.4 ? "expanded" : g.vy > 0.4 ? "collapsed" : start.current - g.dy > (lo + hi) / 2 ? "expanded" : "collapsed";
-          h.value = latest.current.reduced ? withTiming(next === "expanded" ? hi : lo, { duration: M.reduced }) : withSpring(next === "expanded" ? hi : lo, M.spring);
+          const height = next === "expanded" ? hi : lo;
+          h.set(latest.current.reduced ? withTiming(height, { duration: M.reduced }) : withSpring(height, M.spring));
           set(next);
         },
       }),

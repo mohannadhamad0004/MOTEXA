@@ -47,7 +47,7 @@ export function createGarageStore(api: Api) {
     pending = request;
     return request;
   };
-  const mutate = async <T>(work: () => Promise<T>, optimistic?: (result: T) => void, refreshFailed?: () => void) => {
+  const mutate = async <T>(work: () => Promise<T>, optimistic?: (result: T) => void, refreshFailed?: () => void, onSaved?: () => void) => {
     if (!state.userId || !state.loaded) throw new Error("GARAGE_NOT_READY");
     if (state.busy) throw new Error("GARAGE_BUSY");
     const token = epoch;
@@ -57,6 +57,7 @@ export function createGarageStore(api: Api) {
       const result = await work();
       if (token !== epoch) return result;
       revision++; pending = null; // discard any read started while the write was pending
+      onSaved?.();
       optimistic?.(result);
       await refresh();
       if (token === epoch && state.error) refreshFailed?.();
@@ -74,14 +75,14 @@ export function createGarageStore(api: Api) {
     reset,
     hydrate: (userId: string) => { if (state.userId !== userId) reset(userId); return state.loaded ? Promise.resolve() : refresh(); },
     refresh,
-    add: (input: GarageInput) => mutate(async () => {
+    add: (input: GarageInput, onSaved?: () => void) => mutate(async () => {
       if (!canAddGarageCar(state.garageCars)) throw new Error("GARAGE_LIMIT_REACHED");
       if (matchingGarageCars(state.garageCars, input).length) throw new Error("GARAGE_ALREADY_SAVED");
       return api.addGarageCar(input);
-    }, saved => apply([...state.garageCars, { ...saved, generation: null }])),
-    update: (id: string, input: Partial<GarageInput>) => mutate(() => api.updateGarageCar(id, input), saved => {
+    }, saved => apply([...state.garageCars, { ...saved, generation: null }]), undefined, onSaved),
+    update: (id: string, input: Partial<GarageInput>, onSaved?: () => void) => mutate(() => api.updateGarageCar(id, input), saved => {
       apply(state.garageCars.map(c => c.id === id ? { ...c, ...saved, generation: saved.generationId === c.generationId ? c.generation : null } : c));
-    }),
+    }, undefined, onSaved),
     remove: (id: string) => mutate(() => api.deleteGarageCar(id), undefined, () => {
       // Keep the active car until GET supplies its replacement; if GET fails, don't retain a deleted identity.
       apply(state.garageCars.filter(c => c.id !== id));

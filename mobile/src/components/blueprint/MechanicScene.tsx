@@ -39,10 +39,10 @@ export function MechanicScene({ play, verified }: { play: boolean; verified: boo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [play, reduced]);
   const personStyle = useAnimatedStyle(() => ({ opacity: person.value, transform: [{ translateY: animate ? (1 - person.value) * 8 : 0 }] }));
-  const skill = (v: typeof s0) => useAnimatedStyle(() => ({ opacity: v.value, transform: [{ translateX: animate ? (1 - v.value) * 8 : 0 }] }));
-  const k0 = skill(s0);
-  const k1 = skill(s1);
-  const k2 = skill(s2);
+  const useSkillStyle = (v: typeof s0) => useAnimatedStyle(() => ({ opacity: v.value, transform: [{ translateX: animate ? (1 - v.value) * 8 : 0 }] }));
+  const k0 = useSkillStyle(s0);
+  const k1 = useSkillStyle(s1);
+  const k2 = useSkillStyle(s2);
   const mark = useAnimatedStyle(() => ({ opacity: trust.value, transform: [{ scale: 0.8 + 0.2 * trust.value }] }));
   const line = c.bronzeLight;
   const bar = (top: string, style: object) => (

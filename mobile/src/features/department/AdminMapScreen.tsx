@@ -52,7 +52,6 @@ export function AdminMapScreen({ mode }: { mode: "tow" | "parts" }) {
   const { height } = useWindowDimensions();
   const reduced = useReduced();
   // active tows move: re-read every 10 s while this screen is open (shops: once)
-  const state = useLoad<{ places: Place[]; missing: number }>(async () => (mode === "tow" ? towPlaces(...(await Promise.all([towAdminService.listCompanies(NOACTOR) as Promise<CompanyRow[]>, adminTows.active()]))) : shopPlaces((await api<{ shops: Shop[] }>("GET", "/admin/parts/shops")).shops)), [mode, isArabic], mode === "tow" ? 10_000 : undefined);
   const layers = mode === "tow" ? TOW_LAYERS : SHOP_LAYERS;
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(layers.map((l) => [l.key, true])));
   const [sel, setSel] = useState<string | null>(null);
@@ -84,6 +83,7 @@ export function AdminMapScreen({ mode }: { mode: "tow" | "parts" }) {
     return { places, missing: shops.length - places.length };
   }
 
+  const state = useLoad<{ places: Place[]; missing: number }>(async () => (mode === "tow" ? towPlaces(...(await Promise.all([towAdminService.listCompanies(NOACTOR) as Promise<CompanyRow[]>, adminTows.active()]))) : shopPlaces((await api<{ shops: Shop[] }>("GET", "/admin/parts/shops")).shops)), [mode, isArabic], mode === "tow" ? 10_000 : undefined);
   const all = state.data?.places ?? [];
   const count = (k: string) => all.filter((p) => p.layer === k).length;
   const shown = all.filter((p) => on[p.layer]);

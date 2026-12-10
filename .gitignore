@@ -62,3 +62,6 @@ d-dark-menu.png
 docs/agents/logs/
 # Agent E2E screenshots and reports (local only)
 docs/agents/e2e-*/
+
+# Feature book archive (local only)
+docs/feature-book/*.zip

@@ -1,4 +1,4 @@
-import React,{useEffect,useRef} from 'react';
+import React,{useEffect,useState} from 'react';
 import {Animated,Platform,StyleSheet,View,type TextProps} from 'react-native';
 import {useFonts} from 'expo-font';
 import {Text,useReducedMotion} from './MotexaVisual';
@@ -14,7 +14,7 @@ export function SectionCaption({index,title,trailing}:{index?:string;title:strin
  return <View style={{flexDirection:isArabic?'row-reverse':'row',alignItems:'center',gap:10,paddingBottom:12,borderBottomWidth:1,borderBottomColor:dark?'#705238':'#D8BC98'}}>{!!index&&<Text style={{fontSize:10,color:muted}}>{index}</Text>}<Text style={{flex:1,fontSize:10,lineHeight:20,letterSpacing:isArabic?0:1.5,color:muted,textAlign:isArabic?'right':'left'}}>{title}</Text>{!!trailing&&<Text style={{fontSize:8,lineHeight:18,color:muted}}>{trailing}</Text>}</View>;
 }
 export function CommandDial({value,label,index=0}:{value:string;label:string;index?:number}){
- const {dark}=useAppearance();const reduced=useReducedMotion();const rotation=useRef(new Animated.Value(0)).current;
+ const {dark}=useAppearance();const reduced=useReducedMotion();const [rotation] = useState(() => new Animated.Value(0));
  useEffect(()=>{if(reduced){rotation.setValue(index*110);return;}const a=Animated.spring(rotation,{toValue:index*110,damping:19,stiffness:100,mass:1,useNativeDriver:true,isInteraction:false});a.start();return()=>a.stop();},[index,reduced,rotation]);
  const line=dark?'#735239':'#D8B995',accent=dark?'#E0B67F':'#A7754A';
  return <View accessible accessibilityLabel={label+': '+value} style={{width:236,height:236,alignItems:'center',justifyContent:'center'}}>

@@ -31,7 +31,7 @@ export default function LocationPicker() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function useMine() {
+  async function locateMe() {
     const p = await loc.locate();
     if (p) setPoint({ lat: p.lat, lng: p.lng });
   }
@@ -61,7 +61,7 @@ export default function LocationPicker() {
       {loc.message ? <Note tone="danger" icon="location-outline">{loc.message}</Note> : null}
       {error ? <Note tone="danger" icon="alert-circle-outline">{error}</Note> : null}
       {loc.canOpenSettings ? <GButton variant="ghost" icon="settings-outline" label={t("Open Settings", "فتح الإعدادات")} onPress={() => void loc.openSettings()} /> : null}
-      <GButton variant="secondary" icon="locate-outline" label={loc.locating ? t("Finding your location…", "جارٍ تحديد موقعك…") : t("Use my location", "استخدم موقعي")} disabled={loc.locating} onPress={() => void useMine()} />
+      <GButton variant="secondary" icon="locate-outline" label={loc.locating ? t("Finding your location…", "جارٍ تحديد موقعك…") : t("Use my location", "استخدم موقعي")} disabled={loc.locating} onPress={() => void locateMe()} />
     </Page>
   );
 }

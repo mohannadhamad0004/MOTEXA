@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { View, ViewStyle } from "react-native";
-import { GText } from "../../components/garage";
+import { GText } from "../../components/garage/text";
 import { isDevSeedTile } from "../../core/constants/files";
 import { API_URL, privateImageSource } from "../../core/config/api";
 

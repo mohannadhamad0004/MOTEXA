@@ -2,7 +2,7 @@
 // field on wide screens) with suggestions on top. When the typed text matches no item exactly, the list ends with
 // "+ Add '<text>' as a new <noun>": it asks only the extra fields it needs, creates the item and selects it. No separate Create buttons.
 import { useNavigation } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
 import { useL } from "../../core/hooks/useL";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
@@ -163,7 +163,7 @@ export function useDiscardGuard(dirty: boolean) {
   const { row, align } = useGarageTheme();
   const [pending, setPending] = useState<object | null>(null);
   const live = useRef(dirty);
-  live.current = dirty;
+  useLayoutEffect(() => { live.current = dirty; }, [dirty]);
   const released = useRef(false);
   useEffect(() => nav.addListener("beforeRemove" as never, (e: { preventDefault: () => void; data: { action: object } }) => {
     if (!live.current || released.current) return;

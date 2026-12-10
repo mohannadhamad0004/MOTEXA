@@ -39,6 +39,10 @@ type ToastTone = "ok" | "bad";
 let toast: { id: number; text: string; tone: ToastTone } | null = null, toastTimer: ReturnType<typeof setTimeout> | null = null, toastN = 0;
 const subs = new Set<() => void>(), hosts: symbol[] = [];
 const notify = () => subs.forEach((f) => f());
+const clearToast = () => {
+  if (toastTimer) clearTimeout(toastTimer);
+  if (toast) { toast = null; notify(); }
+};
 export function showToast(text: string, tone: ToastTone = "ok") {
   toast = { id: ++toastN, text, tone };
   if (toastTimer) clearTimeout(toastTimer);
@@ -77,7 +81,7 @@ export function ActionsSheet({ visible, onClose, title, subtitle, actions }: { v
 
   const execute = async (a: ItemAction, why?: string, pick?: string) => {
     setBusy(true);
-    if (toast) { toast = null; notify(); } // never leave the previous action's toast on screen while this one runs
+    clearToast();
     try {
       const out = a.run(why?.trim() || undefined, pick);
       if (out && typeof (out as Promise<unknown>).then === "function") { await out; hapticSuccess(); if (a.success) showToast(a.success, "ok"); }

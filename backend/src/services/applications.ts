@@ -37,11 +37,11 @@ export async function applicationsOf(userId: string, db: Prisma.TransactionClien
 
 /** A customer's open tow / mechanic requests and parts orders: they would be cut off from them once the account becomes a provider. */
 export async function activeCustomerWork(userId: string, db: Prisma.TransactionClient = prisma) {
-  const [tow, mechanic, orders] = await Promise.all([
-    db.towRequest.count({ where: { customerId: userId, status: { in: ["REQUESTED", "ACCEPTED", "EN_ROUTE", "IN_PROGRESS"] } } }),
-    db.mechanicRequest.count({ where: { customerId: userId, status: { in: ["REQUESTED", "ACCEPTED", "IN_PROGRESS"] } } }),
-    db.partsOrder.count({ where: { customerId: userId, status: { notIn: FINAL_ORDER } } }),
-  ]);
+  const [tow, mechanic, orders] = [
+    await db.towRequest.count({ where: { customerId: userId, status: { in: ["REQUESTED", "ACCEPTED", "EN_ROUTE", "IN_PROGRESS"] } } }),
+    await db.mechanicRequest.count({ where: { customerId: userId, status: { in: ["REQUESTED", "ACCEPTED", "IN_PROGRESS"] } } }),
+    await db.partsOrder.count({ where: { customerId: userId, status: { notIn: FINAL_ORDER } } }),
+  ];
   return tow + mechanic + orders;
 }
 export const ACTIVE_WORK_APPLY = "Finish or cancel your active requests and orders before applying.";

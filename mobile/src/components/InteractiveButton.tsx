@@ -3,7 +3,7 @@ import {Animated,Pressable,StyleSheet,TouchableOpacityProps} from 'react-native'
 import {motion} from './DesignTokens';
 import {useReducedMotion} from './MotexaVisual';
 export default function InteractiveButton({style,activeOpacity=0.82,onFocus,onBlur,onPressIn,onPressOut,disabled,children,...props}:TouchableOpacityProps){
- const [focused,setFocused]=useState(false),reduced=useReducedMotion(),highlight=useRef(new Animated.Value(0)).current;
+ const [focused,setFocused]=useState(false),reduced=useReducedMotion(); const [highlight] = useState(() => new Animated.Value(0));
  useEffect(()=>()=>highlight.stopAnimation(),[highlight]);
  const feedback=(pressed:boolean)=>{highlight.stopAnimation();if(reduced){highlight.setValue(pressed?1:0);return;}Animated.timing(highlight,{toValue:pressed?1:0,duration:pressed?motion.press:motion.release,useNativeDriver:true,isInteraction:false}).start();};
  // Keep the native Pressable as the layout owner: animated wrappers previously lost card dimensions.

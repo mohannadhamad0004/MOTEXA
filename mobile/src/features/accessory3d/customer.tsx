@@ -1,8 +1,8 @@
-import { ACCESSORY_FIT_UNAVAILABLE, CAR_3D_UNAVAILABLE } from "../car3d/availabilityText";
+import { ACCESSORY_FIT_UNAVAILABLE } from "../car3d/availabilityText";
 // Feature 2 on the customer's product page: "View on my car" (published part + a 3D model of the customer's fitting generation),
 // "This part doesn't fit your <car>", and the always-visible "Installed look" gallery (drag-to-spin when the shop gave a 360° set).
 import { router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Image, PanResponder, ScrollView, View } from "react-native";
 import { Badge, GButton, GText, Note, Section } from "../../components/garage";
 import { useL } from "../../core/hooks/useL";
@@ -10,9 +10,10 @@ import { useLoad } from "../../core/hooks/useLoad";
 import { refreshGarage } from "../catalog/myCar";
 import type { Car } from "../catalog/myCar";
 import { gType, useGarageTheme } from "../../theme/garage";
-import { customerAccessoryApi, RIM_FINISH_LABELS, type CustomerPart, type RimSpecs } from "./api";
+import { bumperLabel, customerAccessoryApi, isBumper, RIM_FINISH_LABELS, type CustomerPart, type RimSpecs } from "./api";
 import {customerThreeDReason} from "../vehicleCatalog/lifecycleText";
-import {selectPreviewCar} from "./eligibility";
+import {canPreviewPart} from "./eligibility";
+import {useCatalogModel} from "../car3d/runtimeModels";
 
 /** All photos as data URIs (authenticated, memory only); null while loading. */
 function usePhotos(ids: string[]) {
@@ -30,12 +31,17 @@ function usePhotos(ids: string[]) {
 function Spin({ uris, label }: { uris: (string | null)[]; label: string }) {
   const { g } = useGarageTheme(); const { t, isArabic } = useL();
   const [i, setI] = useState(0), start = useRef(0), width = useRef(320), at = useRef(0);
-  at.current = i;
-  const pan = useRef(PanResponder.create({
+  const count = uris.length;
+  useLayoutEffect(() => { at.current = i; }, [i]);
+  const pan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: (_e, s) => Math.abs(s.dx) > 4,
     onPanResponderGrant: () => { start.current = at.current; },
-    onPanResponderMove: (_e, s) => { const n = uris.length, step = Math.round((s.dx * (isArabic ? -1 : 1)) / (width.current / n)); setI(((start.current - step) % n + n) % n); },
-  })).current;
+    onPanResponderMove: (_e, s) => {
+      if (!count) return;
+      const step = Math.round((s.dx * (isArabic ? -1 : 1)) / (width.current / count));
+      setI(((start.current - step) % count + count) % count);
+    },
+  }), [count, isArabic]);
   const uri = uris[i];
   return <View onLayout={e => { width.current = e.nativeEvent.layout.width; }} {...pan.panHandlers}
     accessible accessibilityRole="adjustable" accessibilityLabel={`${label}, ${t("photo", "صورة")} ${i + 1} / ${uris.length}`}
@@ -50,37 +56,36 @@ function Spin({ uris, label }: { uris: (string | null)[]; label: string }) {
 
 export function ProductAccessory3D({ productId, car, onPreview }: { productId: string; car: Car | null; onPreview?:()=>void }) {
   const { t, isArabic } = useL(); const { g, row, align } = useGarageTheme();
-  const state = useLoad(() => customerAccessoryApi.get(productId,car?.generation?.id), [productId,car?.generation?.id],6000);
-  const activeId=car?.id??null;
-  // reload when the ACTIVE car changes (a switch from this screen, the Garage sheet or another tab), not only on the 6 s poll
-  // each read also re-reads the Garage, so an active-car change made elsewhere (another device) reaches every screen within one poll
-  const choices=useLoad(()=>{if(onPreview)return Promise.resolve([]);void refreshGarage();return customerAccessoryApi.garage(productId);},[productId,!!onPreview,activeId],6000);
-  // the live active car overrides the (possibly stale) isActive flags of the last response
-  const live=(choices.data??[]).map(c=>({...c,isActive:activeId?c.carId===activeId:c.isActive}));
-  const chosen=selectPreviewCar(live);
-  const a = state.data;
+  const genId = car?.generation?.id ?? null, activeId = car?.id ?? null;
+  const model = useCatalogModel(car);
+  const providerPreview = !!onPreview;
+  const state = useLoad(async () => {
+    if (!providerPreview) void refreshGarage();
+    return { productId, activeId, genId, accessory: await customerAccessoryApi.get(productId, genId) };
+  }, [productId, activeId, genId, providerPreview], 6000);
+  const fresh = state.data?.productId === productId && state.data.activeId === activeId && state.data.genId === genId;
+  const a = fresh ? state.data?.accessory : null;
   const installed = a?.installed ?? null;
   const { uris, failed: photosFailed, retry: retryPhotos } = usePhotos(installed?.photoIds ?? []);
   if (!a) return state.error ? <View style={{ gap: 10, marginTop: 12 }}>
     <Note tone="danger">{t("Couldn't check 3D availability.", "تعذّر التحقق من توفر النموذج ثلاثي الأبعاد.")}</Note>
     <GButton variant="secondary" label={t("Retry", "إعادة المحاولة")} onPress={() => void state.reload()} />
   </View> : null;
-  const genId = car?.generation?.id ?? null;
   // a "Universal by size" rim fits any car (its wheels are measured in 3D); everything else fits its chosen generations
   const parts: CustomerPart[] = a.parts ?? [{ part: "MAIN", type: a.type, fitsIds: a.fits.map(f => f.id), universal: a.universal, model: a.model, autoFit: null }];
   // bumpers / body kits replace the car's own bumper: only where its confirmed part map has that bumper
-  const viewable = chosen?.allowed===true;
+  const viewable = !state.error && !!activeId && !!genId && !!model && parts.some(x =>
+    canPreviewPart(x) && (!isBumper(x.type) || !!model.partMap?.[bumperLabel(x.type)]));
   const onYourCar = !!installed?.generation && installed.generation.id === genId;
   const badge = installed?.generation ? (onYourCar ? t("Shown on your car model", "معروضة على طراز سيارتك") : `${t("Shown on", "معروضة على")} ${isArabic ? installed.generation.nameAr : installed.generation.nameEn}`) : null;
   return <>
     {onPreview && parts.some(x=>x.model) ? <GButton label={t("Preview published 3D", "معاينة النموذج المنشور")} onPress={onPreview}/> : null}
     {parts.length > 1 ? <View style={[row, { marginTop: 12 }]}><Badge label={`3D · ${t("Front + rear", "أمامي + خلفي")}`} tone="neutral" /></View> : null}
     {!onPreview?<View style={{gap:10,marginTop:12}}>
-      {viewable&&parts.some(x=>x.model)?<GButton icon="cube-outline" label={t("View on my car","اعرضها على سيارتي")} onPress={()=>router.push({pathname:"/customer/car3d",params:{product:productId}})}/>:<>
-        <Note>{chosen?.reason === "NO_VEHICLE_3D" ? t(...CAR_3D_UNAVAILABLE) : chosen ? t(...ACCESSORY_FIT_UNAVAILABLE) : customerThreeDReason("NO_ACCESSORY_3D", t)}</Note>
-        {!chosen?<GButton variant="secondary" label={t("Open Garage","فتح الكراج")} onPress={()=>router.push("/customer/garage" as never)}/>:null}
+      {viewable?<GButton icon="cube-outline" label={t("View on my car","اعرضها على سيارتي")} onPress={()=>router.push({pathname:"/customer/car3d",params:{product:productId}})}/>:<>
+        <Note>{activeId ? t(...ACCESSORY_FIT_UNAVAILABLE) : customerThreeDReason("NO_ACCESSORY_3D", t)}</Note>
+        {!activeId?<GButton variant="secondary" label={t("Open Garage","فتح الكراج")} onPress={()=>router.push("/customer/garage" as never)}/>:null}
       </>}
-      {choices.error?<Note tone="danger">{t("Could not check your Garage. Refresh to retry.","تعذّر فحص كراجك. حدّث لإعادة المحاولة.")}</Note>:null}
     </View>:null}
     {a.rim ? <RimSpecsCard rim={a.rim} universal={!!a.universal} /> : null}
     {installed && installed.photoIds.length ? <Section title={t("Installed look", "شكلها بعد التركيب")}>

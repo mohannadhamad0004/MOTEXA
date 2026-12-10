@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { GText } from "../../components/garage";
 import { useL } from "../../core/hooks/useL";
@@ -11,17 +11,18 @@ import { shouldRefreshLocationRoute } from "../../core/constants/geo";
  * is offline / slow. `route` is null while the first answer is on its way. Cached per request for the session.
  */
 export function useRoute(requestId: string | null, from: LatLng | null, to: LatLng | null, movementThresholdMeters = 0) {
-  const anchor = useRef<{ requestId: string; from: LatLng; to: LatLng } | null>(null);
+  const [anchor, setAnchor] = useState<{ requestId: string; from: LatLng; to: LatLng } | null>(null);
+  let nextAnchor = anchor;
   if (movementThresholdMeters > 0 && requestId && from && to) {
-    const previous = anchor.current;
-    if (shouldRefreshLocationRoute(previous, requestId, from, to, movementThresholdMeters)) {
-      anchor.current = { requestId, from, to };
+    if (shouldRefreshLocationRoute(anchor, requestId, from, to, movementThresholdMeters)) {
+      nextAnchor = { requestId, from, to };
     }
-  } else if (!requestId || !from || !to || movementThresholdMeters <= 0) {
-    anchor.current = null;
+  } else {
+    nextAnchor = null;
   }
-  const routeFrom = movementThresholdMeters > 0 ? anchor.current?.from ?? from : from;
-  const routeTo = movementThresholdMeters > 0 ? anchor.current?.to ?? to : to;
+  if (nextAnchor !== anchor) setAnchor(nextAnchor);
+  const routeFrom = nextAnchor?.from ?? from;
+  const routeTo = nextAnchor?.to ?? to;
   const key = requestId && routeFrom && routeTo ? routeCacheKey(requestId, routeFrom, routeTo) : null;
   const [route, setRoute] = useState<RouteResult | null>(key ? cachedRoute(key) : null);
   const [loading, setLoading] = useState(!!key && !(key && cachedRoute(key)));

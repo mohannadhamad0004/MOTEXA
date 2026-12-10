@@ -5,7 +5,7 @@
 // check; the server re-checks every one and says how many were skipped and why). "Select all matching" sends the filter, never the ids.
 // 3D only on demand: tapping a row previews that one car (a sheet on phones, a side panel on wide screens), never several viewers at once.
 import { router, useLocalSearchParams, type Href } from "expo-router";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { Card, Chip, GButton, GIcon, GText, Note, OptionSheet, Rail, Sheet, SkeletonRows, StatusChip, Toggle, type Tone } from "../../components/garage";
 import { ActionsSheet, showToast, type ItemAction } from "../../components/ItemActionsMenu";
@@ -111,7 +111,7 @@ function BulkFitsList({ accessoryId, status }: { accessoryId: string; status?: F
   const [page, setPage] = useState<FitsPage | null>(null), [cars, setCars] = useState<FitRow[]>([]);
   const [loading, setLoading] = useState(true), [loadingMore, setLoadingMore] = useState(false), [pulling, setPulling] = useState(false), [error, setError] = useState<string | null>(null);
   const req = useRef(0), loaded = useRef(0);
-  loaded.current = cars.length;
+  useLayoutEffect(() => { loaded.current = cars.length; }, [cars.length]);
   const load = useCallback(async (mode: "reset" | "more" | "refresh") => {
     const id = ++req.current;
     if (mode === "more") setLoadingMore(true); else if (mode === "reset") setLoading(true);
@@ -215,7 +215,7 @@ function BulkFitsList({ accessoryId, status }: { accessoryId: string; status?: F
   const limit = atLimit(sel);
   const renderItem = useCallback((item: FitRow) => (
     <FitRowView r={item} on={isSelected(sel, item.generationId)} blocked={rowBlocked(sel, item.generationId)} active={twoPane && preview?.generationId === item.generationId} table={table} onToggle={onToggle} onOpen={onOpen} onMenu={onMenu} />
-  ), [sel, limit, twoPane, preview?.generationId, table, onToggle, onOpen, onMenu]);
+  ), [sel, twoPane, preview?.generationId, table, onToggle, onOpen, onMenu]);
 
   const onScreen = cars.map(c => c.generationId), allOnScreen = !sel.all && cars.length > 0 && onScreen.every(id => sel.ids.has(id));
   const a = page?.accessory;

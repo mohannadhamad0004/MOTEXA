@@ -24,13 +24,12 @@ export function GarageThread({ messages, canReply, busy, error, onSend, startedT
   const [text, setText] = useState("");
   const today = new Date().toISOString().slice(0, 10);
   const label = (iso: string) => (dayKey(iso) === today ? t("Today", "اليوم") : new Date(iso).toLocaleDateString(isArabic ? "ar" : "en", { day: "numeric", month: "short", year: "numeric" }));
-  let last = "";
   return (
     <View>
       {startedText ? <SystemPill text={startedText} /> : null}
-      {messages.map((m) => {
-        const sep = dayKey(m.createdAt) !== last;
-        last = dayKey(m.createdAt);
+      {messages.map((m, i) => {
+        const previous = messages[i - 1];
+        const sep = !previous || dayKey(m.createdAt) !== dayKey(previous.createdAt);
         return (
           <View key={m.id}>
             {sep ? <DateSeparator label={label(m.createdAt)} /> : null}

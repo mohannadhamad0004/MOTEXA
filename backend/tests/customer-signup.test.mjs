@@ -1,3 +1,4 @@
+import { TEST_API_URL } from "./test-api.mjs";
 // Customer signup + email code (docs/agents/AUTH-REDESIGN.md, stage A), over HTTP on the npm-test backend.
 // Own fixtures (@example.invalid), removed at the end with their rate-limit rows. The real code only goes to the inbox, so a test
 // plants a known code as the newest one (only the newest code counts).
@@ -9,7 +10,7 @@ import argon2 from 'argon2';
 import { hashOtp } from '../src/services/otp.service.ts';
 import { createPasswordResetStore, requestPasswordReset } from '../src/services/password-reset.service.ts';
 import { completePasswordReset, verifyPasswordResetCode } from '../src/services/password-reset-completion.service.ts';
-const API = process.env.API_URL || 'http://127.0.0.1:5000/api', PASS = 'Signup-Test-1234!', SEED_PASS = 'Motexa-Dev-1234!';
+const API = TEST_API_URL, PASS = 'Signup-Test-1234!', SEED_PASS = 'Motexa-Dev-1234!';
 const post = async (path, body) => { const r = await fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, data: await r.json().catch(() => null) }; };
 const tag = 'signup-' + randomUUID().slice(0, 8), mail = (n) => `${tag}-${n}@example.invalid`;
 const REPLY = { success: true, code: 'CHECK_EMAIL', message: 'Check your email for a code.' };

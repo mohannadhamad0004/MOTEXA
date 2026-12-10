@@ -87,7 +87,7 @@ export function VehiclePicker({ value, onChange,purpose="garage" }: { value: Pic
       {purpose === "garage" ? <Note>{t(...CAR_3D_UNAVAILABLE)}</Note> : null}
       {value.make ? (
         <View style={[row, { flexWrap: "wrap", gap: 8 }]}>
-          {crumb(label(value.make, makes.find((m) => m.make === value.make)?.makeAr ?? ""), () => onChange({ make: "", model: "", year: "" }))}
+          {crumb(label(chosen?.displayMake ?? makes.find((m) => m.make === value.make)?.displayMake ?? value.make, makes.find((m) => m.make === value.make)?.makeAr ?? ""), () => onChange({ make: "", model: "", year: "" }))}
           {value.model ? crumb(label(value.model, chosen?.modelAr ?? ""), () => onChange({ ...value, model: "", year: "" })) : null}
           {value.year ? crumb(value.year, () => onChange({ ...value, year: "" })) : null}
         </View>
@@ -97,7 +97,7 @@ export function VehiclePicker({ value, onChange,purpose="garage" }: { value: Pic
         <SearchBar value={q} onChangeText={setQ} placeholder={step === "make" ? t("Search a make, e.g. Toyota", "ابحث عن شركة، مثل تويوتا") : t("Search a model", "ابحث عن طراز")} />
       ) : null}
       {step === "make" ? (
-        <View style={{ gap: 8 }}>{makes.filter((m) => hit(m.make, m.makeAr)).map((m) => option(m.make, label(m.make, m.makeAr), isArabic ? m.make : m.makeAr, false, () => onChange({ make: m.make, model: "", year: "" })))}</View>
+        <View style={{ gap: 8 }}>{makes.filter((m) => hit(m.displayMake ?? m.make, m.makeAr)).map((m) => option(m.make, label(m.displayMake ?? m.make, m.makeAr), isArabic ? m.displayMake ?? m.make : m.makeAr, false, () => onChange({ make: m.make, model: "", year: "" })))}</View>
       ) : step === "model" ? (
         <View style={{ gap: 8 }}>
           {models.filter((m) => hit(m.model, m.modelAr)).map((m) => option(m.model, label(m.model, m.modelAr), `${m.yearFrom}–${Math.min(m.yearTo, new Date().getFullYear() + 1)}`, false, () => onChange({ ...value, model: m.model, year: "" })))}
@@ -111,7 +111,7 @@ export function VehiclePicker({ value, onChange,purpose="garage" }: { value: Pic
           ))}
         </View>
       )}
-      {step !== "year" && !(step === "make" ? makes.some((m) => hit(m.make, m.makeAr)) : models.some((m) => hit(m.model, m.modelAr))) ? (
+      {step !== "year" && !(step === "make" ? makes.some((m) => hit(m.displayMake ?? m.make, m.makeAr)) : models.some((m) => hit(m.model, m.modelAr))) ? (
         <Note>{t("Not on the list. Check the spelling, or try the English name.", "غير موجودة في القائمة. تحقق من الكتابة أو جرّب الاسم بالإنجليزية.")}</Note>
       ) : null}
     </View>
@@ -145,9 +145,8 @@ function GarageCarEditor({picker}:{picker:Exclude<ReturnType<typeof useGaragePic
     setErr(null);
     try {
       const input = { make: draft.make, model: draft.model, year: Number(draft.year), color, nickname: nickname.trim() || null, generationId: gen ?? null };
-      if (editing) await updateGarageCar(editing.id, input);
-      else await addGarageCar(input);
-      closeMyCarPicker();
+      if (editing) await updateGarageCar(editing.id, input, closeMyCarPicker);
+      else await addGarageCar(input, closeMyCarPicker);
     } catch (e) { setErr(garageError(e, t)); }
   };
   const close = () => { if (!busy) closeMyCarPicker(); };

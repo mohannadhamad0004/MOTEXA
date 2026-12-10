@@ -27,7 +27,7 @@ import { threeDError } from "../vehicleCatalog/lifecycleText";
 import { ACCESSORY_TYPE_LABELS, isBumper, shopAccessoryApi, typesForCategory, type Accessory } from "./api";
 import { accessorySupport } from "./support";
 import { PART_IMAGES, SLOT_LABELS, SlotArt, WIZARD_TYPES, slotKind, slotPart, type WizardType } from "./wizardArt";
-import { PrivateImage } from "./screens";
+import { PrivateImage } from "./PrivateImage";
 
 type T = (en: string, ar: string) => string;
 type Gen = { id: string; en: string; ar: string; years: string; photo: string | null; has3d: boolean };

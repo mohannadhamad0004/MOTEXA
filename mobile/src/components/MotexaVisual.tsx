@@ -49,7 +49,7 @@ export function useReducedMotion() {
 }
 export function HeroReveal({ children, style, delay = 0, ...props }: ViewProps & {delay?:number}) {
   const reduced = useReducedMotion();
-  const progress = useRef(new Animated.Value(1)).current;
+  const [progress] = useState(() => new Animated.Value(1));
   useEffect(() => {
     if (reduced) { progress.setValue(1); return; }
     progress.setValue(0);
@@ -61,7 +61,7 @@ export function HeroReveal({ children, style, delay = 0, ...props }: ViewProps &
 }
 export function DecorativeHalo() {
   const reduced = useReducedMotion();
-  const drift = useRef(new Animated.Value(0)).current;
+  const [drift] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if(reduced) { drift.setValue(0); return; }
     const animation = Animated.loop(Animated.sequence([

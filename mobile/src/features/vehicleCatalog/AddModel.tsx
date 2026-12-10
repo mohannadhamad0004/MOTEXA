@@ -108,7 +108,7 @@ export function AddModel() {
             <Field label={t("Paste the model's link", "الصق رابط النموذج")} value={url} onChangeText={setUrl} placeholder="https://sketchfab.com/3d-models/…" autoCapitalize="none" />
             {checking ? <GText soft style={[gType.caption, align]}>{t("Checking the link…", "جارٍ فحص الرابط…")}</GText> : null}
             {linkError ? <Note tone="danger">{linkError}</Note> : null}
-            {!url.trim() ? <GText soft style={[gType.caption, align]}>{t("Any downloadable model with a Creative Commons license is accepted; heavy models are simplified for phones.", "يُقبل أي نموذج متاح للتنزيل بترخيص المشاع الإبداعي؛ وتُبسَّط النماذج الثقيلة للهواتف.")}</GText> : null}
+            {!url.trim() ? <GText soft style={[gType.caption, align]}>{t("Only downloadable models with CC0, CC BY or CC BY-SA licenses are accepted. Heavy models are simplified for phones.", "تُقبل النماذج المتاحة للتنزيل بتراخيص CC0 أو CC BY أو CC BY-SA فقط. تُبسَّط النماذج الثقيلة للهواتف.")}</GText> : null}
           </View>
         </Block>
       ) : null}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, DimensionValue, Easing, StyleProp, View, ViewStyle } from "react-native";
 import { useTheme } from "../../theme/useTheme";
 
@@ -15,7 +15,7 @@ export function Skeleton({
   style?: StyleProp<ViewStyle>;
 }) {
   const { c, r, motion } = useTheme();
-  const pulse = useRef(new Animated.Value(0)).current;
+  const [pulse] = useState(() => new Animated.Value(0));
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduced).catch(() => {});

@@ -1,10 +1,11 @@
+import { TEST_API_URL } from "./test-api.mjs";
 // CODEX-REVIEW group 4, over HTTP against the dev backend on :5000 (skipped when it is not running) + the dev DB.
 // Uses the seeded accounts; every row it creates is removed at the end.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/prisma.js";
 
-const API = process.env.API_URL || "http://127.0.0.1:5000/api";
+const API = TEST_API_URL;
 const PASS = "Motexa-Dev-1234!";
 let up = false;
 const tok: Record<string, string> = {};
