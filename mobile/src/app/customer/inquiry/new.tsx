@@ -3,6 +3,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { Card, ErrorState, Field, GarageHero, GaragePage, GButton, GText, Note, SkeletonBlock, StepperHeader, StickyActionBar } from "../../../components/garage";
 import { formatPrice } from "../../../core/constants/money";
+import { createSubmissionKey } from "../../../core/config/createKey";
 import { useL } from "../../../core/hooks/useL";
 import { useLoad } from "../../../core/hooks/useLoad";
 import { catalogService } from "../../../features/catalog/catalogService";
@@ -20,6 +21,7 @@ export default function NewInquiry() {
   const [quantity, setQuantity] = useState("1");
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
+  const [keyFor] = useState(createSubmissionKey);
   const [err, setErr] = useState<string | null>(null);
   const steps = [t("Part", "القطعة"), t("Question", "السؤال"), t("Send", "الإرسال")];
 
@@ -37,7 +39,8 @@ export default function NewInquiry() {
     setBusy(true);
     setErr(null);
     try {
-      const inq = await customerInquiries.create({ productId, quantity: qty, question: question.trim() });
+      const input = { productId, quantity: qty, question: question.trim() };
+      const inq = await customerInquiries.create(input, keyFor(input));
       router.replace(`/customer/inquiry/${inq.id}`);
     } catch (e: any) {
       const existing = existingIdOf(e, "existingInquiryId");

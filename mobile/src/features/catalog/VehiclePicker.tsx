@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { useCallback, useMemo, useState } from "react";
 import { TextInput, View } from "react-native";
 import { apiUrl } from "../../core/config/api";
+import { createSubmissionKey } from "../../core/config/createKey";
 import { Field, GButton, GIcon, GText, Note, SearchBar, Sheet, SkeletonRows, Tap } from "../../components/garage";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
 import { useL } from "../../core/hooks/useL";
@@ -126,6 +127,7 @@ export function MyCarSheet() {
 }
 function GarageCarEditor({picker}:{picker:Exclude<ReturnType<typeof useGaragePicker>,null|{mode:"select"}>}) {
   const { garageCars, busy, loaded, error } = useGarage();
+  const [keyFor] = useState(createSubmissionKey);
   const editing = picker.mode === "edit" ? garageCars.find(c => c.id === picker.id) : undefined;
   const initial=picker.mode==="add"?picker.draft:editing;
   const { t } = useL();
@@ -146,7 +148,7 @@ function GarageCarEditor({picker}:{picker:Exclude<ReturnType<typeof useGaragePic
     try {
       const input = { make: draft.make, model: draft.model, year: Number(draft.year), color, nickname: nickname.trim() || null, generationId: gen ?? null };
       if (editing) await updateGarageCar(editing.id, input, closeMyCarPicker);
-      else await addGarageCar(input, closeMyCarPicker);
+      else await addGarageCar(input, closeMyCarPicker, keyFor(input));
     } catch (e) { setErr(garageError(e, t)); }
   };
   const close = () => { if (!busy) closeMyCarPicker(); };

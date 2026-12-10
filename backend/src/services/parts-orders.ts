@@ -13,6 +13,7 @@ import { notify } from "./provider-onboarding.js";
 import { ORDER_PLACED_LINE, OrderError, isShopVisible, notifyNewOrder } from "./parts-order-shared.js";
 import { expirePayments, newPayment, queueRefund, reconcileRefund } from "./parts-order-payments.js";
 import { requireLahza } from "./payments/lahza.js";
+import { createOnce } from "./create-receipt.js";
 import { lockProvider, openForBusiness, publicSuspensionReason, SUSPENDED_PROVIDER } from "./provider-suspension.js";
 export { OrderError } from "./parts-order-shared.js";
 
@@ -114,12 +115,12 @@ export function parsePlace(body: any): PlaceInput {
 }
 
 /** Places an order with the server's own prices. Throws OrderError (400 / 404 / 409) when it can't. */
-export async function placeOrder(customerId: string, input: PlaceInput) {
-  const online = input.payment === "ONLINE_CARD" ? requireLahza() : null;
+export async function placeOrder(customerId: string, input: PlaceInput, key?: string) {
   await expirePayments({ customerId });
   const point = input.fulfilment === "DELIVERY" ? { lat: input.deliveryLat as number, lng: input.deliveryLng as number } : null;
 
-  return prisma.$transaction(async (tx) => {
+  const id = await prisma.$transaction(tx => createOnce(tx, customerId, "parts-order", key, input, async () => {
+    const online = input.payment === "ONLINE_CARD" ? requireLahza() : null;
     await lockProvider(tx, "PARTS_SHOP", input.shopId);
     const shop = await tx.partsShopProfile.findFirst({ where: { id: input.shopId, ...openForBusiness } });
     if (!shop) throw new OrderError(404, "Shop not found.");
@@ -160,8 +161,9 @@ export async function placeOrder(customerId: string, input: PlaceInput) {
     });
     await tx.auditLog.create({ data: { actorId: customerId, action: attempt ? "PARTS_ORDER_AWAITING_PAYMENT" : "PARTS_ORDER_PLACED", targetId: o.id, details: { shopId: shop.id, total: Number(o.total) } } });
     if (!attempt) await notifyNewOrder(shop.userId, lines.length, tx);
-    return o;
-  });
+    return o.id;
+  }));
+  return prisma.partsOrder.findUniqueOrThrow({ where: { id, customerId } });
 }
 
 type Tx = Prisma.TransactionClient;

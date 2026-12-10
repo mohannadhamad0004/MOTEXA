@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 // POST /api/apply/:kind (mechanic | tow | parts | garage): a signed-in CUSTOMER starts a provider application = the DRAFT profile on their own
 // account, then fills it in with the existing wizards (/mechanics/me, /provider/onboarding). Never changes the role: only the approval
 // by that department's admin does (services/applications.ts promoteApplicant).
@@ -13,7 +14,7 @@ const PHONE = /^\+?[0-9 ()-]{8,24}$/;
 const CUSTOMERS_ONLY = "Only a customer account can apply to work with MOTEXA.";
 const ALREADY_APPLIED = "You already have an application. One account can apply for one kind of work.";
 
-router.post("/apply/:kind", requireAuth, express.json(), async (req, res) => {
+router.post("/apply/:kind", requireAuth, limits.apply, express.json(), async (req, res) => {
   const bad = (status: number, code: string, message: string) => ({ status, body: { success: false, code, message } });
   const respond = ({ status, body }: { status: number; body: object }) => res.status(status).json(body);
   try {

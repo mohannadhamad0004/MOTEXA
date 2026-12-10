@@ -98,8 +98,10 @@ async function sessionExpired() {
   }
 }
 
-async function send(method: string, path: string, token: string | null, json: string | undefined) {
-  const headers = { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+async function send(method: string, path: string, token: string | null, json: string | undefined, createKey?: string) {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (createKey) headers["Idempotency-Key"] = createKey;
   if (json && json.length > BIG) {
     setProgress(0);
     try {
@@ -113,15 +115,15 @@ async function send(method: string, path: string, token: string | null, json: st
 }
 
 /** Authenticated JSON request to the real backend. Throws Error(message) on non-2xx (with `status` and `data`; no `status` = it never reached the server). */
-export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T = any>(method: string, path: string, body?: unknown, createKey?: string): Promise<T> {
   const token = await getAccessToken();
   if (token) expiring = false; // a new sign-in re-arms the handler
   const json = body === undefined ? undefined : JSON.stringify(body);
-  let r = await send(method, path, token, json);
+  let r = await send(method, path, token, json, createKey);
   if (r.status === 401 && token) {
     // refreshed once, then the same request again (it was refused before doing anything)
     const fresh = await refreshSession();
-    if (fresh) r = await send(method, path, fresh, json);
+    if (fresh) r = await send(method, path, fresh, json, createKey);
   }
   if (!r.ok) {
     if (isSessionExpiry(r.status, !!token)) void sessionExpired();

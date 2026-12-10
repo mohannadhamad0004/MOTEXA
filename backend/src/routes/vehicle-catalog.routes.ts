@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 import express,{Router,type Request,type Response} from "express";
 import {requireAuth,requireCustomer,requirePartsAdmin} from "../middleware/auth.middleware.js";
 import {createTaxonomyService} from "../services/vehicle-taxonomy.js";
@@ -23,7 +24,7 @@ export function createVehicleCatalogRouter(imports=createImportService()){
  router.get(i,requirePartsAdmin,h(async(_q,r,u)=>r.json({imports:await imports.list(u)})));
  router.post(i+"/sketchfab/inspect",requirePartsAdmin,json,h(async(q,r,u)=>r.json({inspection:await imports.inspect(u,q.body?.url)})));
  router.post(i+"/sketchfab",requirePartsAdmin,json,h(async(q,r,u)=>r.status(202).json({import:await imports.queue(u,q.body)})));
- router.post(i,requirePartsAdmin,upload,h(async(q,r,u)=>r.status(201).json({import:await imports.upload(u,q.body)})));
+ router.post(i,requirePartsAdmin,limits.upload,upload,h(async(q,r,u)=>r.status(201).json({import:await imports.upload(u,q.body)})));
  router.get(i+"/:id",requirePartsAdmin,h(async(q,r,u)=>r.json({import:await imports.get(u,String(q.params.id))})));
  router.get(i+"/:id/model",requirePartsAdmin,h(async(q,r,u)=>{r.setHeader("Cache-Control","private, no-store");r.setHeader("X-Content-Type-Options","nosniff");r.type("model/gltf-binary").send(await imports.asset(u,String(q.params.id)));}));
  router.post(i+"/:id/retry",requirePartsAdmin,json,h(async(q,r,u)=>r.status(202).json({import:await imports.retry(u,String(q.params.id))})));

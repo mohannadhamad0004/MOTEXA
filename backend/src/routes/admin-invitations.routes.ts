@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 import { Router } from "express";
 import { randomBytes, createHash } from "node:crypto";
 import { prisma } from "../prisma.js";
@@ -13,7 +14,7 @@ const router = Router();
 
 router.use(requireAuth, requireSuperAdmin);
 
-router.post("/", async (req, res) => {
+router.post("/", limits.moderation, async (req, res) => {
   try {
     const { email, permission } = req.body ?? {};
     const fullName = req.body?.fullName;

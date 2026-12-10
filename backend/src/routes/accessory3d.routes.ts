@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 import { featureRemoved } from "./feature-removed.js";
 // Feature 2 endpoints (mounted at /api, before the global JSON parser; every route carries its own guards and body limit).
 //   Shop      /parts/me/products/:productId/accessory-3d[...]   PARTS_PROVIDER, own shop, approved shop for writes
@@ -36,8 +37,8 @@ export function createAccessory3DRouter(service = createAccessory3DService(), pa
   router.get(s, ...shop, handle(async (req, res, uid) => res.json(await service.get(uid, p(req), part(req)))));
   router.put(s, ...shopWrite, json, handle(async (req, res, uid) => res.json({ accessory: await service.save(uid, p(req), req.body ?? {}, part(req)) })));
   router.delete(s, ...shopWrite, handle(async (req, res, uid) => { await service.remove(uid, p(req), part(req)); res.json({ success: true }); }));
-  router.post(s + "/photos/:kind", ...shopWrite, photoJson, handle(async (req, res, uid) => res.status(201).json({ accessory: await service.addPhoto(uid, p(req), String(req.params.kind).toUpperCase(), req.body?.dataBase64, part(req), req.body?.slot) })));
-  router.post(s + "/model-file", ...shopWrite, modelJson, handle(async (req, res, uid) => res.status(201).json({ accessory: await service.addModelFile(uid, p(req), req.body?.dataBase64, part(req)) })));
+  router.post(s + "/photos/:kind", ...shopWrite, limits.upload, photoJson, handle(async (req, res, uid) => res.status(201).json({ accessory: await service.addPhoto(uid, p(req), String(req.params.kind).toUpperCase(), req.body?.dataBase64, part(req), req.body?.slot) })));
+  router.post(s + "/model-file", ...shopWrite, limits.upload, modelJson, handle(async (req, res, uid) => res.status(201).json({ accessory: await service.addModelFile(uid, p(req), req.body?.dataBase64, part(req)) })));
   router.delete(s + "/photos/:photoId", ...shopWrite, handle(async (req, res, uid) => res.json({ accessory: await service.removePhoto(uid, p(req), p(req, "photoId"), part(req)) })));
   router.post(s + "/submit", ...shopWrite, json, handle(async (req, res, uid) => res.json({ accessory: await service.submit(uid, p(req), req.body?.consent, part(req)) })));
   router.post(s + "/revise", ...shopWrite, handle(async (req, res, uid) => res.json({ accessory: await service.revise(uid, p(req), part(req)) })));

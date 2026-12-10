@@ -54,7 +54,7 @@ export const customerOrders = {
   pay: (id: string) => api<CardCheckout>("POST", `/parts-orders/${id}/pay`),
   confirmPayment: (id: string) => api<{ order: CustomerOrder }>("POST", `/parts-orders/${id}/pay/confirm`).then((r) => r.order),
   payCash: (id: string) => api<{ order: CustomerOrder }>("POST", `/parts-orders/${id}/pay/cash`).then((r) => r.order),
-  place: (b: PlaceOrder) => api<{ order: CustomerOrder }>("POST", "/catalog/orders", b).then((r) => r.order),
+  place: (b: PlaceOrder, key: string) => api<{ order: CustomerOrder }>("POST", "/catalog/orders", b, key).then((r) => r.order),
   list: () => api<{ orders: CustomerOrder[] }>("GET", "/catalog/orders").then((r) => r.orders),
   get: (id: string) => api<{ order: CustomerOrder }>("GET", `/catalog/orders/${id}`).then((r) => r.order),
   cancel: (id: string, reason?: string) => api<{ order: CustomerOrder }>("POST", `/catalog/orders/${id}/cancel`, { reason }).then((r) => r.order),

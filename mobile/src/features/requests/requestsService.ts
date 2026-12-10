@@ -32,8 +32,8 @@ export type ShopInquiry = InquirySummary & { customerName: string };
 export const existingIdOf = (e: any, key: "existingInquiryId" | "existingRequestId"): string | null => (e?.status === 409 && e?.data?.[key]) || null;
 
 export const customerInquiries = {
-  async create(input: { productId: string; quantity: number; question: string }) {
-    return (await api<{ inquiry: CustomerInquiry }>("POST", "/requests/part-inquiries", input)).inquiry;
+  async create(input: { productId: string; quantity: number; question: string }, key: string) {
+    return (await api<{ inquiry: CustomerInquiry }>("POST", "/requests/part-inquiries", input, key)).inquiry;
   },
   async list() {
     return (await api<{ inquiries: CustomerInquiry[] }>("GET", "/requests/part-inquiries")).inquiries;
@@ -153,8 +153,8 @@ export type TowRequestInput = {
 };
 
 export const customerTowRequests = {
-  async create(input: TowRequestInput) {
-    return (await api<{ request: CustomerTowRequest }>("POST", "/requests/tow", input)).request;
+  async create(input: TowRequestInput, key: string) {
+    return (await api<{ request: CustomerTowRequest }>("POST", "/requests/tow", input, key)).request;
   },
   async list() {
     return (await api<{ requests: CustomerTowRequest[] }>("GET", "/requests/tow")).requests;

@@ -82,6 +82,7 @@ const port = await new Promise(res => { const s = createServer().listen(0, '127.
 const childEnv = { ...env, OTP_HASH_SECRET: randomBytes(32).toString('hex'), JWT_SECRET: randomBytes(32).toString('hex'), VEHICLE3D_MODE: 'mock',
   MESHY_ALLOW_PAID_GENERATION: '0', MESHY_API_KEY: '', SKETCHFAB_API_TOKEN: '', LAHZA_SECRET_KEY: '', LAHZA_CURRENCY: '', LAHZA_CALLBACK_URL: '',
   API_URL: `http://127.0.0.1:${port}/api`, MOTEXA_DEV_PORT: String(devPort), MECHANIC_DOCUMENT_DIR: '.private/mechanic-documents',
+  CORS_ALLOWED_ORIGINS: 'https://app.motexa.test',
   SMTP_HOST: '', RESEND_API_KEY: '' };
 
 // Copy mutable fixture inputs so tests and the test API never write into the live asset tree.

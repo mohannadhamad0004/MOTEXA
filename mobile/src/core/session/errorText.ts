@@ -2,6 +2,9 @@
 // api() applies it to every failed call, so screens that show `e.message` are localised without changes.
 // Unknown or missing code: the server's English message is kept.
 export const ERROR_TEXT: Record<string, readonly [string, string]> = {
+  RATE_LIMITED: ["Too many requests. Wait a moment and try again.", "طلبات كثيرة جدًا. انتظر قليلًا ثم حاول مجددًا."],
+  INVALID_IDEMPOTENCY_KEY: ["The request identifier is invalid.", "معرّف الطلب غير صالح."],
+  IDEMPOTENCY_CONFLICT: ["This submission already used the same identifier with different details.", "استُخدم معرّف الإرسال هذا من قبل مع تفاصيل مختلفة."],
   PRODUCT_PRICE_INVALID: ["Enter a price of 0 or more, with up to two decimal places and no letters.", "أدخل سعرًا من صفر فأكثر، بمنزلتين عشريتين كحد أقصى ودون أحرف."],
   PRODUCT_STOCK_INVALID: ["Enter a whole stock quantity from 0 to 1,000,000, without decimals or letters.", "أدخل كمية صحيحة من صفر إلى مليون، دون كسور أو أحرف."],
   TRUCK_UNAVAILABLE: ["This truck is not available. Choose an approved, available truck.", "هذه الشاحنة غير متاحة. اختر شاحنة معتمدة ومتاحة."],

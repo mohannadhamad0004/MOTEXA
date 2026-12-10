@@ -1,6 +1,7 @@
 import type { CustomerGarageCar, Prisma } from "../generated/prisma/client.js";
 import {effectiveVehicleModels} from "./vehicle3d-revisions.js";
 import { prisma } from "../prisma.js";
+import { createOnce } from "./create-receipt.js";
 
 export const MAX_GARAGE_CARS = 10;
 export const MAX_GARAGE_NICKNAME = 40;
@@ -63,8 +64,8 @@ export function createGarageService(run: Run = work => prisma.$transaction(work,
   const audit = (tx: Tx, userId: string, action: string, targetId: string) => tx.auditLog.create({ data: { actorId: userId, action: `GARAGE_${action}`, targetId } });
   const mutate = <T>(userId: string, work: (tx: Tx) => Promise<T>) => run(async tx => {
     // Serialize ALL garage writes for this account, including empty garages and compatibility PUT.
-    // Read committed ensures a waiter sees the previous writer's committed count and active selection.
-    const users = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+    // This lock serializes writers while allowing foreign-key references from other customer creates.
+    const users = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
     if (!users.length) return missing();
     return work(tx);
   });
@@ -94,7 +95,12 @@ export function createGarageService(run: Run = work => prisma.$transaction(work,
       id: true, nickname: true, make: true, model: true, year: true, color: true, generationId: true,
       generation: { select: GEN_FIELDS }, isActive: true, lastSelectedAt: true, createdAt: true, updatedAt: true,
     } }); return cars.map(car => ({ ...car, generation: car.generation ? { ...car.generation, effectiveAvailable: available.has(car.generation.id), model3dKey: available.get(car.generation.id)?.key ?? null } : null })); }),
-    create: (userId: string, input: unknown) => mutate(userId, tx => add(tx, userId, body(input, false))),
+    create: (userId: string, input: unknown, key?: string) => mutate(userId, async tx => {
+      const parsed = body(input, false);
+      if (key === undefined) return add(tx, userId, parsed);
+      const id = await createOnce(tx, userId, "garage-car", key, parsed, async () => (await add(tx, userId, parsed)).id);
+      return owned(tx, userId, id);
+    }),
     update: (userId: string, id: string, input: unknown) => mutate(userId, async tx => {
       const car = await owned(tx, userId, id);
       const data = await validate(tx, body(input, false), car);

@@ -35,6 +35,18 @@ test("garage writers wait for the per-user lock before inspecting or modifying c
   assert.equal(settled, true);
 });
 
+test("garage writers can proceed while another create holds a user foreign-key lock", async () => {
+  const user = await prisma.user.findFirstOrThrow({ where: { role: "CUSTOMER" }, select: { id: true } });
+  await prisma.$transaction(async holder => {
+    await holder.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR KEY SHARE`;
+    const service = createGarageService(work => prisma.$transaction(async tx => {
+      await tx.$executeRaw`SET LOCAL lock_timeout = '500ms'`;
+      return work(tx);
+    }));
+    await assert.rejects(service.update(user.id, randomUUID(), {}), { code: "GARAGE_CAR_NOT_FOUND" });
+  });
+});
+
 test("garage HTTP and database behavior (rollback-only fixtures)", async t => {
   const rollback = new Error("intentional test rollback");
   try {

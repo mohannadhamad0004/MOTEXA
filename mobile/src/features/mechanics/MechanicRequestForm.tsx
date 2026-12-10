@@ -2,13 +2,14 @@ import { hapticError, hapticSuccess } from "../../motion";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { cityCentre } from "../../core/constants/cities";
+import { createSubmissionKey } from "../../core/config/createKey";
 import { Point, locationMemory, roundPoint } from "../../core/constants/geo";
 import { useL } from "../../core/hooks/useL";
 import { currentCar } from "../catalog/myCar";
 import { MAPS_AVAILABLE, PinMap } from "../shared/maps";
 import { LocationProblem, reverseGeocode, useCurrentLocation } from "../shared/useCurrentLocation";
 import { useSkillLabel } from "./mechanicBits";
-import { CustomerMechanicRequest, ServiceMode, customerMechanicRequests } from "./mechanicsService";
+import { CustomerMechanicRequest, type MechanicRequestInput, ServiceMode, customerMechanicRequests } from "./mechanicsService";
 import { Card as GCard, Chip as GChip, Field, GButton, GIconName, GText } from "../../components/garage";
 import { gType, useGarageTheme } from "../../theme/garage";
 
@@ -120,6 +121,7 @@ export function useMechanicRequestForm(mechanic: { id?: string; garageId?: strin
     setErr(m);
     return null;
   };
+  const [keyFor] = useState(createSubmissionKey);
   /** Validates and sends. Returns the created request, or null (the error is in `err`). */
   const submit = async () => {
     const r = await send();
@@ -139,7 +141,7 @@ export function useMechanicRequestForm(mechanic: { id?: string; garageId?: strin
     setBusy(true);
     setErr(null);
     try {
-      return await customerMechanicRequests.create({
+      const input: MechanicRequestInput = {
         ...(mechanic.garageId ? { garageId: mechanic.garageId } : { mechanicId: mechanic.id }),
         serviceMode: mode,
         ...(skill ? { skill } : {}),
@@ -151,7 +153,8 @@ export function useMechanicRequestForm(mechanic: { id?: string; garageId?: strin
         ...(spot ? { locationLat: spot.lat, locationLng: spot.lng } : {}),
         ...(when.trim() ? { preferredTime: when.trim() } : {}),
         ...(phone.trim() ? { contactPhone: phone.trim() } : {}),
-      });
+      };
+      return await customerMechanicRequests.create(input, keyFor(input));
     } catch (e: any) {
       setErr(e.message);
       return null;

@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 import { Router } from "express";
 import express from "express";
 import type { Prisma } from "../generated/prisma/client.js";
@@ -5,6 +6,7 @@ import { prisma } from "../prisma.js";
 import { CITY_CENTRES, haversineKm, readPair } from "../geo.js";
 import { requireAuth, requireCustomer } from "../middleware/auth.middleware.js";
 import { errorBody } from "../services/error-codes.js";
+import { CreateReceiptError, createOnce, readCreateKey } from "../services/create-receipt.js";
 import { notify } from "../services/provider-onboarding.js";
 import { DUTY_STALE_MS, dutyPoint } from "../services/presence.js";
 import { JOB_ACTIVE } from "../services/garage-staff.js";
@@ -47,6 +49,7 @@ class HttpError extends Error {
 const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 const optional = (v: unknown) => v === undefined || v === null || v === "";
 const send = (res: any, e: unknown, label: string) => {
+  if (e instanceof CreateReceiptError) return res.status(e.status).json(errorBody(e.message));
   if (e instanceof HttpError || (e instanceof Error && "code" in e && typeof (e as { code: unknown }).code === "number")) return res.status((e as HttpError).code).json(errorBody(e.message));
   console.error(`${label}:`, e);
   return res.status(500).json(errorBody("Internal server error."));
@@ -178,7 +181,7 @@ async function tellCustomerSide(r: { customerId: string; garageId: string | null
 
 // Body: mechanicId (a public independent mechanic or an approved garage mechanic) OR garageId (an approved garage), serviceMode
 // ON_SITE | WORKSHOP (a pin is required on site), skill?, car, problem, locationText, locationLat/Lng, preferredTime?, contactPhone?
-router.post("/requests/mechanic", ...customerSide, async (req, res) => {
+router.post("/requests/mechanic", ...customerSide, limits.create, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     const b = req.body ?? {};
@@ -207,7 +210,10 @@ router.post("/requests/mechanic", ...customerSide, async (req, res) => {
     // on site the mechanic drives to the customer: his current GPS position (or a pin he set) is required
     if (serviceMode === "ON_SITE" && (point.lat === null || point.lng === null)) throw new HttpError(400, "For an on-site visit, share your current location or set it on the map.");
 
-    const created = await prisma.$transaction(async (tx) => {
+    const key = readCreateKey(req.get("Idempotency-Key"));
+    const id = await prisma.$transaction(tx => createOnce(tx, me.id, "mechanic-request", key, b, async () => {
+      // Requests with different keys still share the customer's open-request allowance.
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${me.id} FOR NO KEY UPDATE`;
       let target: { mechanicUserId: string | null; garageId: string | null; ownerUserId: string | null };
       if (mechanicId) {
         const m = await tx.user.findFirst({
@@ -248,12 +254,12 @@ router.post("/requests/mechanic", ...customerSide, async (req, res) => {
         },
       });
       await log(tx, me.id, "MECHANIC_REQUEST_CREATED", row.id, { mechanicUserId: target.mechanicUserId, garageId: target.garageId, skill, serviceMode });
-      return { id: row.id, ...target };
-    });
-    if (created.mechanicUserId) await notify([created.mechanicUserId], B("New mechanic request", "طلب ميكانيكي جديد"), B("Open MOTEXA to accept or decline it.", "افتح موتكسا للقبول أو الرفض."));
-    if (created.ownerUserId)
-      await notify([created.ownerUserId], B("New request for your garage", "طلب جديد لكراجك"), created.mechanicUserId ? B("A customer asked one of your mechanics directly.", "طلب زبون أحد ميكانيكييك مباشرة.") : B("Assign it to one of your mechanics.", "أسنده إلى أحد ميكانيكييك."));
-    const row = await prisma.mechanicRequest.findUniqueOrThrow({ where: { id: created.id }, include });
+      if (target.mechanicUserId) await notify([target.mechanicUserId], B("New mechanic request", "طلب ميكانيكي جديد"), B("Open MOTEXA to accept or decline it.", "افتح موتكسا للقبول أو الرفض."), tx);
+      if (target.ownerUserId)
+        await notify([target.ownerUserId], B("New request for your garage", "طلب جديد لكراجك"), target.mechanicUserId ? B("A customer asked one of your mechanics directly.", "طلب زبون أحد ميكانيكييك مباشرة.") : B("Assign it to one of your mechanics.", "أسنده إلى أحد ميكانيكييك."), tx);
+      return row.id;
+    }));
+    const row = await prisma.mechanicRequest.findUniqueOrThrow({ where: { id, customerId: me.id }, include });
     return res.status(201).json({ success: true, request: customerView(row) });
   } catch (e) {
     return send(res, e, "Mechanic request create error");
@@ -283,7 +289,7 @@ router.get("/requests/mechanic/:id", requireAuth, async (req, res) => {
   }
 });
 
-router.post("/requests/mechanic/:id/cancel", ...customerSide, async (req, res) => {
+router.post("/requests/mechanic/:id/cancel", ...customerSide, limits.cancel, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     const id = String(req.params.id);

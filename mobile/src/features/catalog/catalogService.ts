@@ -162,8 +162,8 @@ export const catalogService = {
   async getGarage(): Promise<GarageCar[]> {
     return (await api<{ success: boolean; cars: GarageCar[] }>("GET", "/catalog/garage")).cars;
   },
-  async addGarageCar(input: GarageInput): Promise<GarageCarScalar> {
-    return (await api<{ car: GarageCarScalar }>("POST", "/catalog/garage", input)).car;
+  async addGarageCar(input: GarageInput, key?: string): Promise<GarageCarScalar> {
+    return (await api<{ car: GarageCarScalar }>("POST", "/catalog/garage", input, key)).car;
   },
   async updateGarageCar(id: string, input: Partial<GarageInput>): Promise<GarageCarScalar> {
     return (await api<{ car: GarageCarScalar }>("PATCH", `/catalog/garage/${encodeURIComponent(id)}`, input)).car;

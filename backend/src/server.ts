@@ -34,12 +34,31 @@ import dotenv from "dotenv";
 import adminRoutes from "./routes/admin.routes.js";
 import adminOtpRoutes from "./routes/admin-otp.routes.js";
 import applyRoutes from "./routes/apply.routes.js";
+import { startupSecurity } from "./services/startup-security.js";
+import { limits } from "./middleware/rate-limit.js";
 dotenv.config();
 
+const { corsOrigins } = startupSecurity();
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
 
-app.use(cors());
+app.disable("x-powered-by");
+app.set("trust proxy", false);
+app.use((_req, res, next) => {
+  res.set({
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+  });
+  if (process.env.NODE_ENV === "production") res.set("Strict-Transport-Security", "max-age=31536000");
+  res.vary("Origin");
+  next();
+});
+app.use(cors({
+  origin: (origin, done) => done(null, !!origin && corsOrigins.has(origin)),
+  exposedHeaders: ["Retry-After"],
+}));
 app.use("/api", providerPortalRoutes);
 app.use("/api",managedVehicleCatalogRoutes);
 app.use("/api",vehicleModelRoutes);
@@ -76,22 +95,35 @@ app.use("/api/notifications", notificationsRouter);
 app.use("/api/admin/providers/tow", towReviewRouter);
 app.use("/api/admin/providers/parts", partsReviewRouter);
 app.use("/api/admin/providers/garage", garageReviewRouter);
-app.use(express.json({limit:'8mb'}));
-
 app.get("/api/health", (_req, res) => {
   res.status(200).json({
     success: true,
     message: "MOTEXA Backend is running successfully!",
   });
 });
+app.post(["/api/auth/refresh", "/api/auth/logout"], limits.authToken);
+app.post([
+  "/api/auth/admin/verify-invitation", "/api/auth/admin/activate", "/api/auth/admin/request-otp", "/api/auth/admin/verify-otp",
+  "/api/auth/password-reset/request-otp", "/api/auth/password-reset/verify-otp", "/api/auth/password-reset/reset",
+], limits.authOtp);
+app.use(["/api/auth", "/api/admin-invitations"], express.json({ limit: "4kb" }));
 app.use("/api/auth", authRoutes);
-app.use("/api", applyRoutes); // Work with MOTEXA: POST /api/apply/:kind
-app.use("/api/mechanics",mechanicsRoutes);
 app.use("/api/auth/password-reset", passwordResetRoutes);
-app.use("/api/admin-management", adminRoutes);
 app.use("/api/admin-invitations", adminInvitationRoutes);
 app.use("/api/auth/admin", adminOtpRoutes);
-app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{const status=(err as {status?:number}).status;res.status(status===413?413:status===400?400:500).json({success:false,message:status===413?"Document is too large (maximum 5 MB).":status===400?"Invalid request body.":"An unexpected server error occurred."});});
+app.use(express.json({ limit: "8mb" }));
+app.use("/api", applyRoutes); // Work with MOTEXA: POST /api/apply/:kind
+app.use("/api/mechanics",mechanicsRoutes);
+app.use("/api/admin-management", adminRoutes);
+app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const status = (err as { status?: number }).status;
+  const code = status === 413 || status === 400 || status === 415 ? status : 500;
+  const message = code === 413 ? "Request body is too large."
+    : code === 400 ? "Invalid request body."
+    : code === 415 ? "Unsupported request encoding."
+    : "An unexpected server error occurred.";
+  res.status(code).json({ success: false, message });
+});
 app.listen(PORT, () => {
   console.log(`MOTEXA Server running on http://localhost:${PORT}`);
 });

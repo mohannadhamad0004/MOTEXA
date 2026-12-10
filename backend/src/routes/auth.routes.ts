@@ -6,6 +6,7 @@ import { createHash, randomBytes } from "node:crypto";
 import jwt from "jsonwebtoken";
 import { prisma } from "../prisma.js";
 import { createLimiter, issueSession, revokeSession, rotateSession } from "../services/auth-session.service.js";
+import { admitLogin, clearLoginFailures, LOGIN_WINDOW_SECONDS } from "../services/login-admission.js";
 import { generateOtp, getOtpExpiryDate, hashOtp, verifyOtpHash, OTP_MAX_ATTEMPTS, OTP_MAX_REQUESTS_PER_HOUR, OTP_RESEND_COOLDOWN_SECONDS } from "../services/otp.service.js";
 import { awaitingEmail, meetsPasswordPolicy } from "../services/password-reset-completion.service.js";
 import { sendAccountExistsEmail, sendSignupCodeEmail } from "../services/email.service.js";
@@ -13,10 +14,7 @@ import { applicationsOf } from "../services/applications.js";
 
 const router = Router();
 
-// One DB rate limiter (auth-session.service) for login and signup, per email and per IP.
-// Login: 5 failures per email / 20 per IP in 15 minutes, then 429 until the window ends. Signup: 5 attempts per email / 20 per IP an hour.
 const MINUTE = 60 * 1000;
-export const loginLimits = { email: createLimiter("login-email", 5, 15 * MINUTE), ip: createLimiter("login-ip", 20, 15 * MINUTE) };
 export const signupLimits = { email: createLimiter("signup-email", 5, 60 * MINUTE), ip: createLimiter("signup-ip", 20, 60 * MINUTE) };
 const clientIp = (req: Request) => req.ip || req.socket.remoteAddress || "unknown";
 // Unknown email: verify against this so the reply takes as long as a wrong password (no account-existence timing leak).
@@ -27,6 +25,25 @@ const bad = (code: string, message: string) => ({ success: false, code, message 
 
 const findAccount = (email: string) => prisma.user.findUnique({ where: { email }, include: { adminPermissions: { select: { permission: true } } } });
 type Account = NonNullable<Awaited<ReturnType<typeof findAccount>>>;
+
+function validCredentialsInput(email: unknown, password: unknown) {
+  return typeof email === "string" && email.trim().length > 0 && Buffer.byteLength(email) <= 320 &&
+    typeof password === "string" && password.length > 0 && password.length <= 256;
+}
+
+async function checkPassword(email: string, password: string, ip: string, login: boolean) {
+  const finish = await admitLogin(email, ip);
+  if (!finish) return { limited: true } as const;
+  let outcome: Parameters<typeof finish>[0] = "error";
+  try {
+    const user = await findAccount(email);
+    const valid = await argon2.verify(user?.passwordHash ?? (await dummyHash), password).catch(() => false);
+    outcome = user && valid ? login ? "signed-in" : "verified" : "failed";
+    return { limited: false, user: valid ? user : null } as const;
+  } finally {
+    await finish(outcome);
+  }
+}
 
 /** The login reply: a new session + the public user fields. */
 async function signedIn(user: Account) {
@@ -132,17 +149,13 @@ router.post("/verify-email", async (req, res) => {
   const WRONG = bad("CODE_INVALID", "The code is not correct.");
   try {
     const { email, password, code } = req.body ?? {};
-    if (typeof email !== "string" || typeof password !== "string" || !password || typeof code !== "string" || !/^\d{6}$/.test(code))
+    if (!validCredentialsInput(email, password) || typeof code !== "string" || !/^\d{6}$/.test(code))
       return res.status(400).json(bad("INVALID_REQUEST", "Enter the 6-digit code."));
     const emailKey = email.trim().toLowerCase(), ipKey = clientIp(req);
-    if ((await loginLimits.email.blocked(emailKey)) || (await loginLimits.ip.blocked(ipKey))) return res.status(429).json(TOO_MANY_LOGINS);
-
-    const user = await findAccount(emailKey);
-    const validPassword = await argon2.verify(user?.passwordHash ?? (await dummyHash), password).catch(() => false);
-    if (!user || !validPassword) {
-      await Promise.all([loginLimits.email.hit(emailKey), loginLimits.ip.hit(ipKey)]); // a password guess here counts as a failed login
-      return res.status(400).json(WRONG);
-    }
+    const checked = await checkPassword(emailKey, password, ipKey, false);
+    if (checked.limited) return res.set("Retry-After", String(LOGIN_WINDOW_SECONDS)).status(429).json(TOO_MANY_LOGINS);
+    const { user } = checked;
+    if (!user) return res.status(400).json(WRONG);
     if (!awaitingEmail(user)) return res.status(409).json(bad("NOTHING_TO_VERIFY", "This account has nothing to confirm. Sign in."));
 
     const otp = await prisma.emailVerificationOtp.findFirst({ where: { userId: user.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
@@ -164,7 +177,7 @@ router.post("/verify-email", async (req, res) => {
       return true;
     });
     if (!activated) return res.status(400).json(CODE_EXPIRED);
-    await loginLimits.email.clear(emailKey);
+    await clearLoginFailures(emailKey);
     return res.status(200).json(await signedIn({ ...user, status: "ACTIVE", emailVerifiedAt: now }));
   } catch (error) {
     console.error("Verify email error:", error);
@@ -176,12 +189,7 @@ router.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body ?? {};
 
-    if (
-      typeof email !== "string" ||
-      typeof password !== "string" ||
-      !email.trim() ||
-      !password
-    ) {
+    if (!validCredentialsInput(email, password)) {
       return res.status(400).json({
         success: false,
         message: "Email and password are required.",
@@ -190,21 +198,10 @@ router.post("/login", async (req, res) => {
 
     const emailKey = email.trim().toLowerCase();
     const ipKey = clientIp(req);
-    if ((await loginLimits.email.blocked(emailKey)) || (await loginLimits.ip.blocked(ipKey))) {
-      return res.status(429).json(TOO_MANY_LOGINS);
-    }
-
-    const user = await findAccount(emailKey);
-
-    const validPassword = await argon2
-      .verify(user?.passwordHash ?? (await dummyHash), password)
-      .catch(() => false);
-
-    if (!user || !validPassword) {
-      await Promise.all([loginLimits.email.hit(emailKey), loginLimits.ip.hit(ipKey)]);
-      return res.status(401).json(INVALID_LOGIN);
-    }
-    await loginLimits.email.clear(emailKey);
+    const checked = await checkPassword(emailKey, password, ipKey, true);
+    if (checked.limited) return res.set("Retry-After", String(LOGIN_WINDOW_SECONDS)).status(429).json(TOO_MANY_LOGINS);
+    const { user } = checked;
+    if (!user) return res.status(401).json(INVALID_LOGIN);
 
     // Signed up, email not confirmed: no session. A new code goes out (60 s / 5 an hour rule); the app opens the code screen.
     if (awaitingEmail(user)) {
@@ -406,13 +403,7 @@ router.post("/admin/activate", async (req, res) => {
       });
     }
 
-    if (
-      password.length < 12 ||
-      !/[A-Z]/.test(password) ||
-      !/[a-z]/.test(password) ||
-      !/[0-9]/.test(password) ||
-      !/[^A-Za-z0-9]/.test(password)
-    ) {
+    if (!meetsPasswordPolicy(password)) {
       return res.status(400).json({
         success: false,
         message: "Password does not meet security requirements.",
@@ -423,6 +414,11 @@ router.post("/admin/activate", async (req, res) => {
       .update(token)
       .digest("hex");
 
+    const pending = await prisma.adminInvitation.findFirst({
+      where: { tokenHash, status: "PENDING", expiresAt: { gt: new Date() } },
+      select: { id: true },
+    });
+    if (!pending) return res.status(400).json({ success: false, message: "Invitation is invalid or expired." });
     const passwordHash = await argon2.hash(password);
 
     const result = await prisma.$transaction(async (tx) => {

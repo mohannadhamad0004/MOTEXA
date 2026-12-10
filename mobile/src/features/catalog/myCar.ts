@@ -17,7 +17,7 @@ export const useActiveCar = () => useGarage().activeCar;
 export const currentCar = () => garageStore.getSnapshot().activeCar;
 export const refreshGarage = () => garageStore.refresh();
 export const activateCar = (id: string) => garageStore.activate(id);
-export const addGarageCar = (input: GarageInput, onSaved?: () => void) => garageStore.add(input, onSaved);
+export const addGarageCar = (input: GarageInput, onSaved?: () => void, key?: string) => garageStore.add(input, onSaved, key);
 export const updateGarageCar = (id: string, input: Partial<GarageInput>, onSaved?: () => void) => garageStore.update(id, input, onSaved);
 export const deleteGarageCar = (id: string) => garageStore.remove(id);
 

@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 import { Router } from "express";
 import express from "express";
 import type { Prisma } from "../generated/prisma/client.js";
@@ -99,7 +100,7 @@ router.get("/admin/mechanics/requests/:id", ...guard, async (req, res) => {
   }
 });
 
-router.post("/admin/mechanics/requests/:id/cancel", ...guard, express.json(), async (req, res) => {
+router.post("/admin/mechanics/requests/:id/cancel", ...guard, limits.cancel, express.json(), async (req, res) => {
   try {
     const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 300) : "";
     if (reason.length < 3) throw new HttpError(400, "A reason is required.");

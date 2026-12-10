@@ -9,8 +9,8 @@ import { useL } from "../../core/hooks/useL";
 import { useLoad } from "../../core/hooks/useLoad";
 import { useSessionUser } from "../../core/session/session";
 import { catalogService } from "../../features/catalog/catalogService";
-import { cartSubtotal, clearCart, useCart } from "../../features/orders/cart";
-import { Fulfilment, customerOrders } from "../../features/orders/ordersService";
+import { cartSubtotal, checkoutKey, clearCart, useCart } from "../../features/orders/cart";
+import { type Fulfilment, type PlaceOrder, customerOrders } from "../../features/orders/ordersService";
 import { MAPS_AVAILABLE, PinMap } from "../../features/shared/maps";
 import { LocationProblem, useCurrentLocation } from "../../features/shared/useCurrentLocation";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
@@ -65,13 +65,14 @@ export default function CustomerCheckout() {
     setBusy(true);
     setErr(null);
     try {
-      const o = await customerOrders.place({
+      const input: PlaceOrder = {
         shopId: cart.shopId,
         items: cart.lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
         fulfilment: mode,
         ...(online ? { payment: "ONLINE_CARD" } : {}),
         ...(mode === "DELIVERY" && pin ? { deliveryLat: pin.lat, deliveryLng: pin.lng, deliveryNote: note.trim() || undefined } : {}),
-      });
+      };
+      const o = await customerOrders.place(input, checkoutKey(user.id, input));
       clearCart();
       if (online) router.replace({ pathname: "/customer/order/pay/[id]", params: { id: o.id } });
       else router.replace({ pathname: "/customer/order/[id]", params: { id: o.id } });

@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 import { openForBusiness } from "../services/provider-suspension.js";
 import { errorBody } from "../services/error-codes.js";
 import { Router } from "express";
@@ -48,7 +49,7 @@ const json = express.json({ limit: "16kb" });
 const withPhotos = express.json({ limit: "14mb" });
 const driverSide = [requireAuth, requireTowDriver, json];
 const companySide = [requireAuth, requireTowProvider, requireVerifiedProvider, json];
-const companyPhotos = [requireAuth, requireTowProvider, requireApprovedProvider, withPhotos];
+const companyPhotos = [requireAuth, requireTowProvider, requireApprovedProvider, limits.upload, withPhotos];
 
 const send = (res: any, e: unknown, label: string) => {
   if (e instanceof DispatchError) return res.status(e.code).json(errorBody(e.message));
@@ -142,7 +143,7 @@ router.get("/driver/jobs/:id", ...driverSide, async (req, res) => {
     return send(res, e, "Driver job error");
   }
 });
-router.post("/driver/jobs/:id/accept", ...driverSide, async (req, res) => {
+router.post("/driver/jobs/:id/accept", ...driverSide, limits.dispatch, async (req, res) => {
   try {
     await driverAccept(me(res), id(req.params.id));
     return res.json({ success: true, job: jobView(await ownJob(res, id(req.params.id))) });
@@ -150,7 +151,7 @@ router.post("/driver/jobs/:id/accept", ...driverSide, async (req, res) => {
     return send(res, e, "Driver accept error");
   }
 });
-router.post("/driver/jobs/:id/decline", ...driverSide, async (req, res) => {
+router.post("/driver/jobs/:id/decline", ...driverSide, limits.dispatch, async (req, res) => {
   try {
     await driverDecline(me(res), id(req.params.id), req.body?.reason);
     return res.json({ success: true });
@@ -166,7 +167,7 @@ router.post("/driver/jobs/:id/status", ...driverSide, async (req, res) => {
     return send(res, e, "Driver status error");
   }
 });
-router.post("/driver/jobs/:id/cancel", ...driverSide, async (req, res) => {
+router.post("/driver/jobs/:id/cancel", ...driverSide, limits.cancel, async (req, res) => {
   try {
     await driverCancel(me(res), id(req.params.id), req.body?.reason);
     return res.json({ success: true, job: jobView(await ownJob(res, id(req.params.id))) });
@@ -255,7 +256,7 @@ router.post("/tow/me/drivers/:id/invite", ...companySide, async (req, res) => {
     return send(res, e, "Driver invite error");
   }
 });
-router.post("/tow/me/requests/:id/assign", ...companySide, async (req, res) => {
+router.post("/tow/me/requests/:id/assign", ...companySide, limits.dispatch, async (req, res) => {
   try {
     const driverId = typeof req.body?.driverId === "string" ? req.body.driverId : "";
     if (!driverId) throw new DispatchError(400, "driverId is required.");
@@ -369,7 +370,7 @@ router.patch("/admin/tow/drivers/:id", requireAuth, requireTowAdmin, json, async
     return send(res, e, "Admin driver update error");
   }
 });
-router.post("/admin/tow/drivers/:id/review", requireAuth, requireTowAdmin, json, async (req, res) => {
+router.post("/admin/tow/drivers/:id/review", requireAuth, requireTowAdmin, limits.moderation, json, async (req, res) => {
   try {
     await reviewDriver(me(res), id(req.params.id), req.body?.decision, req.body?.reason);
     return res.json({ success: true });
@@ -428,7 +429,7 @@ router.get("/admin/tow/jobs", requireAuth, requireTowAdmin, async (req, res) => 
 });
 
 // cancel any open job with a reason (audited; the truck is released; customer, driver and company are told)
-router.post("/admin/tow/jobs/:id/cancel", requireAuth, requireTowAdmin, json, async (req, res) => {
+router.post("/admin/tow/jobs/:id/cancel", requireAuth, requireTowAdmin, limits.cancel, json, async (req, res) => {
   try {
     const why = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 300) : "";
     if (why.length < 3) throw new DispatchError(400, "A reason is required.");

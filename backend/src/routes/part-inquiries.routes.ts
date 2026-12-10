@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 import { Router } from "express";
 import express from "express";
 import type { Prisma } from "../generated/prisma/client.js";
@@ -5,6 +6,7 @@ import { prisma } from "../prisma.js";
 import { requireAuth, requireCustomer, requirePartsProvider } from "../middleware/auth.middleware.js";
 import { lockProvider, openForBusiness, SUSPENDED_PROVIDER } from "../services/provider-suspension.js";
 import { errorBody } from "../services/error-codes.js";
+import { CreateReceiptError, createOnce, readCreateKey } from "../services/create-receipt.js";
 
 // Part inquiries: a customer asks a parts shop about one product; both sides exchange messages.
 //  - /api/requests/part-inquiries/*   CUSTOMER, only their own inquiries.
@@ -25,6 +27,7 @@ class HttpError extends Error {
 const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 const idParam = (v: unknown) => String(v);
 const send = (res: any, e: unknown, label: string) => {
+  if (e instanceof CreateReceiptError) return res.status(e.status).json(errorBody(e.message));
   if (e instanceof HttpError) return res.status(e.code).json(errorBody(e.message, e.extra));
   console.error(`${label}:`, e);
   return res.status(500).json({ success: false, message: "Internal server error." });
@@ -114,7 +117,7 @@ async function closeInquiry(inquiryId: string, actorId: string, side: "CUSTOMER"
 // Customer
 // =====================================================================
 
-router.post("/requests/part-inquiries", ...customer, async (req, res) => {
+router.post("/requests/part-inquiries", ...customer, limits.create, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     const productId = text(req.body?.productId, 64);
@@ -125,18 +128,16 @@ router.post("/requests/part-inquiries", ...customer, async (req, res) => {
     if (!question || question.length < 3) throw new HttpError(400, "Please write your question (at least 3 characters).");
     if (question.length > MAX_BODY) throw new HttpError(400, `A question can have at most ${MAX_BODY} characters.`);
 
-    // Only a product a customer can see: not hidden, shop approved. Anything else looks like it does not exist.
-    const product = await prisma.partsProduct.findFirst({
-      where: { id: productId, isHidden: false, ownerPausedAt: null, shop: openForBusiness },
-      select: { id: true, name: true, partNumber: true, shopId: true },
-    });
-    if (!product) throw new HttpError(404, "Product not found.");
-
-    const id = await prisma.$transaction(async (tx) => {
-      await lockProvider(tx, "PARTS_SHOP", product.shopId);
-      if (!await tx.partsProduct.findFirst({ where: { id: productId, isHidden: false, ownerPausedAt: null, shop: openForBusiness }, select: { id: true } })) {
-        throw new HttpError(404, "Product not found.");
-      }
+    const key = readCreateKey(req.get("Idempotency-Key"));
+    const id = await prisma.$transaction(tx => createOnce(tx, me.id, "part-inquiry", key, { productId, quantity, question }, async () => {
+      const target = await tx.partsProduct.findUnique({ where: { id: productId }, select: { shopId: true } });
+      if (!target) throw new HttpError(404, "Product not found.");
+      await lockProvider(tx, "PARTS_SHOP", target.shopId);
+      const product = await tx.partsProduct.findFirst({
+        where: { id: productId, shopId: target.shopId, isHidden: false, ownerPausedAt: null, shop: openForBusiness },
+        select: { id: true, name: true, partNumber: true, shopId: true },
+      });
+      if (!product) throw new HttpError(404, "Product not found.");
       const existing = await tx.partInquiry.findFirst({
         where: { customerId: me.id, productId: product.id, status: { not: "CLOSED" } },
         select: { id: true },
@@ -157,8 +158,8 @@ router.post("/requests/part-inquiries", ...customer, async (req, res) => {
       });
       await log(tx, me.id, "PART_INQUIRY_CREATED", created.id, { productId: product.id, quantity });
       return created.id;
-    });
-    const row = await prisma.partInquiry.findUniqueOrThrow({ where: { id }, include: inquiryInclude });
+    }));
+    const row = await prisma.partInquiry.findUniqueOrThrow({ where: { id, customerId: me.id }, include: inquiryInclude });
     return res.status(201).json({ success: true, inquiry: customerView(row, true) });
   } catch (e) {
     return send(res, e, "Part inquiry create error");
@@ -196,7 +197,7 @@ router.get("/requests/part-inquiries/:id", ...customer, async (req, res) => {
   }
 });
 
-router.post("/requests/part-inquiries/:id/messages", ...customer, async (req, res) => {
+router.post("/requests/part-inquiries/:id/messages", ...customer, limits.chat, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     const inq = await ownInquiry(res, idParam(req.params.id));
@@ -260,7 +261,7 @@ router.get("/parts/me/inquiries/:id", ...shopSide, async (req, res) => {
   }
 });
 
-router.post("/parts/me/inquiries/:id/messages", ...shopSide, async (req, res) => {
+router.post("/parts/me/inquiries/:id/messages", ...shopSide, limits.chat, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     const { shop, row } = await shopInquiry(res, idParam(req.params.id));

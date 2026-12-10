@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 import { errorBody } from "../services/error-codes.js";
 import { Router } from "express";
 import express from "express";
@@ -10,6 +11,7 @@ import { FINAL, ORDER_STATUSES, OrderError, OrderStatus, adminCancelOrder, couri
 import { isShopVisible, shopVisibleOrders } from "../services/parts-order-shared.js";
 import { MAX_AUTOMATIC_REFUND_RETRIES, PAYMENT_NOT_COMPLETED, confirmCustomerPayment, confirmReference, expirePayments, reconcileRefund, startPayment, switchToCash } from "../services/parts-order-payments.js";
 import { CALLBACK_PATH, lahzaConfig, verifyWebhookSignature } from "../services/payments/lahza.js";
+import { CreateReceiptError, readCreateKey } from "../services/create-receipt.js";
 
 // Parts orders for pickup or delivery by the owner.
 //  - /api/catalog/orders/*        CUSTOMER, only their own orders.
@@ -24,6 +26,7 @@ const shopSide = [requireAuth, requirePartsProvider, json];
 const admin = [requireAuth, requirePartsAdmin];
 
 const send = (res: any, e: unknown, label: string) => {
+  if (e instanceof CreateReceiptError) return res.status(e.status).json(errorBody(e.message));
   if (e instanceof OrderError) return res.status(e.code).json(errorBody(e.message));
   console.error(`${label}:`, e);
   return res.status(500).json(errorBody("Internal server error."));
@@ -170,10 +173,10 @@ async function postOrderMessage(o: Row, side: "customer" | "shop", body: string)
 // =====================================================================
 // Customer
 // =====================================================================
-router.post("/catalog/orders", ...customer, async (req, res) => {
+router.post("/catalog/orders", ...customer, limits.create, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
-    const o = await placeOrder(me.id, parsePlace(req.body));
+    const o = await placeOrder(me.id, parsePlace(req.body), readCreateKey(req.get("Idempotency-Key")));
     const row = await prisma.partsOrder.findUniqueOrThrow({ where: { id: o.id }, include });
     return res.status(201).json({ success: true, order: forCustomer(row) });
   } catch (e) {
@@ -211,7 +214,7 @@ function requireEmptyPaymentBody(body: unknown) {
   }
 }
 
-router.post("/parts-orders/:id/pay", ...customer, async (req, res) => {
+router.post("/parts-orders/:id/pay", ...customer, ...limits.payment, async (req, res) => {
   try {
     requireEmptyPaymentBody(req.body);
     return res.json(await startPayment(res.locals.authUser.id, id(req.params.id)));
@@ -220,7 +223,7 @@ router.post("/parts-orders/:id/pay", ...customer, async (req, res) => {
   }
 });
 
-router.post("/parts-orders/:id/pay/confirm", ...customer, async (req, res) => {
+router.post("/parts-orders/:id/pay/confirm", ...customer, ...limits.payment, async (req, res) => {
   try {
     requireEmptyPaymentBody(req.body);
     const orderId = id(req.params.id);
@@ -232,7 +235,7 @@ router.post("/parts-orders/:id/pay/confirm", ...customer, async (req, res) => {
   }
 });
 
-router.post("/parts-orders/:id/pay/cash", ...customer, async (req, res) => {
+router.post("/parts-orders/:id/pay/cash", ...customer, ...limits.payment, async (req, res) => {
   try {
     requireEmptyPaymentBody(req.body);
     const orderId = id(req.params.id);
@@ -247,7 +250,7 @@ router.get(CALLBACK_PATH, (_req, res) => {
   res.type("text/plain").send("Return to MOTEXA to check your payment. ارجع إلى تطبيق موتكسا للتحقق من الدفع.");
 });
 
-router.post("/payments/lahza/webhook", express.raw({ type: "application/json", limit: "128kb", inflate: false }), async (req, res) => {
+router.post("/payments/lahza/webhook", limits.paymentWebhook, express.raw({ type: "application/json", limit: "128kb", inflate: false }), async (req, res) => {
   if (!Buffer.isBuffer(req.body) || !verifyWebhookSignature(req.body, req.get("x-lahza-signature"))) return res.sendStatus(401);
   let event: { event?: unknown; data?: { reference?: unknown } };
   try {
@@ -276,7 +279,7 @@ router.get("/catalog/orders/:id", ...customer, async (req, res) => {
     return send(res, e, "Order error");
   }
 });
-router.post("/catalog/orders/:id/cancel", ...customer, async (req, res) => {
+router.post("/catalog/orders/:id/cancel", ...customer, limits.cancel, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     await customerCancel(me.id, id(req.params.id), req.body?.reason);
@@ -294,7 +297,7 @@ router.get("/catalog/orders/:id/messages", ...customer, async (req, res) => {
     return send(res, e, "Order chat error");
   }
 });
-router.post("/catalog/orders/:id/messages", ...customer, async (req, res) => {
+router.post("/catalog/orders/:id/messages", ...customer, limits.chat, async (req, res) => {
   try {
     const o = await myOrder(res, id(req.params.id));
     await postOrderMessage(o, "customer", chatBody(req.body));
@@ -351,7 +354,7 @@ router.get("/parts/me/orders/:id", ...shopSide, async (req, res) => {
     return send(res, e, "Shop order error");
   }
 });
-router.post("/parts/me/orders/:id/status", ...shopSide, async (req, res) => {
+router.post("/parts/me/orders/:id/status", ...shopSide, limits.cancel, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     const to = req.body?.to;
@@ -380,7 +383,7 @@ router.get("/parts/me/orders/:id/messages", ...shopSide, async (req, res) => {
     return send(res, e, "Order chat error");
   }
 });
-router.post("/parts/me/orders/:id/messages", ...shopSide, async (req, res) => {
+router.post("/parts/me/orders/:id/messages", ...shopSide, limits.chat, async (req, res) => {
   try {
     const o = await ownOrder(res, id(req.params.id));
     await postOrderMessage(o, "shop", chatBody(req.body));
@@ -469,7 +472,7 @@ router.get("/parts/admin/orders/:id", ...admin, async (req, res) => {
   }
 });
 
-router.post("/parts/admin/orders/:id/cancel", ...admin, json, async (req, res) => {
+router.post("/parts/admin/orders/:id/cancel", ...admin, limits.cancel, json, async (req, res) => {
   try {
     const orderId = id(req.params.id);
     await adminCancelOrder(res.locals.authUser.id, orderId, req.body?.reason);
@@ -480,7 +483,7 @@ router.post("/parts/admin/orders/:id/cancel", ...admin, json, async (req, res) =
   }
 });
 
-router.post("/parts/admin/orders/:id/refund/retry", ...admin, async (req, res) => {
+router.post("/parts/admin/orders/:id/refund/retry", ...admin, ...limits.payment, async (req, res) => {
   try {
     const orderId = id(req.params.id);
     await reconcileRefund(orderId, res.locals.authUser.id);

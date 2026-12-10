@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 // Garages (= the tow company pattern for mechanics; rules in services/garage-staff.ts). Mounted under /api, before the global JSON parser.
 //  - /garage/me/*                      the APPROVED garage owner: profile, his mechanics (add / edit / invite), requests (assign with
 //                                      "nearest available", decline), the live map of his online mechanics and active jobs
@@ -41,7 +42,7 @@ const router = Router();
 const json = express.json({ limit: "16kb" });
 const withPhotos = express.json({ limit: "14mb" }); // a mechanic's photo + ID photo (base64, up to 5 MB each)
 const ownerSide = [requireAuth, requireGarageOwner, requireApprovedProvider, json];
-const ownerPhotos = [requireAuth, requireGarageOwner, requireApprovedProvider, withPhotos];
+const ownerPhotos = [requireAuth, requireGarageOwner, requireApprovedProvider, limits.upload, withPhotos];
 const mechanicSide = [requireAuth, (_req: any, res: any, next: any) => (res.locals.authUser?.role === "MECHANIC" ? next() : res.status(403).json(errorBody("Mechanic access required."))), json];
 const adminSide = [requireAuth, requireMechanicsAdmin, json];
 
@@ -196,7 +197,7 @@ router.get("/garage/me/requests/:id", ...ownerSide, async (req, res) => {
     return send(res, e, "Garage request error");
   }
 });
-router.post("/garage/me/requests/:id/assign", ...ownerSide, async (req, res) => {
+router.post("/garage/me/requests/:id/assign", ...ownerSide, limits.dispatch, async (req, res) => {
   try {
     const mechanicId = typeof req.body?.mechanicId === "string" ? req.body.mechanicId : "";
     if (!mechanicId) throw new GarageError(400, "mechanicId is required.");
@@ -206,7 +207,7 @@ router.post("/garage/me/requests/:id/assign", ...ownerSide, async (req, res) => 
     return send(res, e, "Garage assign error");
   }
 });
-router.post("/garage/me/requests/:id/decline", ...ownerSide, async (req, res) => {
+router.post("/garage/me/requests/:id/decline", ...ownerSide, limits.dispatch, async (req, res) => {
   try {
     await declineGarageRequest(me(res), id(req.params.id), req.body?.reason);
     return res.json({ success: true });

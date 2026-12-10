@@ -5,7 +5,7 @@ export type Car = { id?: string; make: string; model: string; year: string; trim
 export type GarageState = { userId: string | null; garageCars: GarageCar[]; activeCar: Car | null; selectionRevision: number; loaded: boolean; loading: boolean; busy: boolean; error: string | null };
 type Api = {
   getGarage(): Promise<GarageCar[]>;
-  addGarageCar(input: GarageInput): Promise<GarageCarScalar>;
+  addGarageCar(input: GarageInput, key?: string): Promise<GarageCarScalar>;
   updateGarageCar(id: string, input: Partial<GarageInput>): Promise<GarageCarScalar>;
   deleteGarageCar(id: string): Promise<void>;
   activateGarageCar(id: string): Promise<GarageCarScalar>;
@@ -75,10 +75,10 @@ export function createGarageStore(api: Api) {
     reset,
     hydrate: (userId: string) => { if (state.userId !== userId) reset(userId); return state.loaded ? Promise.resolve() : refresh(); },
     refresh,
-    add: (input: GarageInput, onSaved?: () => void) => mutate(async () => {
+    add: (input: GarageInput, onSaved?: () => void, key?: string) => mutate(async () => {
       if (!canAddGarageCar(state.garageCars)) throw new Error("GARAGE_LIMIT_REACHED");
       if (matchingGarageCars(state.garageCars, input).length) throw new Error("GARAGE_ALREADY_SAVED");
-      return api.addGarageCar(input);
+      return api.addGarageCar(input, key);
     }, saved => apply([...state.garageCars, { ...saved, generation: null }]), undefined, onSaved),
     update: (id: string, input: Partial<GarageInput>, onSaved?: () => void) => mutate(() => api.updateGarageCar(id, input), saved => {
       apply(state.garageCars.map(c => c.id === id ? { ...c, ...saved, generation: saved.generationId === c.generationId ? c.generation : null } : c));

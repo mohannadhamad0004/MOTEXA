@@ -2,6 +2,7 @@ import { hapticError, hapticSuccess } from "../../motion";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { cityCentre } from "../../core/constants/cities";
+import { createSubmissionKey } from "../../core/config/createKey";
 import { isFreshLocation, Point, roundPoint } from "../../core/constants/geo";
 import { useL } from "../../core/hooks/useL";
 import { useSessionUser } from "../../core/session/session";
@@ -9,7 +10,7 @@ import { currentCar } from "../catalog/myCar";
 import { MAPS_AVAILABLE, PinMap } from "../shared/maps";
 import { LocationProblem, reverseGeocode, useCurrentLocation } from "../shared/useCurrentLocation";
 import { useProblemLabels } from "./requestBits";
-import { TOW_PROBLEMS, TowProblem, CustomerTowRequest, customerTowRequests, existingIdOf } from "./requestsService";
+import { TOW_PROBLEMS, TowProblem, CustomerTowRequest, type TowRequestInput, customerTowRequests, existingIdOf } from "./requestsService";
 import { Card as GCard, Chip as GChip, Field, GButton, GIconName, GText } from "../../components/garage";
 import { gType, useGarageTheme } from "../../theme/garage";
 
@@ -48,6 +49,7 @@ function Section({ title, children }: { n?: string; title: string; children: Rea
  */
 export function useTowRequestForm(company: { id: string; city: string } | null) {
   const user = useSessionUser();
+  const [keyFor] = useState(createSubmissionKey);
   const { t } = useL();
   const car = currentCar(); // from "Fits my car" when set; still editable
   const [pickup, setPickup] = useState("");
@@ -181,7 +183,7 @@ export function useTowRequestForm(company: { id: string; city: string } | null) 
     setBusy(true);
     setErr(null);
     try {
-      const r = await customerTowRequests.create({
+      const input: TowRequestInput = {
         mode: nearest ? "NEAREST" : driverId ? "DRIVER" : "COMPANY",
         ...(nearest || !company ? {} : { companyId: company.id }),
         pickupAddress: pickup.trim(),
@@ -195,7 +197,8 @@ export function useTowRequestForm(company: { id: string; city: string } | null) 
         problemType: problem,
         notes: notes.trim(),
         ...(driverId && !nearest ? { driverId } : {}),
-      });
+      };
+      const r = await customerTowRequests.create(input, keyFor(input));
       return { id: r.id, existing: false, request: r };
     } catch (e: any) {
       const existing = existingIdOf(e, "existingRequestId");

@@ -3,6 +3,9 @@
 // One table, matched by the start of the message, so a new throw site needs no change here when it reuses an existing message.
 // tests/error-codes.test.ts checks that every prefix still exists in the source (a reworded message cannot lose its code silently).
 export const ERROR_CODES: readonly [code: string, prefix: string][] = [
+  ["RATE_LIMITED", "Too many requests. Wait a moment"],
+  ["INVALID_IDEMPOTENCY_KEY", "Invalid Idempotency-Key"],
+  ["IDEMPOTENCY_CONFLICT", "This Idempotency-Key was already used with a different request"],
   ["PRODUCT_PRICE_INVALID", "Price must be 0 or more"],
   ["PRODUCT_STOCK_INVALID", "Stock must be a whole number from 0"],
   ["TRUCK_UNAVAILABLE", "This truck is not available"],

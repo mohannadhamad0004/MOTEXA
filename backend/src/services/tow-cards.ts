@@ -3,6 +3,7 @@
 import { prisma } from "../prisma.js";
 import { haversineKm, round3, cityCentre } from "../geo.js";
 import { driverStatus } from "./tow-dispatch.js";
+import type { Prisma } from "../generated/prisma/client.js";
 
 /** "Ahmad K." */
 export const shortName = (full: string) => {
@@ -56,22 +57,34 @@ export function restingPoint(d: { truck: { baseLat: number | null; baseLng: numb
   return cityCentre(d.company.city) ?? null;
 }
 
-/** Every FREE driver of an APPROVED company with his card, rounded pin and distance from `from` (whole km), nearest first. */
-export async function freeDriversNear(from: { lat: number; lng: number } | null, companyId?: string) {
-  const all = await prisma.towDriver.findMany({
+async function rankFreeDrivers(db: Prisma.TransactionClient, from: { lat: number; lng: number } | null, companyId?: string) {
+  const all = await db.towDriver.findMany({
     where: { approval: "APPROVED", offline: false, user: { status: "ACTIVE" }, company: { verificationStatus: "APPROVED", suspendedAt: null, ...(companyId ? { id: companyId } : {}) } },
     include: { truck: { select: { baseLat: true, baseLng: true } }, company: { select: { baseLat: true, baseLng: true, city: true } } },
   });
   const free: typeof all = [];
-  for (const d of all) if ((await driverStatus(prisma, d)) === "FREE") free.push(d);
-  const cards = await driverCards(free.map((d) => d.id));
-  // sorted by the exact distance; only the number shown to the customer is rounded to whole km
+  for (const d of all) if ((await driverStatus(db, d)) === "FREE") free.push(d);
   return free
     .map((d) => {
       const p = restingPoint(d);
       const exact = from && p ? haversineKm(from, p) : null;
-      return { exact, card: { ...cards.get(d.id)!, pin: p ? { lat: round3(p.lat)!, lng: round3(p.lng)! } : null, distanceKm: exact === null ? null : Math.round(exact), _companyId: d.companyId } };
+      return { driver: d, point: p, distance: exact };
     })
-    .sort((a, b) => (a.exact ?? Infinity) - (b.exact ?? Infinity) || a.card.id.localeCompare(b.card.id))
-    .map((x) => x.card);
+    .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity) || a.driver.id.localeCompare(b.driver.id));
+}
+
+export async function nearestFreeDriver(db: Prisma.TransactionClient, from: { lat: number; lng: number }) {
+  return (await rankFreeDrivers(db, from))[0]?.driver;
+}
+
+/** Every FREE driver of an APPROVED company with his card, rounded pin and distance (whole km), nearest first. */
+export async function freeDriversNear(from: { lat: number; lng: number } | null, companyId?: string) {
+  const ranked = await rankFreeDrivers(prisma, from, companyId);
+  const cards = await driverCards(ranked.map(({ driver }) => driver.id));
+  return ranked.map(({ driver, point, distance }) => ({
+    ...cards.get(driver.id)!,
+    pin: point ? { lat: round3(point.lat)!, lng: round3(point.lng)! } : null,
+    distanceKm: distance === null ? null : Math.round(distance),
+    _companyId: driver.companyId,
+  }));
 }

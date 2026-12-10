@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 // Provider side of the onboarding (TOW_PROVIDER / PARTS_PROVIDER / GARAGE_OWNER), mounted at /api/provider (+ /api/notifications for everyone).
 // Mounted BEFORE the global JSON parser: documents arrive as base64 and the body limit is raised after authentication.
 //   GET  /onboarding              the whole application (status, info, documents, trucks, what is missing, flagged items, timeline)
@@ -44,7 +45,10 @@ import {
 } from "../services/provider-onboarding.js";
 
 const router = Router();
-router.use(requireAuth, express.json({ limit: "25mb" }));
+router.use(requireAuth);
+router.post("/onboarding/documents", limits.upload);
+router.post("/messages", limits.chat);
+router.use(express.json({ limit: "25mb" }));
 
 const TRUCK_TYPES = ["FLATBED", "HOOK_CHAIN", "WHEEL_LIFT", "HEAVY_DUTY"];
 const PHONE = /^\+?[0-9 ()-]{8,24}$/;

@@ -1,14 +1,17 @@
 // The cart: ONE shop at a time (an order goes to one shop), kept in memory for the app session. Prices shown here are only a
 // preview; the server prices the order again when it is placed.
 import { useSyncExternalStore } from "react";
+import { createSubmissionKey } from "../../core/config/createKey";
 
 export type CartLine = { productId: string; name: string; partNumber: string; price: number; imageUri: string | null; quantity: number; /** units free to order */ max: number };
 export type Cart = { shopId: string; shopName: string; lines: CartLine[] } | null;
 
 let cart: Cart = null;
+let submissionKey = createSubmissionKey();
 const listeners = new Set<() => void>();
 const set = (c: Cart) => {
   cart = c && c.lines.length ? c : null;
+  if (!cart) submissionKey = createSubmissionKey();
   listeners.forEach((l) => l());
 };
 const subscribe = (l: () => void) => {
@@ -17,6 +20,7 @@ const subscribe = (l: () => void) => {
 };
 
 export const useCart = () => useSyncExternalStore(subscribe, () => cart, () => cart);
+export const checkoutKey = (userId: string, input: unknown) => submissionKey({ userId, input });
 export const cartCount = (c: Cart) => (c ? c.lines.reduce((n, l) => n + l.quantity, 0) : 0);
 export const cartSubtotal = (c: Cart) => (c ? Math.round(c.lines.reduce((n, l) => n + l.price * l.quantity, 0) * 100) / 100 : 0);
 

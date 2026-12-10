@@ -302,26 +302,25 @@ export async function checkRequestedDriver(tx: Tx, companyId: string, driverId: 
 }
 
 /** After a request is created: route it (specific driver / the only free driver / the company) and notify. */
-export async function routeNewRequest(requestId: string) {
-  await prisma.$transaction(async (tx) => {
-    const initial = await tx.towRequest.findUniqueOrThrow({ where: { id: requestId }, select: { companyId: true } });
-    await lockProvider(tx, "TOW_COMPANY", initial.companyId);
-    const r = await tx.towRequest.findFirst({
-      where: { id: requestId, companyId: initial.companyId, status: "REQUESTED", company: openForBusiness, cancelReason: null },
-      include: { company: { select: { userId: true } } },
-    });
-    if (!r) return;
-    let driverId = r.requestedDriverId ?? (r.choiceMode === "NEAREST" ? r.driverId : null);
-    if (!driverId && r.choiceMode !== "COMPANY") {
-      const free = await freeDrivers(tx, r.companyId);
-      if (free.length === 1) driverId = free[0].id;
-    }
-    const moved = await tx.towRequest.updateMany({ where: { id: r.id, status: "REQUESTED", driverId: r.driverId }, data: { driverId, offerExpiresAt: newDeadline() } });
-    if (!moved.count) return;
-    const driverUser = driverId ? (await tx.towDriver.findUnique({ where: { id: driverId }, select: { userId: true } }))?.userId : null;
-    await notify([r.company.userId], B("New tow request", "طلب سحب جديد"), r.requestedDriverId ? B("A customer asked one of your drivers directly.", "طلب زبون أحد سائقيك مباشرة.") : driverId ? B("It was given to your only free driver.", "أُسند إلى سائقك المتاح الوحيد.") : B("Assign it to a free driver.", "أسنده إلى سائق متاح."), tx);
-    if (driverUser && driverUser !== r.company.userId) await notify([driverUser], B("New tow job", "مهمة سحب جديدة"), B("Open MOTEXA to accept or decline.", "افتح موتكسا للقبول أو الرفض."), tx);
+export async function routeNewRequest(requestId: string, tx?: Tx): Promise<void> {
+  if (!tx) return prisma.$transaction(client => routeNewRequest(requestId, client));
+  const initial = await tx.towRequest.findUniqueOrThrow({ where: { id: requestId }, select: { companyId: true } });
+  await lockProvider(tx, "TOW_COMPANY", initial.companyId);
+  const r = await tx.towRequest.findFirst({
+    where: { id: requestId, companyId: initial.companyId, status: "REQUESTED", company: openForBusiness, cancelReason: null },
+    include: { company: { select: { userId: true } } },
   });
+  if (!r) return;
+  let driverId = r.requestedDriverId ?? (r.choiceMode === "NEAREST" ? r.driverId : null);
+  if (!driverId && r.choiceMode !== "COMPANY") {
+    const free = await freeDrivers(tx, r.companyId);
+    if (free.length === 1) driverId = free[0].id;
+  }
+  const moved = await tx.towRequest.updateMany({ where: { id: r.id, status: "REQUESTED", driverId: r.driverId }, data: { driverId, offerExpiresAt: newDeadline() } });
+  if (!moved.count) return;
+  const driverUser = driverId ? (await tx.towDriver.findUnique({ where: { id: driverId }, select: { userId: true } }))?.userId : null;
+  await notify([r.company.userId], B("New tow request", "طلب سحب جديد"), r.requestedDriverId ? B("A customer asked one of your drivers directly.", "طلب زبون أحد سائقيك مباشرة.") : driverId ? B("It was given to your only free driver.", "أُسند إلى سائقك المتاح الوحيد.") : B("Assign it to a free driver.", "أسنده إلى سائق متاح."), tx);
+  if (driverUser && driverUser !== r.company.userId) await notify([driverUser], B("New tow job", "مهمة سحب جديدة"), B("Open MOTEXA to accept or decline.", "افتح موتكسا للقبول أو الرفض."), tx);
 }
 
 // ------------------------------------------------------------------ company: assign / transfer

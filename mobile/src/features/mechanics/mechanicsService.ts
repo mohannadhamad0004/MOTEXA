@@ -105,8 +105,8 @@ export type MechanicRequestInput = {
 };
 
 export const customerMechanicRequests = {
-  async create(input: MechanicRequestInput) {
-    return (await api<{ request: CustomerMechanicRequest }>("POST", "/requests/mechanic", input)).request;
+  async create(input: MechanicRequestInput, key: string) {
+    return (await api<{ request: CustomerMechanicRequest }>("POST", "/requests/mechanic", input, key)).request;
   },
   async list() {
     return (await api<{ requests: CustomerMechanicRequest[] }>("GET", "/requests/mechanic/mine")).requests;

@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 // Department admins review provider applications. Three mounts of the same router:
 //   /api/admin/providers/tow     requireTowAdmin        (SUPER_ADMIN or ADMIN + MANAGE_TOWING)
 //   /api/admin/providers/parts   requirePartsAdmin      (SUPER_ADMIN or ADMIN + MANAGE_SPARE_PARTS)
@@ -41,7 +42,9 @@ const FLAGGABLE = ["name", "nameAr", "ownerName", "phone", "city", "address", "l
 export function createProviderReviewRouter(kind: Kind) {
   const router = Router();
   const guard: RequestHandler = kind === "TOW" ? requireTowAdmin : kind === "GARAGE" ? requireMechanicsAdmin : requirePartsAdmin;
-  router.use(requireAuth, guard, express.json({ limit: "25mb" }));
+  router.use(requireAuth, guard);
+  router.post("/applications/:id/messages", limits.chat);
+  router.use(express.json({ limit: "25mb" }));
 
   const table = () => tableOf(kind);
   const load = async (id: string): Promise<App> => (await loadApp(kind, { id })) ?? fail(404, "Application not found.");

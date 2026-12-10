@@ -51,8 +51,8 @@ export async function revokeSession(token: unknown) {
 }
 
 /**
- * The one auth rate limiter (login failures, signup attempts), stored in the RateLimit table so it survives restarts and is shared by
- * every backend process. Fixed window per key: blocked once `max` hits fall inside `windowMs`. `name` keeps the counters apart.
+ * DB-backed fixed window for request admission, shared across backend processes.
+ * Each name has its own counters and window. Login password work uses dedicated in-flight reservations.
  */
 export function createLimiter(name: string, max: number, windowMs: number, now = () => Date.now()) {
   const id = (key: string) => `${name}:${key}`;

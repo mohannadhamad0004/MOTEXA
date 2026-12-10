@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 import { lockProvider, openForBusiness, SUSPENDED_PROVIDER } from "../services/provider-suspension.js";
 import { errorBody } from "../services/error-codes.js";
 import { DOCUMENTS_EXPIRED_MESSAGE, expiredDocuments, hasExpiredDocument, noExpiredDocument } from "../services/truck-eligibility.js";
@@ -10,7 +11,8 @@ import { requireAuth, requireCustomer, requireTowProvider } from "../middleware/
 import { notify, requireVerifiedProvider } from "../services/provider-onboarding.js";
 import { DispatchError, checkRequestedDriver, endTrail, freeDrivers, openOffer, routeNewRequest, stageOf } from "../services/tow-dispatch.js";
 import { isActiveTow, towJobPoint, towLocationForStaff } from "../services/tow-privacy.js";
-import { driverCards, freeDriversNear } from "../services/tow-cards.js";
+import { driverCards, nearestFreeDriver } from "../services/tow-cards.js";
+import { CreateReceiptError, createOnce, readCreateKey } from "../services/create-receipt.js";
 import { haversineKm } from "../geo.js";
 
 // Tow requests: a customer asks one approved tow company for a tow; the company accepts with one of its trucks.
@@ -54,6 +56,7 @@ const PROBLEMS = ["WONT_START", "ACCIDENT", "FLAT_TIRE", "OVERHEATING", "OUT_OF_
 const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 const idParam = (v: unknown) => String(v);
 const send = (res: any, e: unknown, label: string) => {
+  if (e instanceof CreateReceiptError) return res.status(e.status).json(errorBody(e.message));
   if (e instanceof HttpError) return res.status(e.code).json(errorBody(e.message, e.extra));
   if (e instanceof DispatchError) return res.status(e.code).json(errorBody(e.message));
   console.error(`${label}:`, e);
@@ -189,7 +192,7 @@ async function releaseTruck(tx: Prisma.TransactionClient, truckId: string | null
 
 const phoneOk = (v: string) => /^[0-9+()\-\s]{6,20}$/.test(v) && v.replace(/\D/g, "").length >= 5;
 
-router.post("/requests/tow", ...customerSide, async (req, res) => {
+router.post("/requests/tow", ...customerSide, limits.create, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     const b = req.body ?? {};
@@ -205,13 +208,8 @@ router.post("/requests/tow", ...customerSide, async (req, res) => {
     // how the customer chose: the nearest available driver, a company, or one driver
     const mode: (typeof CHOICES)[number] = CHOICES.includes(b.mode) ? b.mode : driverId ? "DRIVER" : "COMPANY";
     if (mode === "DRIVER" && !driverId) throw new HttpError(400, "driverId is required to choose a driver.");
-    if (mode === "DRIVER" && !companyId) {
-      const dr = await prisma.towDriver.findFirst({ where: { id: driverId!, approval: "APPROVED", company: openForBusiness }, select: { companyId: true } });
-      if (!dr) throw new HttpError(404, "Driver not found.");
-      companyId = dr.companyId;
-    }
     if (mode === "COMPANY") driverId = null;
-    if (!companyId && mode !== "NEAREST") throw new HttpError(400, "companyId is required.");
+    if (!companyId && mode === "COMPANY") throw new HttpError(400, "companyId is required.");
     if (!pickupAddress || pickupAddress.length < 3) throw new HttpError(400, "Pickup address is required.");
     if (!dropoffAddress || dropoffAddress.length < 3) throw new HttpError(400, "Destination address is required.");
     if (!contactPhone || !phoneOk(contactPhone)) throw new HttpError(400, "A valid contact phone number is required.");
@@ -222,17 +220,23 @@ router.post("/requests/tow", ...customerSide, async (req, res) => {
     if ("error" in pickup) throw new HttpError(400, pickup.error);
     const dropoff = readPair(b, "dropoffLat", "dropoffLng", "Destination location");
     if ("error" in dropoff) throw new HttpError(400, dropoff.error);
-    if (mode === "NEAREST") {
-      if (pickup.lat === null || pickup.lng === null) throw new HttpError(400, "Pickup location is required to find the nearest driver.");
-      const best = (await freeDriversNear({ lat: pickup.lat, lng: pickup.lng }))[0];
-      if (!best) throw new HttpError(409, "No driver is available right now. Choose a company or try again soon.");
-      companyId = best._companyId;
-      driverId = best.id; // offered to him first; his company is told too
-    }
     const y = b.vehicleYear;
     if (y !== undefined && y !== null && !(Number.isInteger(y) && y >= 1950 && y <= new Date().getFullYear() + 1)) throw new HttpError(400, "Car year is invalid.");
 
-    const id = await prisma.$transaction(async (tx) => {
+    const key = readCreateKey(req.get("Idempotency-Key"));
+    const id = await prisma.$transaction(tx => createOnce(tx, me.id, "tow-request", key, b, async () => {
+      if (mode === "DRIVER" && !companyId) {
+        const dr = await tx.towDriver.findFirst({ where: { id: driverId!, approval: "APPROVED", company: openForBusiness }, select: { companyId: true } });
+        if (!dr) throw new HttpError(404, "Driver not found.");
+        companyId = dr.companyId;
+      }
+      if (mode === "NEAREST") {
+        if (pickup.lat === null || pickup.lng === null) throw new HttpError(400, "Pickup location is required to find the nearest driver.");
+        const best = await nearestFreeDriver(tx, { lat: pickup.lat, lng: pickup.lng });
+        if (!best) throw new HttpError(409, "No driver is available right now. Choose a company or try again soon.");
+        companyId = best.companyId;
+        driverId = best.id;
+      }
       await lockProvider(tx, "TOW_COMPANY", companyId!);
       const company = await tx.towCompanyProfile.findFirst({ where: { id: companyId!, ...openForBusiness }, select: { id: true } });
       if (!company) throw new HttpError(404, "Company not found.");
@@ -248,10 +252,10 @@ router.post("/requests/tow", ...customerSide, async (req, res) => {
         data: { customerId: me.id, companyId: company.id, ...(driverId ? { driverId, ...(mode === "DRIVER" ? { requestedDriverId: driverId } : {}) } : {}), choiceMode: mode, pickupAddress, dropoffAddress, contactPhone, vehicleMake, vehicleModel, vehicleYear: y ?? null, problemType, notes, pickupLat: pickup.lat, pickupLng: pickup.lng, dropoffLat: dropoff.lat, dropoffLng: dropoff.lng },
       });
       await log(tx, me.id, "TOW_REQUEST_CREATED", created.id, { companyId: company.id, driverId });
+      await routeNewRequest(created.id, tx);
       return created.id;
-    });
-    await routeNewRequest(id).catch((e) => console.error("Tow request routing failed (request kept, sweeper will time it out):", e)); // the request exists: never answer 500 for it
-    const row = await prisma.towRequest.findUniqueOrThrow({ where: { id }, include });
+    }));
+    const row = await prisma.towRequest.findUniqueOrThrow({ where: { id, customerId: me.id }, include });
     return res.status(201).json({ success: true, request: (await viewAll([row]))[0] });
   } catch (e) {
     // the partial unique index (one active request per customer + company) caught a double tap / second device
@@ -286,7 +290,7 @@ router.get("/requests/tow/:id", ...customerSide, async (req, res) => {
   }
 });
 
-router.patch("/requests/tow/:id/cancel", ...customerSide, async (req, res) => {
+router.patch("/requests/tow/:id/cancel", ...customerSide, limits.cancel, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     const reason = req.body?.reason === undefined || req.body.reason === null || req.body.reason === "" ? null : text(req.body.reason, 500);
@@ -355,7 +359,7 @@ router.get("/tow/me/requests/:id", ...companySide, async (req, res) => {
   }
 });
 
-router.patch("/tow/me/requests/:id/accept", ...companySide, async (req, res) => {
+router.patch("/tow/me/requests/:id/accept", ...companySide, limits.dispatch, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     const { company, row } = await companyRequest(res, idParam(req.params.id));
@@ -406,7 +410,7 @@ router.patch("/tow/me/requests/:id/accept", ...companySide, async (req, res) => 
   }
 });
 
-router.patch("/tow/me/requests/:id/decline", ...companySide, async (req, res) => {
+router.patch("/tow/me/requests/:id/decline", ...companySide, limits.dispatch, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     const { company, row } = await companyRequest(res, idParam(req.params.id));
@@ -425,7 +429,7 @@ router.patch("/tow/me/requests/:id/decline", ...companySide, async (req, res) =>
   }
 });
 
-router.patch("/tow/me/requests/:id/status", ...companySide, async (req, res) => {
+router.patch("/tow/me/requests/:id/status", ...companySide, limits.dispatch, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     const { row } = await companyRequest(res, idParam(req.params.id));
@@ -447,7 +451,7 @@ router.patch("/tow/me/requests/:id/status", ...companySide, async (req, res) => 
 });
 
 // The company may cancel an ACCEPTED or EN_ROUTE job (not once towing started). Reason required; the truck is released.
-router.patch("/tow/me/requests/:id/cancel", ...companySide, async (req, res) => {
+router.patch("/tow/me/requests/:id/cancel", ...companySide, limits.cancel, async (req, res) => {
   try {
     const me = res.locals.authUser as { id: string };
     const { row } = await companyRequest(res, idParam(req.params.id));

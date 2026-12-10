@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 import { Router } from "express";
 import express from "express";
 import type { Prisma } from "../generated/prisma/client.js";
@@ -267,6 +268,7 @@ const NO_FIT_MSG = "Add at least one car this part fits, or mark it Universal.";
 const provider = [requireAuth, requirePartsProvider, express.json({ limit: "25mb" })];
 // product changes need an approved shop (reading the shop and its products stays open during onboarding)
 const approved = [...provider, requireApprovedProvider];
+const productUpload = [requireAuth, requirePartsProvider, requireApprovedProvider, limits.upload, express.json({ limit: "25mb" })];
 const customerVisible = (shop: Pick<ShopRow, "verificationStatus" | "suspendedAt">, product: ProductRow) =>
   shop.verificationStatus === "APPROVED" && !shop.suspendedAt && !product.isHidden && !product.ownerPausedAt && !!realPhoto(product);
 
@@ -428,7 +430,7 @@ const createProduct = async (req: any, res: any) => {
     return fail(res, "Parts product create error", e);
   }
 };
-router.post("/parts/me/products", ...approved, createProduct);
+router.post("/parts/me/products", ...productUpload, createProduct);
 
 const editProduct = async (req: any, res: any) => {
   const written: string[] = [];
@@ -511,7 +513,7 @@ const editProduct = async (req: any, res: any) => {
     return fail(res, "Parts product update error", e);
   }
 };
-router.patch("/parts/me/products/:id", ...approved, editProduct);
+router.patch("/parts/me/products/:id", ...productUpload, editProduct);
 
 router.delete("/parts/me/products/:id", ...approved, async (req, res) => {
   try {
@@ -675,7 +677,7 @@ router.get("/admin/parts/shops/:id/suspension-impact", ...admin, async (req, res
   } catch (e) { return fail(res, "Parts suspension impact error", e); }
 });
 
-router.patch("/admin/parts/shops/:id/suspension", ...admin, async (req, res) => {
+router.patch("/admin/parts/shops/:id/suspension", ...admin, limits.moderation, async (req, res) => {
   try {
     const { suspended, reason } = req.body ?? {};
     if (typeof suspended !== "boolean") return bad(res, 400, "suspended must be true or false.");
@@ -687,7 +689,7 @@ router.patch("/admin/parts/shops/:id/suspension", ...admin, async (req, res) => 
   }
 });
 
-router.patch("/admin/parts/shops/:id/decision", ...admin, async (req, res) => {
+router.patch("/admin/parts/shops/:id/decision", ...admin, limits.moderation, async (req, res) => {
   try {
     const actor = res.locals.authUser as { id: string };
     const decision = req.body?.decision as Decision;
@@ -800,7 +802,7 @@ const adminAsAdmin = (_req: any, res: any, next: any) => {
   res.locals.asAdmin = true;
   next();
 };
-const adminWrite = [requireAuth, requirePartsAdmin, express.json({ limit: "25mb" }), adminAsAdmin];
+const adminWrite = [requireAuth, requirePartsAdmin, limits.upload, express.json({ limit: "25mb" }), adminAsAdmin];
 
 router.post("/admin/parts/shops/:id/products", ...adminWrite, createProduct);
 router.patch("/admin/parts/products/:id", ...adminWrite, editProduct);

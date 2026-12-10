@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 import { errorBody } from "../services/error-codes.js";
 import { Router } from "express";
 import express from "express";
@@ -61,9 +62,9 @@ async function post(res: any, who: Who, jobId: string, body: unknown) {
 const customer = [requireAuth, requireCustomer];
 const driverOrCompany = [requireAuth, requireTowDriver]; // the company owner reads the chat through the same link check (jobFor)
 router.get("/requests/tow/:id/messages", ...customer, (req, res) => list(res, "CUSTOMER", String(req.params.id)).catch((e) => send(res, e, "Tow chat list")));
-router.post("/requests/tow/:id/messages", ...customer, json, (req, res) => post(res, "CUSTOMER", String(req.params.id), req.body?.body).catch((e) => send(res, e, "Tow chat post")));
+router.post("/requests/tow/:id/messages", ...customer, limits.chat, json, (req, res) => post(res, "CUSTOMER", String(req.params.id), req.body?.body).catch((e) => send(res, e, "Tow chat post")));
 router.get("/driver/jobs/:id/messages", ...driverOrCompany, (req, res) => list(res, "DRIVER", String(req.params.id)).catch((e) => send(res, e, "Tow chat list")));
-router.post("/driver/jobs/:id/messages", ...driverOrCompany, json, (req, res) => post(res, "DRIVER", String(req.params.id), req.body?.body).catch((e) => send(res, e, "Tow chat post")));
+router.post("/driver/jobs/:id/messages", ...driverOrCompany, limits.chat, json, (req, res) => post(res, "DRIVER", String(req.params.id), req.body?.body).catch((e) => send(res, e, "Tow chat post")));
 router.get("/tow/me/requests/:id/messages", ...driverOrCompany, (req, res) => list(res, "COMPANY", String(req.params.id)).catch((e) => send(res, e, "Tow chat list")));
 
 router.post("/requests/tow/:id/review", ...customer, json, async (req, res) => {

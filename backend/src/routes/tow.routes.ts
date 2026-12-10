@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 import { DOCUMENTS_EXPIRED_MESSAGE, expiredDocuments, startOfToday } from "../services/truck-eligibility.js";
 import { canonicalCity } from "../cities.js";
 import { readPair } from "../geo.js";
@@ -326,7 +327,7 @@ async function requireTowApplicant(_req: express.Request, res: express.Response,
     fail(res, "Tow applicant check error", e);
   }
 }
-const fleet = [requireAuth, requireTowApplicant, express.json({ limit: "25mb" })];
+const fleet = [requireAuth, requireTowApplicant, limits.upload, express.json({ limit: "25mb" })];
 
 /** A rejected company can't create or edit trucks (a pending one can: it prepares its fleet before approval). */
 const REJECTED_MSG = "Your company application was rejected. You cannot add or edit trucks.";
@@ -784,7 +785,7 @@ router.get("/admin/tow/companies/:id/suspension-impact", ...admin, async (req, r
   } catch (e) { return fail(res, "Tow suspension impact error", e); }
 });
 
-router.patch("/admin/tow/companies/:id/suspension", ...admin, async (req, res) => {
+router.patch("/admin/tow/companies/:id/suspension", ...admin, limits.moderation, async (req, res) => {
   try {
     const { suspended, reason } = req.body ?? {};
     if (typeof suspended !== "boolean") return bad(res, 400, "suspended must be true or false.");
@@ -799,7 +800,7 @@ router.patch("/admin/tow/companies/:id/suspension", ...admin, async (req, res) =
   }
 });
 
-router.patch("/admin/tow/companies/:id/decision", ...admin, async (req, res) => {
+router.patch("/admin/tow/companies/:id/decision", ...admin, limits.moderation, async (req, res) => {
   try {
     const actor = res.locals.authUser as { id: string };
     const parsed = parseDecision(req.body);
@@ -878,7 +879,7 @@ const adminAsAdmin = (_req: any, res: any, next: any) => {
   res.locals.asAdmin = true;
   next();
 };
-const adminWrite = [requireAuth, requireTowAdmin, express.json({ limit: "25mb" }), adminAsAdmin];
+const adminWrite = [requireAuth, requireTowAdmin, limits.upload, express.json({ limit: "25mb" }), adminAsAdmin];
 
 router.post("/admin/tow/companies/:id/trucks", ...adminWrite, createTruck);
 router.patch("/admin/tow/trucks/:id", ...adminWrite, editTruck);

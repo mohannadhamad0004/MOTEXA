@@ -1,3 +1,4 @@
+import { limits } from "../middleware/rate-limit.js";
 import express, { Router, type Request, type Response } from "express";
 import { createReadStream } from "node:fs";
 import { requireAuth, requireTowProvider, requirePartsProvider } from "../middleware/auth.middleware.js";
@@ -16,7 +17,7 @@ for(const area of ["tow","parts"] as PortalArea[]){
   router.get(base+"/summary",...guards,handle(async(_req,res)=>{res.setHeader("Cache-Control","private, no-store");res.json(await providerSummary(uid(res),area));}));
   router.get(base+"/identity",...guards,handle(async(_req,res)=>{const p=await portalOwner(uid(res),area);res.json({id:p.id,name:"companyName" in p?p.companyName:p.shopName});}));
   router.get(base+"/media",...guards,handle(async(_req,res)=>res.json({media:await listMedia(uid(res),area)})));
-  router.post(base+"/media",...guards,requireApprovedProvider,express.json({limit:"29mb"}),handle(async(req,res)=>res.status(201).json({media:await uploadMedia(uid(res),area,req.body??{})})));
+  router.post(base+"/media",...guards,requireApprovedProvider,limits.upload,express.json({limit:"29mb"}),handle(async(req,res)=>res.status(201).json({media:await uploadMedia(uid(res),area,req.body??{})})));
   router.delete(base+"/media/:id",...guards,requireApprovedProvider,handle(async(req,res)=>{await deleteMedia(uid(res),area,String(req.params.id));res.json({success:true});}));
   router.get(base+"/media/:id/asset",...guards,handle(async(req,res)=>{await portalOwner(uid(res),area);await stream(req,res,String(req.params.id),uid(res));}));
 }

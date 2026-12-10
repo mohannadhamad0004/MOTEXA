@@ -86,6 +86,7 @@ model User {
   towDriver          TowDriver?
   partsOrders        PartsOrder[]
   refreshTokens      RefreshToken[]
+  createReceipts     CreateReceipt[]
   partsOrderMessages PartsOrderMessage[]
 
   @@index([role, status])
@@ -1839,10 +1840,22 @@ model EmailVerificationOtp {
 }
 
 /// One fixed-window counter per key ("login-email:<email>", "signup-ip:<ip>", ...), shared by login and signup (auth-session.service).
+model CreateReceipt {
+  actorId     String
+  operation   String
+  key         String
+  fingerprint String
+  resourceId  String?
+  actor       User @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@id([actorId, operation, key])
+}
+
 model RateLimit {
   key         String   @id
   windowStart DateTime
   count       Int
+  inFlight    Int      @default(0)
 
   @@index([windowStart])
 }
