@@ -1,8 +1,8 @@
-// On-duty location for tow drivers and garage mechanics. While a person is Online the app sends his position about every 60 s
+// On-duty location for tow drivers. While a person is Online the app sends his position about every 60 s
 // (foreground only in Expo Go; background tracking needs a development build). Rules:
 //  - only the LATEST point is stored (lastLat / lastLng / lastAt on the person's own row); going Offline clears it;
-//  - the full path is stored only during an active job (TowJobTrail / MechanicJobTrail) and deleted when the job ends;
-//  - duty points are visible to the person's own company or garage and the responsible department while Online, for up to five minutes.
+//  - the full path is stored only during an active job (TowJobTrail) and deleted when the job ends;
+//  - duty points are visible to the person's own company and the responsible department while Online, for up to five minutes.
 //    Customers follow job-specific points from their own active job.
 import { haversineKm, inBox } from "../geo.js";
 

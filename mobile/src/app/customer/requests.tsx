@@ -4,9 +4,7 @@ import { View } from "react-native";
 import { Badge, Card, EmptyState, ErrorState, GarageHero, GaragePage, GText, Photo, SkeletonRows, StatusChip, Tabs, Tap, Tone } from "../../components/garage";
 import { useL } from "../../core/hooks/useL";
 import { useLoad } from "../../core/hooks/useLoad";
-import { useMechanicStatusLabels } from "../../features/mechanics/mechanicBits";
-import { customerMechanicRequests } from "../../features/mechanics/mechanicsService";
-import { inquiryTone, mechTone, towTone } from "../../features/requests/garageBits";
+import { inquiryTone, towTone } from "../../features/requests/garageBits";
 import { fmtDateTime, useTowStatusLabels } from "../../features/requests/requestBits";
 import { customerInquiries, customerTowRequests } from "../../features/requests/requestsService";
 import { towStageLabel } from "../../features/requests/towPresentation";
@@ -18,18 +16,16 @@ import type { PhotoKey } from "../../theme/photos";
 
 type Row = { key: string; photo: PhotoKey; title: string; sub: string; status: string; tone: Tone; at: string; href: string; active: boolean; fresh: boolean; badge?: string };
 
-// "My requests": parts orders, part questions, tow requests and mechanic service requests in one list, split into Active and Past.
+// "My requests": parts orders, part questions, and tow requests in one list, split into Active and Past.
 export default function MyRequests() {
   const { g, shadow, row, align } = useGarageTheme();
   const { t } = useL();
   const [tab, setTab] = useState<"ACTIVE" | "PAST">("ACTIVE");
   const questions = useLoad(() => customerInquiries.list(), []);
   const tows = useLoad(() => customerTowRequests.list(), []);
-  const mechs = useLoad(() => customerMechanicRequests.list(), []);
   const orders = useLoad(() => customerOrders.list(), []);
   const orderLabel = useOrderLabels();
   const towLabel = useTowStatusLabels();
-  const mechLabel = useMechanicStatusLabels();
   const askLabel = { OPEN: t("Open", "مفتوح"), ANSWERED: t("Answered", "تم الرد"), CLOSED: t("Closed", "مغلق") };
 
   const rows: Row[] = [
@@ -71,31 +67,19 @@ export default function MyRequests() {
       active: ["REQUESTED", "ACCEPTED", "EN_ROUTE", "IN_PROGRESS"].includes(r.status),
       fresh: false,
     })),
-    ...(mechs.data ?? []).map((r) => ({
-      key: "m" + r.id,
-      photo: "service.mechanics" as PhotoKey,
-      title: (r.mechanic?.name ?? r.garage?.name ?? ""),
-      sub: `${r.vehicle.make} ${r.vehicle.model} · ${r.problemDescription}`,
-      status: mechLabel[r.status],
-      tone: mechTone(r.status),
-      at: r.updatedAt,
-      href: `/customer/mechanicrequest/${r.id}`,
-      active: ["REQUESTED", "ACCEPTED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(r.status),
-      fresh: false,
-    })),
   ].sort((a, b) => b.at.localeCompare(a.at));
 
-  const loading = (questions.loading && !questions.data) || (tows.loading && !tows.data) || (mechs.loading && !mechs.data) || (orders.loading && !orders.data);
-  const error = questions.error || tows.error || mechs.error || orders.error;
+  const loading = (questions.loading && !questions.data) || (tows.loading && !tows.data) || (orders.loading && !orders.data);
+  const error = questions.error || tows.error || orders.error;
   const active = rows.filter((r) => r.active);
   const past = rows.filter((r) => !r.active);
   const shown = tab === "ACTIVE" ? active : past;
-  const reload = () => Promise.allSettled([questions.reload(), tows.reload(), mechs.reload(), orders.reload()]);
+  const reload = () => Promise.allSettled([questions.reload(), tows.reload(), orders.reload()]);
 
   return (
     <GaragePage
       onRefresh={reload}
-      refreshing={(questions.loading || tows.loading || mechs.loading) && !loading}
+      refreshing={(questions.loading || tows.loading) && !loading}
       hero={
         <GarageHero
           variant="detail"
@@ -121,7 +105,7 @@ export default function MyRequests() {
         ) : !shown.length ? (
           <EmptyState
             photo="empty.requests"
-            text={tab === "ACTIVE" ? t("No active requests. Ask a shop, call a tow or book a mechanic.", "لا توجد طلبات نشطة. اسأل متجرًا أو اطلب سحبًا أو احجز ميكانيكيًا.") : t("No past requests yet.", "لا توجد طلبات سابقة بعد.")}
+            text={tab === "ACTIVE" ? t("No active requests. Ask a shop or request a tow.", "لا توجد طلبات نشطة. اسأل متجرًا أو اطلب سحبًا.") : t("No past requests yet.", "لا توجد طلبات سابقة بعد.")}
             action={tab === "ACTIVE" ? { label: t("Find parts", "ابحث عن قطع"), onPress: () => router.navigate("/customer/parts") } : undefined}
           />
         ) : (

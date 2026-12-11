@@ -14,15 +14,15 @@ backend/
 │  ├─ server.ts            creates the Express app, mounts every router, error handler, starts the 2 background loops
 │  ├─ prisma.ts            the one shared Prisma client (+ the "tests only on *_test databases" guard)
 │  ├─ middleware/auth.middleware.ts   requireAuth and every role / permission guard
-│  ├─ routes/              27 routers: one file per area (auth, tow, parts, catalog, mechanics, 3D …)
+│  ├─ routes/              routers for auth, Tow, Parts, catalog and 3D
 │  ├─ services/            the business rules shared by routes (sessions, OTP, dispatch, orders, 3D pipeline …)
 │  ├─ uploads/providerFiles.ts        upload parsing (type from the bytes) and disk storage for provider files
 │  ├─ seed/                dev-only data scripts
 │  ├─ generated/prisma/    the generated Prisma client (git-ignored)
-│  └─ cities.ts, geo.ts, catalogCategories.ts, vehicleCatalog.ts, generations.ts, mechanicSkills.ts, partAttributes.ts
+│  └─ cities.ts, geo.ts, catalogCategories.ts, vehicleCatalog.ts, generations.ts, partAttributes.ts
 │                          fixed lists shared by many routes
-├─ storage/                private files on disk (provider-files/, vehicle3d/, mechanic-documents/) — never served statically
-├─ .private/               more private local data (mechanic documents by default, dev tools output) — git-ignored
+├─ storage/                private files on disk (provider-files/, vehicle3d/) — never served statically
+├─ .private/               more private local data (dev tools output) — git-ignored
 ├─ public/3d/              optimised car models (.glb) and published accessories (accessories/acc-*.glb)
 ├─ public/cars/            one credited photo per car generation
 ├─ scripts/                developer tools and the test runner (see 01-run-and-test.md)
@@ -46,7 +46,7 @@ route (or long logic); **Prisma** is called from both. There is no separate "con
 4. `/api/3d/*` serves model files with `express.static`, but **only after** `isPublic3DAsset()` (`services/vehicle3d-public-assets.ts`)
    confirmed the file is currently published. Anything else is a 404.
 5. `/api/cars/*` serves the generation photos (public, cached 30 days).
-6. `app.use(express.json({ limit: "8mb" }))`, then `/api/health`, `/api/auth`, `/api/apply`, `/api/mechanics`,
+6. `app.use(express.json({ limit: "8mb" }))`, then `/api/health`, `/api/auth`, `/api/apply`,
    `/api/auth/password-reset`, `/api/admin-management`, `/api/admin-invitations`, `/api/auth/admin`.
 7. The global error handler (see §6).
 8. `app.listen(PORT)`, then `startOfferSweeper()` and `startVehicle3DWorker()`.
@@ -82,13 +82,13 @@ The pattern repeats everywhere:
 1. **Authentication**: `requireAuth` (`middleware/auth.middleware.ts`).
 2. **Authorization**: a role guard (`requireCustomer`, `requireTowProvider`, …) and, for providers, `requireApprovedProvider`.
 3. **Input checks by hand** (no Zod): type checks, trimming, length limits (`text(v, max)` helpers), fixed lists
-   (`canonicalCity`, `MECHANIC_SKILLS`, category keys), coordinates inside the map box (`readPair` in `geo.ts`).
+   (`canonicalCity`, category keys), coordinates inside the map box (`readPair` in `geo.ts`).
 4. **Ownership in the query itself**: `findFirst({ where: { id, customerId: me.id } })`. Another user's id simply "does not exist" (404),
    so the API does not even reveal that it exists.
 5. **State changes as one conditional update**: `updateMany({ where: { id, status: "REQUESTED" }, data: {...} })` and then
    `if (count === 0) → 409`. Two people tapping at the same moment cannot both win (no "read, then write" race).
 6. **AuditLog row** inside the same transaction.
-7. **Shaped response**: every view is built from an explicit field list (`customerView`, `companyView`, `mechanicView`), never by
+7. **Shaped response**: every view is built from an explicit field list (`customerView`, `companyView`), never by
    returning a whole database row. This is where privacy rules live (see 06).
 
 ## 4. Authentication
@@ -143,7 +143,6 @@ All in `middleware/auth.middleware.ts`, used **after** `requireAuth`:
 | Guard | Lets through |
 |---|---|
 | `requireSuperAdmin` | `SUPER_ADMIN` |
-| `requireMechanicsAdmin` | `SUPER_ADMIN`, or `ADMIN` with `MANAGE_MECHANICS` (checked in `AdminPermission`) |
 | `requirePartsAdmin` | `SUPER_ADMIN`, or `ADMIN` with `MANAGE_SPARE_PARTS` |
 | `requireTowAdmin` | `SUPER_ADMIN`, or `ADMIN` with `MANAGE_TOWING` |
 | `requireCustomer` | `CUSTOMER` |
@@ -153,10 +152,7 @@ All in `middleware/auth.middleware.ts`, used **after** `requireAuth`:
 Extra gates outside this file:
 - `requireApprovedProvider` (`services/provider-onboarding.ts`): a tow company or shop can sign in and fill its application, but
   cannot act as a provider until its profile is `APPROVED`.
-- `requireVerifiedMechanic` (`services/mechanic-policy.ts`) and the `publicMechanic` filter (`routes/catalog-mechanics.routes.ts`):
-  only an ACTIVE mechanic with a VERIFIED profile is visible or can answer requests.
-- Applicant access: a `CUSTOMER` with an application may open **only their own** application endpoints (`own()` in
-  `mechanics.routes.ts`, `mine()` in `provider-onboarding.routes.ts`, `requireTowApplicant` in `tow.routes.ts`).
+- Customer applicants can reach their own provider application through `mine()` in provider onboarding and `requireTowApplicant` for Tow fleet setup.
 
 The mobile app hides screens per role too, but every file says so: "UX gate only; the server enforces the same rule".
 
@@ -179,28 +175,21 @@ on the web preview without a native upload library. Body limits are raised only 
   - `path.basename()` is applied to the storage key, so a key can never point outside the folder.
 - `hasPhoto` / `MIN_PHOTO_BYTES = 2048`: a product without a real photo (≥ 2 KB) is never shown to customers.
 
-### 5.3 Mechanic documents (`routes/mechanics.routes.ts`)
-- Identity and certificate files: JPEG, PNG **or PDF**, checked by magic bytes **and** they must match the declared MIME type, max 5 MB.
-- Written to `MECHANIC_DOCUMENT_DIR` (default `.private/mechanic-documents`) with file mode `0600`, folder `0700`, flag `wx` (never
-  overwrite). A replaced document's old file is deleted.
-- `GET /api/mechanics/documents/:id`: the owner or a mechanics reviewer. **Every view writes `MECHANIC_DOCUMENT_VIEWED`** to the audit
-  log, and an approval is refused unless the deciding admin has opened the current identity document.
-
-### 5.4 3D files
+### 5.3 3D files
 - Private (customer car photos, generated models, shop accessory photos and candidates): `backend/storage/vehicle3d/`, names must match
   `^[uuid].(jpg|glb)$` (`services/vehicle3d-private-assets.ts`). Served only through authenticated routes with `no-store`.
 - Public: `backend/public/3d/<key>.glb` and `public/3d/accessories/acc-<sha256 prefix>.glb`, served only while published.
 - `services/vehicle3d-validation.ts` (`readSafeGLB`) parses every GLB with gltf-transform and checks size, structure and textures
   before it is accepted; ZIP archives from Sketchfab are read in memory with bounded limits (`services/vehicle3d-archive.ts`).
 
-### 5.5 Provider public media (`services/provider-media.ts`)
+### 5.4 Provider public media (`services/provider-media.ts`)
 Profile / cover / gallery photos (JPEG / PNG / WebP, decoded by `sharp`, at least 64 px, max 5 MB) and, for tow companies, MP4 videos
 (checked to be a real MP4 with a video track, max 20 MB). They live in `ProviderMedia`, separate from verification documents, with
 at most 60 items per owner, and are served at `/api/catalog/provider-media/:id`.
 
 ## 6. Error handling
-- Each router has a small error class that carries an HTTP status: `HttpError` (tow requests, mechanic requests, onboarding),
-  `DispatchError` (tow dispatch), `OrderError` (orders), `GarageError`, `MechanicError`, `Vehicle3DError` (all 3D).
+- Each router has a small error class that carries an HTTP status: `HttpError` (tow requests, onboarding),
+  `DispatchError` (tow dispatch), `OrderError` (orders), `GarageError`, `Vehicle3DError` (all 3D).
   Handlers `throw` them; a `send()` / `handle()` wrapper turns them into `{ success: false, message }` with the right status.
 - **Stable error codes**: `services/error-codes.ts` maps the start of common messages to a code (`ACTIVE_REQUEST_EXISTS`,
   `NOT_ENOUGH_STOCK`, …). `errorBody()` adds `errorCode`; the app shows its own English/Arabic text for it
@@ -225,21 +214,17 @@ at most 60 items per owner, and are served at `/api/catalog/provider-media/:id`.
 | `src/catalogCategories.ts` | parts groups → categories → sub-categories (a product stores one leaf key) |
 | `src/vehicleCatalog.ts` | the makes / models / years customers and shops choose from (no free text) |
 | `src/generations.ts` | parsing `docs/3d/generations-master.tsv` (car generations like "W202") |
-| `src/mechanicSkills.ts`, `src/partAttributes.ts` | fixed lists of mechanic skills, part conditions and types |
+| `src/partAttributes.ts` | fixed lists of part conditions and types |
 
 ### Routes (`src/routes/`)
 | File | What it serves |
 |---|---|
 | `auth.routes.ts` | register, verify-email, login, refresh, logout, me, admin invitation verify + activate |
-| `apply.routes.ts` | `POST /api/apply/:kind` — a customer starts a mechanic / tow / parts application |
+| `apply.routes.ts` | `POST /api/apply/:kind` — a customer starts a Tow or Parts application |
 | `password-reset.routes.ts` | request a recovery code, verify it, set the new password |
 | `admin.routes.ts` | super admin dashboard numbers and provider directory (`/api/admin-management`) |
 | `admin-invitations.routes.ts` | super admin: invite, list, revoke admins, suspend / reactivate an admin |
 | `admin-otp.routes.ts` | invitation landing page (HTML), request and verify the invitation email code |
-| `mechanics.routes.ts` | mechanic application (profile, documents, submit), reviewer interview + decision, notifications |
-| `catalog-mechanics.routes.ts` | customers: list / detail of public mechanics (`publicMechanic` rule) |
-| `mechanic-requests.routes.ts` | customer ↔ mechanic service requests and their state machine, location privacy |
-| `mechanics-admin.routes.ts` | mechanics admin: stats, list, detail (audited), cancel with reason |
 | `tow.routes.ts` | tow company profile, trucks (CRUD, documents, status), tow admin review / edit / archive |
 | `tow-requests.routes.ts` | customer tow requests and the company side (accept with a truck, decline, status, cancel) |
 | `tow-drivers.routes.ts` | driver app (jobs, steps, location), owner's drivers + assignment + live map, tow admin jobs / licences / reports |
@@ -269,7 +254,6 @@ at most 60 items per owner, and are served at `/api/catalog/provider-media/:id`.
 | `email.service.ts` | one `deliverEmail` (SMTP → Resend → dev print) and every email text |
 | `activation-link.service.ts` | builds the deep link and the small HTML page for admin invitations |
 | `applications.ts` | Work with MOTEXA: list applications, block when customer work is open, `promoteApplicant` |
-| `mechanic-policy.ts` | mechanic skills, "profile complete" rule, `requireVerifiedMechanic` |
 | `provider-onboarding.ts` | shared tow / parts application rules: load, shape, checklist, `notify`, `adminIds`, approved gate |
 | `provider-portal.ts`, `provider-media.ts`, `public-provider-presentation.ts` | provider portal summary and public media |
 | `tow-dispatch.ts` | drivers: status FREE/BUSY/OFFLINE, add / review drivers, routing a new request, assign, driver steps, GPS pings |

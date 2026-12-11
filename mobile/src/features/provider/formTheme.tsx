@@ -1,4 +1,4 @@
-// The application wizards (provider onboarding, mechanic application) on the Garage kit. Their screens were written against older
+// The application wizards (provider onboarding) on the Garage kit. Their screens were written against older
 // theme objects; this gives them Garage tokens under the same short names, plus the few controls they share.
 import type { ComponentProps, ReactNode } from "react";
 import { View } from "react-native";

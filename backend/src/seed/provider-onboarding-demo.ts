@@ -141,7 +141,7 @@ async function main() {
       { actorId: adminParts?.id ?? null, action: "PROVIDER_CHANGES_REQUESTED", targetId: shop.id, details: { kind: "PARTS", documents: ["TRADE_LICENCE"], message: "Your trade licence photo is blurry.", demo: true } },
     ],
   });
-  console.log("Demo applications ready: tow.apply@motexa.test (SUBMITTED), shop.apply@motexa.test (NEEDS_CHANGES). Password:", PASSWORD);
+  console.log("Demo applications ready: tow.apply@motexa.test (SUBMITTED), shop.apply@motexa.test (NEEDS_CHANGES).");
 }
 
 main()

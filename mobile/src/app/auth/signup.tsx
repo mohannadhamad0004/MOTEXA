@@ -71,7 +71,7 @@ export default function SignUpScreen() {
   return (
     <AuthLayout
       title={t("Create your account", "أنشئ حسابك")}
-      subtitle={t("For car owners: book mechanics, tow trucks and parts.", "لأصحاب السيارات: احجز ميكانيكيين وشاحنات سحب وقطع غيار.")}
+      subtitle={t("For car owners: find parts and request a tow.", "لأصحاب السيارات: اعثر على قطع غيار واطلب شاحنة سحب.")}
     >
       {!!formError && <Notice tone="danger" icon="alert-circle-outline">{formError}</Notice>}
       <Input label={t("Full name", "الاسم الكامل")} value={form.fullName} onChangeText={set("fullName")} error={errors.fullName} autoComplete="name" textContentType="name" maxLength={80} />

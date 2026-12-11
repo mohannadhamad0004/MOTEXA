@@ -12,9 +12,8 @@ import type { TowCompany, Truck, TruckType } from "../tow/towService";
 import type { Kind as ProviderKind } from "../provider/api";
 
 type IconName = keyof typeof Ionicons.glyphMap;
-export type DeptKey = "MANAGE_TOWING" | "MANAGE_SPARE_PARTS" | "MANAGE_MECHANICS";
-/** What a review route can open (mechanic = a mechanic application, by its user id). */
-export type ReviewKind = "company" | "truck" | "shop" | "mechanic" | "garage";
+export type DeptKey = "MANAGE_TOWING" | "MANAGE_SPARE_PARTS";
+export type ReviewKind = "company" | "truck" | "shop";
 export type Status = "DRAFT" | "PENDING" | "NEEDS_CHANGES" | "APPROVED" | "REJECTED";
 export type T = (en: string, ar: string) => string;
 
@@ -43,15 +42,14 @@ export type Dept = {
   blurbAr: string;
   /** photo hero of Home (assets already shipped with the super admin UI) */
   hero: ImageSourcePropType;
-  /** DashboardPhotography index used on cards (1 mechanics, 2 parts, 3 towing) */
+  /** DashboardPhotography index used on cards (2 parts, 3 towing) */
   photo: number;
   /** backend routes used by this department (documentation + decisions) */
   endpoints: { stats: string; list: string[]; decide: string[] };
   stats: StatTile[];
   loadStats: () => Promise<Record<string, number>>;
-  /** which provider applications this department reviews (tow / parts / garage) */
+  /** which provider applications this department reviews (Tow and Parts) */
   provider: ProviderKind | null;
-  /** applications = the New / Needs changes / Approved / Rejected tabs; screen = Diala's review screen (mechanics) */
   requests: { mode: "applications" } | { mode: "screen" };
   directory: { titleEn: string; titleAr: string; emptyEn: string; emptyAr: string; searchEn: string; searchAr: string; load: (t: T) => Promise<Row[]> };
   /** what the review route can open for this department, and the approval checklists */
@@ -183,56 +181,8 @@ const parts: Dept = {
   ],
 };
 
-// ---------- mechanics (Diala's review screen is shown for Requests) ----------
-type MechanicListItem = { id: string; userId: string; city: string | null; specializations: string[]; user: { fullName: string; email: string } };
-
-const mechanics: Dept = {
-  key: "MANAGE_MECHANICS",
-  icon: "construct-outline",
-  en: "Mechanics",
-  ar: "الميكانيكيون",
-  blurbEn: "Mechanic applications and accounts",
-  blurbAr: "طلبات الميكانيكيين وحساباتهم",
-  hero: require("../../../assets/images/motexa-workspace-garage.png"),
-  photo: 1,
-  endpoints: {
-    stats: "GET /mechanics/admin (counts)",
-    list: ["GET /mechanics/admin", "GET /mechanics/admin/:userId"],
-    decide: ["POST /mechanics/admin/:userId/interview", "POST /mechanics/admin/:userId/decision"],
-  },
-  stats: [
-    { key: "PENDING", icon: "time-outline", en: "Pending", ar: "قيد المراجعة", warn: true },
-    { key: "NEEDS_COMPLETION", icon: "document-text-outline", en: "Needs completion", ar: "تحتاج استكمالًا" },
-    { key: "VERIFIED", icon: "shield-checkmark-outline", en: "Verified", ar: "موثّقون" },
-    { key: "ACTIVE_REQUESTS", icon: "construct-outline", en: "Active requests", ar: "طلبات نشطة" },
-  ],
-  loadStats: async () => {
-    const [r, s] = await Promise.all([api<{ counts: Record<string, number> }>("GET", "/mechanics/admin"), api<{ stats: { activeRequests: number } }>("GET", "/admin/mechanics/stats")]);
-    return { PENDING: r.counts.PENDING ?? 0, NEEDS_COMPLETION: r.counts.NEEDS_COMPLETION ?? 0, VERIFIED: r.counts.VERIFIED ?? 0, ACTIVE_REQUESTS: s.stats.activeRequests };
-  },
-  provider: "GARAGE", // garage applications (their Messages threads); mechanic applications have their own screens
-  requests: { mode: "screen" },
-  directory: {
-    titleEn: "Verified mechanics",
-    titleAr: "الميكانيكيون الموثّقون",
-    emptyEn: "No verified mechanics yet.",
-    emptyAr: "لا يوجد ميكانيكيون موثّقون بعد.",
-    searchEn: "Name, email or city",
-    searchAr: "الاسم أو البريد أو المدينة",
-    load: async () => {
-      const r = await api<{ profiles: MechanicListItem[] }>("GET", "/mechanics/admin?status=VERIFIED");
-      return r.profiles.map((p) => ({ id: p.userId, kind: "mechanic" as const, title: p.user.fullName, subtitle: [p.user.email, p.city].filter(Boolean).join(" · "), meta: p.specializations.slice(0, 3), status: "APPROVED" as const }));
-    },
-  },
-  review: { kinds: ["mechanic", "garage"] },
-  shortcuts: [
-    { id: "requests", en: "Requests", ar: "الطلبات", descEn: "Customer requests and professional applications", descAr: "طلبات الزبائن وطلبات الانضمام", icon: "clipboard-outline", photo: 1 },
-    { id: "directory", en: "Verified mechanics", ar: "الميكانيكيون الموثّقون", descEn: "Approved mechanics on the platform", descAr: "الميكانيكيون المعتمدون في المنصة", icon: "people-outline", photo: 2 },
-  ],
-};
-
-export const DEPARTMENTS: Record<DeptKey, Dept> = { MANAGE_TOWING: towing, MANAGE_SPARE_PARTS: parts, MANAGE_MECHANICS: mechanics };
-export const DEPT_ORDER: DeptKey[] = ["MANAGE_TOWING", "MANAGE_SPARE_PARTS", "MANAGE_MECHANICS"];
+export const DEPARTMENTS: Record<DeptKey, Dept> = { MANAGE_TOWING: towing, MANAGE_SPARE_PARTS: parts };
+export const DEPT_ORDER: DeptKey[] = ["MANAGE_TOWING", "MANAGE_SPARE_PARTS"];
 
 // ---------- approval checklists (what a reviewer verifies before approving) ----------
 const expired = (iso?: string | null) => !!iso && new Date(iso).getTime() < Date.now();

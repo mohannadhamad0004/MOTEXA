@@ -12,7 +12,6 @@ export const toSteps = (items: TimelineItem[]): TimelineStep[] =>
   items.map((it) => ({ label: it.label, at: it.at, state: it.state === "now" ? "current" : it.state === "next" ? "todo" : it.state === "failed" ? "failed" : "done" }));
 
 export const towTone = (s: TowStatus): Tone => ({ REQUESTED: "accent", ACCEPTED: "success", EN_ROUTE: "success", IN_PROGRESS: "success", COMPLETED: "success", DECLINED: "danger", CANCELLED: "neutral" } as const)[s];
-export const mechTone = (s: string): Tone => (({ REQUESTED: "accent", ACCEPTED: "success", EN_ROUTE: "success", ARRIVED: "success", IN_PROGRESS: "success", COMPLETED: "success", DECLINED: "danger", CANCELLED: "neutral" }) as Record<string, Tone>)[s] ?? "neutral";
 export const inquiryTone = (s: InquiryStatus): Tone => ({ OPEN: "accent", ANSWERED: "success", CLOSED: "neutral" } as const)[s];
 
 const dayKey = (iso: string) => iso.slice(0, 10);
@@ -64,35 +63,6 @@ export function GarageThread({ messages, canReply, busy, error, onSend, startedT
           </View>
         </View>
       ) : null}
-    </View>
-  );
-}
-
-/** Up to `max` approved skills as soft chips, then "+N". */
-export function SkillChips({ skills, max = 3, label }: { skills: string[]; max?: number; label: (s: string) => string }) {
-  const { g, row } = useGarageTheme();
-  return (
-    <View style={[row, { flexWrap: "wrap", gap: 6 }]}>
-      {skills.slice(0, max).map((s) => (
-        <View key={s} style={{ borderRadius: gShape.pill, backgroundColor: g.tint, paddingHorizontal: 10, paddingVertical: 4 }}>
-          <GText style={{ fontSize: 11, lineHeight: 15, fontWeight: "700" }}>{label(s)}</GText>
-        </View>
-      ))}
-      {skills.length > max ? (
-        <View style={{ borderRadius: gShape.pill, borderWidth: 1, borderColor: g.line, paddingHorizontal: 10, paddingVertical: 4 }}>
-          <GText soft style={{ fontSize: 11, lineHeight: 15, fontWeight: "700", writingDirection: "ltr" }}>{`+${skills.length - max}`}</GText>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-/** A person: the first letter of the name on a soft round tile (no drawings). */
-export function InitialBubble({ name, size = 52 }: { name: string; size?: number }) {
-  const { g } = useGarageTheme();
-  return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: g.tint, alignItems: "center", justifyContent: "center" }}>
-      <GText style={{ fontSize: size * 0.4, lineHeight: size * 0.5, fontWeight: "800", color: g.accentText }}>{(name.trim()[0] ?? "?").toUpperCase()}</GText>
     </View>
   );
 }

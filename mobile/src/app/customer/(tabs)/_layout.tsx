@@ -8,7 +8,6 @@ export default function CustomerTabs() {
   const items: GarageTabItem[] = [
     { name: "index", label: t("Home", "الرئيسية"), icon: "home-outline", iconOn: "home" },
     { name: "parts", label: t("Parts", "القطع"), icon: "cube-outline", iconOn: "cube" },
-    { name: "mechanics", label: t("Mechanics", "الميكانيكيون"), icon: "construct-outline", iconOn: "construct" },
     { name: "tow", label: t("Tow", "السحب"), icon: "car-outline", iconOn: "car" },
     { name: "profile", label: t("Profile", "حسابي"), icon: "person-outline", iconOn: "person" },
   ];

@@ -1,4 +1,4 @@
-import { servicePosition, serviceRouteIdentity, PublicWorkshopLocation } from "./serviceDestination";
+import { servicePosition, serviceRouteIdentity } from "./serviceDestination";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View, useWindowDimensions } from "react-native";
@@ -14,11 +14,8 @@ import { useSessionUser } from "../../core/session/session";
 import { alpha } from "../../theme/tokens";
 import { gShape, useGarageTheme } from "../../theme/garage";
 import { CatalogShopRow, TowCompanyRow, catalogService } from "../catalog/catalogService";
-import { useMechanicStatusLabels, useSkillLabel } from "../mechanics/mechanicBits";
-import { MechanicRequestFields, useMechanicRequestForm } from "../mechanics/MechanicRequestForm";
-import { CustomerMechanicRequest, MECHANIC_SKILLS, MechanicRow, REFRESH_MS, customerMechanicRequests, mechanicCatalog } from "../mechanics/mechanicsService";
 import { TowRequestFields, useTowRequestForm } from "../requests/TowRequestForm";
-import { mechTone, SkillChips, towTone } from "../requests/garageBits";
+import { towTone } from "../requests/garageBits";
 import { useTowStatusLabels } from "../requests/requestBits";
 import { CustomerTowRequest, customerTowRequests } from "../requests/requestsService";
 import type { TruckType } from "../tow/towService";
@@ -81,19 +78,10 @@ function RoadLoader({ label, compact }: { label?: string; compact?: boolean }) {
 const Notice = ({ children, tone }: { children: ReactNode; tone?: "danger"; icon?: string }) => <Note tone={tone ?? "accent"} icon={tone === "danger" ? "alert-circle-outline" : "information-circle-outline"}>{children}</Note>;
 const CrossFade = ({ children }: { children: ReactNode; k?: string }) => <>{children}</>;
 const FadeSwitch = ({ show, children, style }: { show: boolean; children: ReactNode; style?: object }) => (show ? <View style={style}>{children}</View> : null);
-const SkillBadges = ({ skills, max }: { skills: string[]; max?: number }) => {
-  const label = useSkillLabel();
-  return <SkillChips skills={skills} max={max} label={label} />;
-};
 function TowStatusBadge({ value }: { value: CustomerTowRequest["status"] }) {
   const label = useTowStatusLabels();
   return <StatusChip tone={towTone(value)} label={label[value]} />;
 }
-function MechanicStatusBadge({ value }: { value: CustomerMechanicRequest["status"] }) {
-  const label = useMechanicStatusLabels();
-  return <StatusChip tone={mechTone(value) as Tone} label={label[value]} />;
-}
-/** Progress of an open request: one segment per step, filled up to `index` (danger when it failed). */
 function Steps({ labels, index, tone }: { labels: string[]; index: number; tone?: "danger" | "success" | "brand" }) {
   const { g, row } = useGarageTheme();
   const fill = tone === "danger" ? g.danger : tone === "success" ? g.success : g.accent;
@@ -110,17 +98,17 @@ function Steps({ labels, index, tone }: { labels: string[]; index: number; tone?
 }
 
 /** which places this map shows: one service, or "all" (the Home map: every layer, switched on / off with chips) */
-type Mode = "tow" | "mechanic" | "parts" | "all";
+type Mode = "tow" | "parts" | "all";
 type Step = "select" | "form" | "route";
-type Kind = "tow" | "mech" | "shop";
-const KINDS: Kind[] = ["tow", "shop", "mech"];
-const MODE_KINDS: Record<Mode, Kind[]> = { tow: ["tow"], mechanic: ["mech"], parts: ["shop"], all: KINDS };
+type Kind = "tow" | "shop";
+const KINDS: Kind[] = ["tow", "shop"];
+const MODE_KINDS: Record<Mode, Kind[]> = { tow: ["tow"], parts: ["shop"], all: KINDS };
 /** one colour + glyph per place type: the pins, the Home chips and the list markers use the same */
-export const PLACE_COLOR: Record<Kind, string> = { tow: "#B5541C", shop: "#2F6B8A", mech: "#3D7A3A" };
-const PLACE_ICON: Record<Kind, GIconName> = { tow: "car-outline", shop: "storefront-outline", mech: "construct-outline" };
-const HOME: Record<Mode, string> = { tow: "/customer/tow", mechanic: "/customer/mechanics", parts: "/customer/parts", all: "/customer" };
+export const PLACE_COLOR: Record<Kind, string> = { tow: "#B5541C", shop: "#2F6B8A" };
+const PLACE_ICON: Record<Kind, GIconName> = { tow: "car-outline", shop: "storefront-outline" };
+const HOME: Record<Mode, string> = { tow: "/customer/tow", parts: "/customer/parts", all: "/customer" };
 /** the Home map's layer chips, remembered while the app is open (memory only) */
-const homeLayers: Record<Kind, boolean> = { tow: true, shop: true, mech: true };
+const homeLayers: Record<Kind, boolean> = { tow: true, shop: true };
 
 type Provider = {
   kind: Kind;
@@ -129,16 +117,14 @@ type Provider = {
   city: string;
   lat: number;
   lng: number;
-  /** the pin is at the city centre, not at a real base / workshop point */
+  /** the pin uses the city centre when the provider base is unavailable */
   approx: boolean;
   routeDestination: Point | null;
   distanceKm: number | null;
   tow?: TowCompanyRow;
-  mech?: MechanicRow;
   shop?: CatalogShopRow;
 };
 
-type Req = { kind: "tow"; data: CustomerTowRequest } | { kind: "mech"; data: CustomerMechanicRequest };
 
 const TERMINAL = ["DECLINED", "CANCELLED", "COMPLETED"];
 const TOW_TYPES: TruckType[] = ["FLATBED", "WHEEL_LIFT", "HEAVY_DUTY"];
@@ -182,9 +168,9 @@ export function LayerChip({ color, icon, label, count, on, onPress }: { color: s
 }
 
 /**
- * Full-screen map page, one screen for every customer map: tow companies (customer/tow/map), mechanics (customer/mechanics/map),
+ * Full-screen map page, one screen for every customer map: tow companies (customer/tow/map),
  * parts shops (customer/parts/map) and all three together (customer/map, with layer chips). Search and filter, pick a pin;
- * tow / mechanic: request inside the panel, then watch the request and its route; shop: shop card, "View shop", "Directions"
+ * tow: request inside the panel, then watch the request and its route; shop: shop card, "View shop", "Directions"
  * (drawn here: the road route from your location, distance + approximate time; never handed off to another maps app).
  */
 export function ServiceMapScreen({ mode }: { mode: Mode }) {
@@ -196,7 +182,6 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   const wide = width >= WIDE_MIN_WIDTH;
   const { focus: focusParam } = useLocalSearchParams<{ focus?: string }>();
   const { type: truckLabel } = useTruckLabels();
-  const skillLabel = useSkillLabel();
   const kinds = MODE_KINDS[mode];
   const isAll = mode === "all";
 
@@ -204,17 +189,14 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   const [q, setQ] = useState("");
   const [availableOnly, setAvailableOnly] = useState(false);
   const [truckType, setTruckType] = useState<TruckType | null>(null);
-  const [skill, setSkill] = useState<string | null>(null);
-  const [skills, setSkills] = useState<string[]>([...MECHANIC_SKILLS]);
   const [seedFix, setSeedFix] = useState<LocationFix | null>(() => getLocationMemory(user.id));
   const [tracking, setTracking] = useState(false);
   const loc = useCurrentLocation("directions", user.id);
   const live = useForegroundLocationWatch({ enabled: tracking, ownerId: user.id, initialFix: seedFix, purpose: "map" });
   const me = live.fix?.point ?? null;
   const [tow, setTow] = useState<TowCompanyRow[]>([]);
-  const [mech, setMech] = useState<MechanicRow[]>([]);
   const [shops, setShops] = useState<CatalogShopRow[]>([]);
-  const [layers, setLayersState] = useState<Record<Kind, boolean>>(() => (isAll ? { ...homeLayers } : { tow: true, shop: true, mech: true }));
+  const [layers, setLayersState] = useState<Record<Kind, boolean>>(() => (isAll ? { ...homeLayers } : { tow: true, shop: true }));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
@@ -229,34 +211,17 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   // the sonar appears only if the work is still running after ~300 ms
   const radarOn = useDelayed(loc.locating || searching, 300);
 
-  useEffect(() => {
-    if (mode !== "mechanic") return;
-    mechanicCatalog.skills().then((s) => setSkills(s.filter((x) => x.count > 0).map((x) => x.key))).catch(() => {});
-  }, [mode]);
-
   const load = useCallback(async () => {
     const mine = ++seq.current;
     setLoading(true);
     setError(null);
     try {
-      const mechs = async () => {
-        // the map shows every match, so all pages are read (the list is small)
-        const all: MechanicRow[] = [];
-        for (let page = 1; page <= 10; page++) {
-          const r = await mechanicCatalog.list({ skill: skill ?? undefined, page, ...(me ? { lat: me.lat, lng: me.lng, sort: "nearest" as const } : {}) });
-          all.push(...r.mechanics);
-          if (!r.hasMore) break;
-        }
-        return all;
-      };
-      const [tw, mc, sh] = await Promise.all([
+      const [tw, sh] = await Promise.all([
         kinds.includes("tow") ? catalogService.listTowCompanies({ truckType: truckType ?? undefined, availableOnly, sort: me ? "nearest" : "available", ...(me ? { lat: me.lat, lng: me.lng } : {}) }) : null,
-        kinds.includes("mech") ? mechs() : null,
         kinds.includes("shop") ? catalogService.getShops() : null,
       ]);
       if (mine === seq.current) {
         if (tw) setTow(tw);
-        if (mc) setMech(mc);
         if (sh) setShops(sh);
       }
     } catch (e: any) {
@@ -268,7 +233,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, truckType, availableOnly, skill, me]);
+  }, [mode, truckType, availableOnly, me]);
   useEffect(() => {
     const h = setTimeout(load, 250);
     return () => clearTimeout(h);
@@ -283,12 +248,6 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
         const at = base ?? cityCentre(x.city);
         if (at) out.push({ kind: "tow", id: x.id, name: x.name, city: x.city, ...at, routeDestination: servicePosition(base, null).routeDestination, approx: !base, distanceKm: x.distanceKm ?? null, tow: x, words: [x.name, x.city, cityLabel(x.city, true), ...x.serviceCities] });
       }
-    if (kinds.includes("mech"))
-      for (const x of mech) {
-        const position = servicePosition((x as MechanicRow & PublicWorkshopLocation).publicLocation, cityCentre(x.city));
-        const at = position.displayPosition;
-        if (at) out.push({ kind: "mech", id: x.id, name: x.name, city: x.city, ...at, routeDestination: position.routeDestination, approx: position.approx, distanceKm: x.distanceKm ?? null, mech: x, words: [x.name, x.workshopName ?? "", x.city, cityLabel(x.city, true)] });
-      }
     if (kinds.includes("shop"))
       for (const x of shops) {
         // only a really stored point (rounded ~110 m by the server); a shop without one is never placed at its city centre
@@ -298,9 +257,9 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
       }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, tow, mech, shops, me, isArabic]);
+  }, [mode, tow, shops, me, isArabic]);
   const counts = useMemo(() => {
-    const n: Record<Kind, number> = { tow: 0, shop: 0, mech: 0 };
+    const n: Record<Kind, number> = { tow: 0, shop: 0 };
     for (const p of located) n[p.kind]++;
     return n;
   }, [located]);
@@ -320,7 +279,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   const [dirId, setDirId] = useState<string | null>(null);
   const [wantNearest, setWantNearest] = useState(false);
   const [mapCity, setMapCity] = useState<string | null>(null);
-  const [req, setReq] = useState<Req | null>(null);
+  const [req, setReq] = useState<CustomerTowRequest | null>(null);
   const [reqProvider, setReqProvider] = useState<Provider | null>(null);
   const [reqPickup, setReqPickup] = useState<Point | null>(null);
   const [justSent, setJustSent] = useState(false);
@@ -330,8 +289,6 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   const [mapFailed, setMapFailed] = useState(false);
 
   const selected = step === "select" ? providers.find((p) => p.id === selectedId) ?? null : reqProvider ?? providers.find((p) => p.id === selectedId) ?? null;
-  // the request flow follows the selected place (the Home map mixes tow companies and mechanics)
-  const isTow = selected ? selected.kind === "tow" : mode === "tow";
   const toggleLayer = (k: Kind) => {
     const next = { ...layers, [k]: !layers[k] };
     Object.assign(homeLayers, next);
@@ -340,12 +297,10 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
     if (!next[k] && selected?.kind === k && step === "select") setSelectedId(null);
   };
   const formProvider = { id: selected?.id ?? "", city: selected?.city ?? "" };
-  const towForm = useTowRequestForm(formProvider);
-  const mechForm = useMechanicRequestForm(formProvider);
-  const form = isTow ? towForm : mechForm;
+  const form = useTowRequestForm(formProvider);
 
   const select = (p: Provider) => {
-    setDirId(current => current && p.routeDestination && (p.shop || p.mech) ? serviceRouteIdentity(p) : null);
+    setDirId(current => current && p.routeDestination && p.shop ? serviceRouteIdentity(p) : null);
     setHighlight((h) => (h && h.id !== p.id ? null : h));
     setSelectedId(p.id);
     setStep("select");
@@ -441,17 +396,10 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   const send = async () => {
     if (!selected) return;
     const pickup = form.spot;
-    if (isTow) {
-      const r = await towForm.submit();
-      if (!r) return;
-      setReq(r.request ? { kind: "tow", data: r.request } : null);
-      setReqId(r.id);
-    } else {
-      const r = await mechForm.submit();
-      if (!r) return;
-      setReq({ kind: "mech", data: r });
-      setReqId(r.id);
-    }
+    const r = await form.submit();
+    if (!r) return;
+    setReq(r.request ?? null);
+    setReqId(r.id);
     setReqProvider(selected);
     setReqPickup(pickup);
     setJustSent(true);
@@ -468,24 +416,19 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
       let live = true;
       const tick = async () => {
         try {
-          if (isTow) {
-            const r = await customerTowRequests.get(reqId);
-            if (live) setReq({ kind: "tow", data: r });
-          } else {
-            const r = await customerMechanicRequests.get(reqId);
-            if (live) setReq({ kind: "mech", data: r });
-          }
+          const r = await customerTowRequests.get(reqId);
+          if (live) setReq(r);
         } catch {
           /* keep what is on screen */
         }
       };
       tick();
-      const timer = setInterval(tick, REFRESH_MS);
+      const timer = setInterval(tick, 15_000);
       return () => {
         live = false;
         clearInterval(timer);
       };
-    }, [step, reqId, isTow])
+    }, [step, reqId])
   );
 
   const chooseAnother = () => {
@@ -504,8 +447,8 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
     setCancelBusy(true);
     setCancelErr(null);
     try {
-      const r = req.kind === "tow" ? await customerTowRequests.cancel(req.data.id, "") : await customerMechanicRequests.cancel(req.data.id);
-      setReq(req.kind === "tow" ? { kind: "tow", data: r as CustomerTowRequest } : { kind: "mech", data: r as CustomerMechanicRequest });
+      const r = await customerTowRequests.cancel(req.id, "");
+      setReq(r);
       setConfirming(false);
     } catch (e: any) {
       setCancelErr(e.message);
@@ -516,7 +459,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   };
 
   // ---- route ----
-  const pickupPoint: Point | null = step === "route" ? (req?.kind === "tow" ? req.data.pickup : req?.kind === "mech" ? req.data.location.point : null) ?? reqPickup : form.spot;
+  const pickupPoint: Point | null = step === "route" ? (req?.pickup ?? reqPickup) : form.spot;
   const toPoint = selected ? { lat: selected.lat, lng: selected.lng } : null;
   const { route, loading: routing } = useRoute(step === "route" ? reqId : null, pickupPoint, toPoint);
 
@@ -524,7 +467,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   const [dirStartKey, setDirStartKey] = useState("");
   const [dirBusy, setDirBusy] = useState(false);
   const [dirDenied, setDirDenied] = useState(false);
-  const dirTarget = step === "select" && selected?.routeDestination && (selected.shop || selected.mech) && serviceRouteIdentity(selected) === dirId ? selected : null;
+  const dirTarget = step === "select" && selected?.routeDestination && selected.shop && serviceRouteIdentity(selected) === dirId ? selected : null;
   const dir = useRoute(dirTarget && me ? `${serviceRouteIdentity(dirTarget)}:${dirStartKey}` : null, dirTarget ? me : null, dirTarget?.routeDestination ?? null, 50);
   const startDirections = async () => {
     if (!selected?.routeDestination) return;
@@ -561,15 +504,14 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   const panelVisible = true;
   const pad = { top: topH, bottom: wide ? 0 : inset, left: wide && panelVisible && !isArabic ? SIDE_PANEL_WIDTH : 0, right: wide && panelVisible && isArabic ? SIDE_PANEL_WIDTH : 0 };
 
-  const titles: Record<Mode, string> = { tow: t("Tow map", "خريطة السحب"), mechanic: t("Mechanics map", "خريطة الميكانيكيين"), parts: t("Parts shops map", "خريطة متاجر القطع"), all: t("Map", "الخريطة") };
+  const titles: Record<Mode, string> = { tow: t("Tow map", "خريطة السحب"), parts: t("Parts shops map", "خريطة متاجر القطع"), all: t("Map", "الخريطة") };
   const searchHint: Record<Mode, string> = {
     tow: t("Company name or city", "اسم الشركة أو المدينة"),
-    mechanic: t("Mechanic, workshop or city", "ميكانيكي أو ورشة أو مدينة"),
     parts: t("Shop name or city", "اسم المتجر أو المدينة"),
     all: t("Name or city", "الاسم أو المدينة"),
   };
-  const nearbyTitle: Record<Mode, string> = { tow: t("Nearby towing", "سحب قريب"), mechanic: t("Nearby mechanics", "ميكانيكيون قريبون"), parts: t("Nearby shops", "متاجر قريبة"), all: t("Nearby places", "أماكن قريبة") };
-  const layerLabel: Record<Kind, string> = { tow: t("Tow trucks", "شاحنات السحب"), shop: t("Parts shops", "متاجر القطع"), mech: t("Mechanics", "الميكانيكيون") };
+  const nearbyTitle: Record<Mode, string> = { tow: t("Nearby towing", "سحب قريب"), parts: t("Nearby shops", "متاجر قريبة"), all: t("Nearby places", "أماكن قريبة") };
+  const layerLabel: Record<Kind, string> = { tow: t("Tow trucks", "شاحنات السحب"), shop: t("Parts shops", "متاجر القطع") };
 
   // ---- overlay ----
   const startOffset = wide && panelVisible ? SIDE_PANEL_WIDTH + 12 : 12;
@@ -608,16 +550,14 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
       ) : (
       <HScroll>
         <Chip icon="spark" label={t("Nearest", "الأقرب")} on={wantNearest} onPress={nearest} />
-        {mode === "parts" ? null : mode === "tow" ? (
+        {mode === "tow" ? (
           <>
             <Chip label={t("Available now", "متاح الآن")} on={availableOnly} onPress={() => setAvailableOnly(!availableOnly)} />
             {TOW_TYPES.map((k) => (
               <Chip key={k} label={truckLabel[k]} on={truckType === k} onPress={() => setTruckType(truckType === k ? null : k)} />
             ))}
           </>
-        ) : (
-          skills.map((k) => <Chip key={k} label={skillLabel(k)} on={skill === k} onPress={() => setSkill(skill === k ? null : k)} />)
-        )}
+        ) : null}
       </HScroll>
       )}
       {loc.status === "problem" && !me ? (
@@ -672,7 +612,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
 
   const emptyText = noLayer
     ? t("Select at least one type", "اختر نوعًا واحدًا على الأقل")
-    : q.trim() || availableOnly || truckType || skill
+    : q.trim() || availableOnly || truckType
       ? t("No results", "لا توجد نتائج")
       : t("No places with a location yet", "لا توجد أماكن بموقع محدد بعد");
 
@@ -754,11 +694,6 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
               ))}
             </View>
           </>
-        ) : selected.mech ? (
-          <>
-            {selected.mech.workshopName ? <Text style={[{ color: c.soft, fontSize: 13 }, align]}>{selected.mech.workshopName}</Text> : null}
-            <SkillBadges skills={selected.mech.skills} max={4} />
-          </>
         ) : selected.shop ? (
           <>
             <Text style={[{ color: c.soft, fontSize: 13 }, align]}>{`${selected.shop.productCount} ${selected.shop.productCount === 1 ? t("part", "قطعة") : t("parts", "قطع")}`}</Text>
@@ -779,7 +714,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
         ) : null}
         {selected.approx ? <Text style={[{ color: c.soft, fontSize: 11 }, align]}>{t("Approx. location: the pin is at the city centre.", "موقع تقريبي: الدبوس في مركز المدينة.")}</Text> : null}
         {dirTarget ? <RouteSummary route={dir.route} loading={dir.loading} /> : null}
-        {(selected.shop || selected.mech) && selected.routeDestination && dirDenied && !dirTarget ? (
+        {selected.shop && selected.routeDestination && dirDenied && !dirTarget ? (
           <>
             <Text style={[{ color: c.ink, fontSize: 13 }, align]}>{t("MOTEXA needs your location to show the way. You can still browse the map.", "يحتاج MOTEXA إلى موقعك لعرض الطريق. يمكنك متابعة تصفح الخريطة.")}</Text>
             <LocationProblem loc={loc} />
@@ -799,10 +734,9 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
     ) : (
       <View style={{ gap: 10 }}>
       <View style={[row, { gap: 10 }]}>
-        <PrimaryButton style={{ flex: 1 }} variant="outline" label={t("View profile", "عرض الملف")} onPress={() => router.push(isTow ? `/customer/tow/${selected.id}` : `/customer/mechanic/${selected.id}`)} />
-        <PrimaryButton style={{ flex: 1 }} label={t("Request", "اطلب")} disabled={isTow && (selected.tow?.availableTrucks ?? 0) === 0} onPress={startForm} />
+        <PrimaryButton style={{ flex: 1 }} variant="outline" label={t("View profile", "عرض الملف")} onPress={() => router.push(`/customer/tow/${selected.id}`)} />
+        <PrimaryButton style={{ flex: 1 }} label={t("Request", "اطلب")} disabled={(selected.tow?.availableTrucks ?? 0) === 0} onPress={startForm} />
       </View>
-      {selected.mech && selected.routeDestination ? <PrimaryButton variant="outline" icon="pin" label={dirTarget ? t("Close route", "إغلاق المسار") : t("Directions", "الاتجاهات")} loading={dirBusy} onPress={() => dirTarget ? setDirId(null) : void startDirections()} /> : null}
       </View>
     );
   } else if (step === "form" && selected) {
@@ -818,11 +752,9 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
     );
     body = (
       <View>
-        {isTow ? <TowRequestFields form={towForm} pinMap={false} numbered={false} /> : <MechanicRequestFields form={mechForm} skills={selected.mech?.skills ?? []} pinMap={false} numbered={false} />}
+        <TowRequestFields form={form} pinMap={false} numbered={false} />
         <Text style={[{ color: c.soft, fontSize: 11, marginTop: 16 }, align]}>
-          {isTow
-            ? t("The company sees your name, your phone and what you wrote here. Your email is never shared.", "ترى الشركة اسمك ورقم هاتفك وما كتبته هنا فقط. لا تتم مشاركة بريدك الإلكتروني أبدًا.")
-            : t("The mechanic sees your name, your car, the problem and the location you wrote. Your email is never shared.", "يرى الميكانيكي اسمك وسيارتك والمشكلة والموقع الذي كتبته. لا تتم مشاركة بريدك الإلكتروني أبدًا.")}
+          {t("The company sees your name, your phone and what you wrote here. Your email is never shared.", "ترى الشركة اسمك ورقم هاتفك وما كتبته هنا فقط. لا تتم مشاركة بريدك الإلكتروني أبدًا.")}
         </Text>
       </View>
     );
@@ -833,19 +765,17 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
       </View>
     );
   } else if (step === "route" && selected && req) {
-    const d = req.data;
+    const d = req;
     const status = d.status as string;
-    const stepOf = (isTow ? { REQUESTED: 0, ACCEPTED: 1, EN_ROUTE: 2, IN_PROGRESS: 2, COMPLETED: 3 } : { REQUESTED: 0, ACCEPTED: 1, IN_PROGRESS: 2, COMPLETED: 3 }) as Record<string, number>;
+    const stepOf: Record<string, number> = { REQUESTED: 0, ACCEPTED: 1, EN_ROUTE: 2, IN_PROGRESS: 2, COMPLETED: 3 };
     const failed = status === "DECLINED" || status === "CANCELLED";
     // declined / cancelled: the line stops at the last step that really happened, and that node turns danger
     const reached = (d.timeline as { status: string }[]).map((h) => stepOf[h.status]).filter((n) => n !== undefined && n < 3);
     const idx = failed ? Math.max(0, ...reached) : stepOf[status];
-    const labels = isTow
-      ? [t("Requested", "تم الطلب"), t("Accepted", "مقبول"), status === "IN_PROGRESS" ? t("In progress", "قيد التنفيذ") : t("On the way", "في الطريق"), t("Completed", "مكتمل")]
-      : [t("Requested", "تم الطلب"), t("Accepted", "مقبول"), t("In progress", "قيد التنفيذ"), t("Completed", "مكتمل")];
+    const labels = [t("Requested", "تم الطلب"), t("Accepted", "مقبول"), status === "IN_PROGRESS" ? t("In progress", "قيد التنفيذ") : t("On the way", "في الطريق"), t("Completed", "مكتمل")];
     const done = TERMINAL.includes(status);
-    const pickupText = req.kind === "tow" ? req.data.pickupAddress : req.data.location.text;
-    const reason = req.kind === "tow" ? (status === "DECLINED" ? req.data.declineReason : req.data.cancelReason) : req.data.declineReason;
+    const pickupText = d.pickupAddress;
+    const reason = status === "DECLINED" ? d.declineReason : d.cancelReason;
     header = (
       <View style={{ marginTop: 6, gap: 6 }}>
         {justSent ? (
@@ -853,7 +783,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
         ) : null}
         <View style={[row, { alignItems: "center", justifyContent: "space-between", gap: 10 }]}>
           <Text numberOfLines={2} style={[{ flex: 1, color: c.ink, fontSize: 18, fontWeight: "700" }, align]}>{selected.name}</Text>
-          <CrossFade k={status}>{req.kind === "tow" ? <TowStatusBadge value={req.data.status} /> : <MechanicStatusBadge value={req.data.status} />}</CrossFade>
+          <CrossFade k={status}><TowStatusBadge value={d.status} /></CrossFade>
         </View>
       </View>
     );
@@ -862,7 +792,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
         {idx !== undefined ? <Steps labels={labels} index={idx} tone={failed ? "danger" : status === "COMPLETED" ? "success" : "brand"} /> : null}
         {status === "DECLINED" || status === "CANCELLED" ? (
           <Notice tone="danger" icon="close-circle-outline">
-            {status === "DECLINED" ? t("Declined by the provider", "رفضه مقدّم الخدمة") : req.kind === "tow" && req.data.cancelledBy === "COMPANY" ? t("Cancelled by the company", "ألغته الشركة") : t("Cancelled by you", "ألغيته أنت")}
+            {status === "DECLINED" ? t("Declined by the provider", "رفضه مقدّم الخدمة") : d.cancelledBy === "COMPANY" ? t("Cancelled by the company", "ألغته الشركة") : t("Cancelled by you", "ألغيته أنت")}
             {reason ? `\n${reason}` : ""}
           </Notice>
         ) : null}
@@ -878,7 +808,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
     footer = done ? (
       <View style={{ gap: 8 }}>
         <PrimaryButton label={t("Choose another", "اختر آخر")} onPress={chooseAnother} />
-        <PrimaryButton variant="outline" label={t("Request details", "تفاصيل الطلب")} onPress={() => router.push(req.kind === "tow" ? `/customer/towrequest/${d.id}` : `/customer/mechanicrequest/${d.id}`)} />
+        <PrimaryButton variant="outline" label={t("Request details", "تفاصيل الطلب")} onPress={() => router.push(`/customer/towrequest/${d.id}`)} />
       </View>
     ) : confirming ? (
       <View style={{ gap: 8 }}>
@@ -890,7 +820,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
       </View>
     ) : (
       <View style={[row, { gap: 10 }]}>
-        <PrimaryButton style={{ flex: 1 }} variant="outline" label={t("Request details", "تفاصيل الطلب")} onPress={() => router.push(req.kind === "tow" ? `/customer/towrequest/${d.id}` : `/customer/mechanicrequest/${d.id}`)} />
+        <PrimaryButton style={{ flex: 1 }} variant="outline" label={t("Request details", "تفاصيل الطلب")} onPress={() => router.push(`/customer/towrequest/${d.id}`)} />
         <FadeSwitch show={(d as { canCancel: boolean }).canCancel} style={{ flex: 1 }}>
           <PrimaryButton variant="danger" label={t("Cancel request", "إلغاء الطلب")} onPress={() => setConfirming(true)} />
         </FadeSwitch>

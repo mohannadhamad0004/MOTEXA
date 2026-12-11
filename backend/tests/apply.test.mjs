@@ -45,23 +45,25 @@ const activeTowRequest = async (customerId) => {
 after(async () => { await prisma.user.deleteMany({ where: { email: { startsWith: tag } } }); });
 
 test('apply: token required, customers only, confirmation required, and it never changes the role', async () => {
-  assert.equal((await call(null, 'POST', '/apply/mechanic', OK)).status, 401);
-  for (const role of ['MECHANIC', 'TOW_PROVIDER', 'PARTS_PROVIDER', 'TOW_DRIVER', 'ADMIN', 'SUPER_ADMIN']) {
+  assert.equal((await call(null, 'POST', '/apply/parts', OK)).status, 401);
+  for (const role of ['TOW_PROVIDER', 'PARTS_PROVIDER', 'TOW_DRIVER', 'ADMIN', 'SUPER_ADMIN']) {
     const u = await mk(role);
     const r = await call(u, 'POST', '/apply/parts', BIZ);
     assert.equal(r.status, 403, role); assert.equal(r.data.code, 'CUSTOMERS_ONLY'); assert.equal(await roleOf(u.id), role);
   }
   const c = await mk('CUSTOMER');
-  assert.equal((await call(c, 'POST', '/apply/bakery', OK)).status, 404);
-  assert.equal((await call(c, 'POST', '/apply/mechanic', { acceptTerms: true })).data.code, 'CONFIRM_REQUIRED');
-  assert.equal((await call(c, 'POST', '/apply/mechanic', { ...OK, acknowledgeProviderAccount: 'yes' })).status, 400);
-  const r = await call(c, 'POST', '/apply/mechanic', { ...OK, role: 'MECHANIC', status: 'ACTIVE', verificationStatus: 'VERIFIED', adminPermissions: ['MANAGE_MECHANICS'] });
-  assert.equal(r.status, 201); assert.deepEqual(r.data.application, { kind: 'MECHANIC', status: 'DRAFT' });
+  for (const kind of ['bakery', 'mechanic', 'garage']) {
+    assert.equal((await call(c, 'POST', '/apply/' + kind, OK)).status, 404);
+  }
+  assert.equal((await call(c, 'POST', '/apply/parts', { acceptTerms: true })).data.code, 'CONFIRM_REQUIRED');
+  assert.equal((await call(c, 'POST', '/apply/parts', { ...OK, acknowledgeProviderAccount: 'yes' })).status, 400);
+  const r = await call(c, 'POST', '/apply/parts', { ...BIZ, role: 'TOW_PROVIDER', status: 'ACTIVE', verificationStatus: 'APPROVED', adminPermissions: ['MANAGE_MECHANICS'] });
+  assert.equal(r.status, 201); assert.deepEqual(r.data.application, { kind: 'PARTS', status: 'DRAFT' });
   assert.equal(await roleOf(c.id), 'CUSTOMER', 'applying never changes the role');
-  assert.equal((await prisma.mechanicProfile.findUnique({ where: { userId: c.id } })).verificationStatus, 'DRAFT');
-  assert.equal((await call(c, 'POST', '/apply/mechanic', OK)).data.created, false, 'applying again opens the same application');
+  assert.equal((await prisma.partsShopProfile.findUnique({ where: { userId: c.id } })).verificationStatus, 'DRAFT');
+  assert.equal((await call(c, 'POST', '/apply/parts', BIZ)).data.created, false, 'applying again opens the same application');
   assert.equal((await call(c, 'POST', '/apply/tow', BIZ)).data.code, 'ALREADY_APPLIED', 'one kind of work per account');
-  assert.deepEqual((await call(c, 'GET', '/auth/me')).data.user.applications, [{ kind: 'MECHANIC', status: 'DRAFT' }]);
+  assert.deepEqual((await call(c, 'GET', '/auth/me')).data.user.applications, [{ kind: 'PARTS', status: 'DRAFT' }]);
   assert.equal(await prisma.auditLog.count({ where: { actorId: c.id, action: 'APPLICATION_STARTED' } }), 1);
 
   const c2 = await mk('CUSTOMER');
@@ -96,15 +98,9 @@ test('apply: refused while the customer has an active request or order', async (
 
 test('a customer applicant reaches only their own application, never provider actions', async () => {
   const plain = await mk('CUSTOMER');
-  assert.equal((await call(plain, 'GET', '/mechanics/me')).status, 404, 'no application: nothing to open');
-  assert.equal(await prisma.mechanicProfile.count({ where: { userId: plain.id } }), 0, 'and none is created by opening it');
+  assert.equal(await prisma.partsShopProfile.count({ where: { userId: plain.id } }), 0, 'and none is created by opening it');
   assert.equal((await call(plain, 'GET', '/provider/onboarding')).status, 403, 'like any non-provider role');
   assert.equal((await call(plain, 'GET', '/tow/me/trucks')).status, 403);
-
-  const m = await mk('CUSTOMER'); await call(m, 'POST', '/apply/mechanic', OK);
-  assert.equal((await call(m, 'GET', '/mechanics/me')).status, 200);
-  assert.equal((await call(m, 'GET', '/mechanic/requests')).status, 403, 'no mechanic inbox before approval');
-  assert.equal((await call(m, 'GET', '/mechanics/me/service-access')).status, 403);
 
   const t = await mk('CUSTOMER'); await call(t, 'POST', '/apply/tow', BIZ);
   const ob = await call(t, 'GET', '/provider/onboarding');
@@ -112,17 +108,16 @@ test('a customer applicant reaches only their own application, never provider ac
   assert.equal((await call(t, 'GET', '/tow/me/trucks')).status, 200, 'trucks are part of the application');
   assert.equal((await call(t, 'GET', '/tow/me/company')).status, 403, 'company area: providers only');
   assert.equal((await call(t, 'PATCH', '/tow/me/trucks/x/status', { operationalStatus: 'AVAILABLE' })).status, 403);
-  assert.equal((await call(t, 'GET', '/mechanics/me')).status, 404, 'not their kind of application');
 });
 
 test('provider approval: only that department admin, and it promotes the applicant (both review paths)', async () => {
-  const [towAdmin, partsAdmin, mechAdmin] = [await admin('MANAGE_TOWING'), await admin('MANAGE_SPARE_PARTS'), await admin('MANAGE_MECHANICS')];
+  const [towAdmin, partsAdmin, reservedAdmin] = [await admin('MANAGE_TOWING'), await admin('MANAGE_SPARE_PARTS'), await admin('MANAGE_MECHANICS')];
 
   // parts, review queue
   const p = await mk('CUSTOMER'); await call(p, 'POST', '/apply/parts', BIZ);
   const shopId = await readyForApproval('PARTS', p.id);
   const approveShop = (u) => call(u, 'POST', `/admin/providers/parts/applications/${shopId}/approve`);
-  for (const u of [p, towAdmin, mechAdmin]) assert.equal((await approveShop(u)).status, 403);
+  for (const u of [p, towAdmin, reservedAdmin]) assert.equal((await approveShop(u)).status, 403);
   assert.equal((await call(towAdmin, 'POST', `/admin/providers/tow/applications/${shopId}/approve`)).status, 404, 'the tow queue has no parts applications');
   assert.equal(await roleOf(p.id), 'CUSTOMER');
   const before = await userOf(p.id);
@@ -177,21 +172,4 @@ test('approval waits while the applicant still has an active request (tow, older
   await prisma.towRequest.update({ where: { id: req.id }, data: { status: 'CANCELLED' } });
   assert.equal((await decide(towAdmin)).status, 200);
   assert.equal(await roleOf(c.id), 'TOW_PROVIDER');
-});
-
-test('mechanic approval: only the mechanics admin, and it promotes the applicant', async () => {
-  const [mechAdmin, partsAdmin, towAdmin] = [await admin('MANAGE_MECHANICS'), await admin('MANAGE_SPARE_PARTS'), await admin('MANAGE_TOWING')];
-  const c = await mk('CUSTOMER'); await call(c, 'POST', '/apply/mechanic', OK);
-  const p = await prisma.mechanicProfile.update({
-    where: { userId: c.id },
-    data: { city: 'Jenin', phoneNumber: '+970599123123', specializations: ['Engine'], yearsOfExperience: 5, experienceSummary: 'Engines for years', offersOnline: true, verificationStatus: 'PENDING', interviewResult: 'PASSED', submissionVersion: 1, submittedAt: new Date() },
-  });
-  const doc = await prisma.mechanicDocument.create({ data: { profileId: p.id, kind: 'IDENTITY', fileName: 'id.jpg', mimeType: 'image/jpeg', size: 10, storageKey: `${tag}-id` } });
-  await prisma.auditLog.create({ data: { actorId: mechAdmin.id, targetId: p.id, action: 'MECHANIC_DOCUMENT_VIEWED', details: { documentId: doc.id } } });
-  const decide = (u) => call(u, 'POST', `/mechanics/admin/${c.id}/decision`, { action: 'APPROVE', submissionVersion: 1 });
-  for (const u of [c, partsAdmin, towAdmin]) assert.equal((await decide(u)).status, 403);
-  assert.equal(await roleOf(c.id), 'CUSTOMER');
-  assert.equal((await decide(mechAdmin)).status, 200);
-  assert.equal(await roleOf(c.id), 'MECHANIC');
-  assert.equal(await prisma.auditLog.count({ where: { targetId: c.id, action: 'ROLE_PROMOTED' } }), 1);
 });

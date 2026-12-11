@@ -12,7 +12,7 @@ import type { Attachment, Message } from "../../features/provider/api";
 import { bi } from "../../features/provider/labels";
 import { useDocViewer } from "../../features/provider/ui";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
-import { pickMechanicDocument } from "../../features/mechanics/documents";
+import { pickProviderDocument } from "../../features/provider/documentPicker";
 import { EmptyState, GIcon, GText, SkeletonRows } from "../garage";
 import type { Crumb } from "../../core/nav/crumbs";
 import type { ItemAction } from "../ItemActionsMenu";
@@ -138,7 +138,7 @@ export function ThreadPage({ title, line, badge, mine, names, load, markRead, se
   useFocusEffect(useCallback(() => { alive.current = true; void refresh(); const timer = setInterval(() => void refresh(), pollMs); return () => { alive.current = false; clearInterval(timer); }; }, [refresh, pollMs]));
   const attach = async () => {
     setError("");
-    try { const f = await pickMechanicDocument("MESSAGE"); if (f) setFile({ name: f.fileName, base64: f.base64 }); }
+    try { const f = await pickProviderDocument("MESSAGE"); if (f) setFile({ name: f.fileName, base64: f.base64 }); }
     catch (e) { setError(e instanceof Error ? e.message : t("The file could not be read.", "تعذّرت قراءة الملف.")); }
   };
   const submit = async () => {

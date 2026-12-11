@@ -24,7 +24,7 @@ const elements = src => { const out = [];
 const be = [];
 for (const f of walk(resolve(B, 'routes')).concat(resolve(B, 'server.ts'))) { const src = readFileSync(f, 'utf8'); const global = [...src.matchAll(/router\.use\(([^)]*)\)/g)].map(m => m[1]).join(' ');
   for (const line of src.split('\n')) for (const m of line.matchAll(/(?:router|app)\.(get|post|put|patch|delete)\(\s*[`"']([^`"']+)[`"']([^\n]*)/g)) {
-    const g = [...(m[3] + ' ' + (line.includes('guards') ? global : '')).matchAll(/\b(requireAuth|requireSuperAdmin|requireMechanicsAdmin|requireTowAdmin|requirePartsAdmin|requireTowProvider|requirePartsProvider|requireApprovedProvider|requireCustomer|admin|guards|ownerOnly|requireDriver)\b/g)].map(x => x[1]);
+    const g = [...(m[3] + ' ' + (line.includes('guards') ? global : '')).matchAll(/\b(requireAuth|requireSuperAdmin|requireTowAdmin|requirePartsAdmin|requireTowProvider|requirePartsProvider|requireApprovedProvider|requireCustomer|admin|guards|ownerOnly|requireDriver)\b/g)].map(x => x[1]);
     be.push({ method: m[1].toUpperCase(), path: m[2], file: rel(f), guards: [...new Set(g)], line: 0 }); } }
 const norm = p => p.replace(/\$\{[^}]+\}/g, ':x').replace(/:\w+/g, ':x').replace(/\?.*$/, '');
 const beIndex = be.map(b => ({ ...b, n: norm(b.path) }));

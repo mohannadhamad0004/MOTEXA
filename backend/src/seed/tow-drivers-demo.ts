@@ -2,8 +2,8 @@ import "dotenv/config";
 import argon2 from "argon2";
 import { prisma } from "../prisma.js";
 
-// DEV ONLY: two demo drivers for the test tow company (tow@motexa.test, "Al-Noor"): Khaled is FREE with the company's approved
-// truck 10-12345, Samer is BUSY on a demo job (customer@motexa.test, on the way) with a demo truck. Marked "(demo)" everywhere.
+// DEV ONLY: two demo drivers for the test tow company (tow@motexa.test, "Al-Noor"): Khaled is FREE with an eligible demo
+// truck, Samer is BUSY on a demo job for a separate customer with a second demo truck.
 // Idempotent: re-running resets both drivers and the demo job.
 // Run: ALLOW_DEV_SEED=true npx tsx src/seed/tow-drivers-demo.ts
 if (process.env.NODE_ENV === "production" || process.env.ALLOW_DEV_SEED !== "true") {
@@ -22,8 +22,23 @@ async function driver(email: string, fullName: string, companyId: string, truckI
 async function main() {
   const owner = await prisma.user.findUniqueOrThrow({ where: { email: "tow@motexa.test" } });
   const company = await prisma.towCompanyProfile.findUniqueOrThrow({ where: { userId: owner.id } });
-  const customer = await prisma.user.findUniqueOrThrow({ where: { email: "customer@motexa.test" } });
-  const truck1 = await prisma.truck.findUniqueOrThrow({ where: { plateNumber: "10-12345" } });
+  const customer = await prisma.user.upsert({
+    where: { email: "tow.customer@motexa.test" },
+    update: {},
+    create: {
+      email: "tow.customer@motexa.test",
+      fullName: "Tow customer (demo)",
+      role: "CUSTOMER",
+      status: "ACTIVE",
+      passwordHash: await argon2.hash(PASSWORD, { type: argon2.argon2id }),
+    },
+  });
+  // The main fleet deliberately has expired insurance on truck 10-12345.
+  const truck1 = await prisma.truck.upsert({
+    where: { plateNumber: "DEMO-TOW-1" },
+    update: { companyId: company.id, verificationStatus: "APPROVED", operationalStatus: "AVAILABLE", archivedAt: null },
+    create: { companyId: company.id, plateNumber: "DEMO-TOW-1", make: "Isuzu", model: "NPR (demo)", year: 2021, truckType: "FLATBED", verificationStatus: "APPROVED", operationalStatus: "AVAILABLE", baseLat: 32.225, baseLng: 35.27 },
+  });
   const truck2 = await prisma.truck.upsert({
     where: { plateNumber: "DEMO-TOW-2" },
     update: { companyId: company.id, verificationStatus: "APPROVED", operationalStatus: "BUSY", archivedAt: null },
@@ -32,7 +47,6 @@ async function main() {
 
   // the old demo job goes first (its truck is set again below)
   await prisma.towRequest.deleteMany({ where: { companyId: company.id, notes: DEMO_NOTE } });
-  await prisma.truck.update({ where: { id: truck1.id }, data: { operationalStatus: truck1.verificationStatus === "APPROVED" && !truck1.archivedAt ? "AVAILABLE" : truck1.operationalStatus } });
   const khaled = await driver("driver1@motexa.test", "Khaled Haddad (demo driver)", company.id, truck1.id, "+970 599 100 101");
   const samer = await driver("driver2@motexa.test", "Samer Odeh (demo driver)", company.id, truck2.id, "+970 599 100 102");
 
@@ -65,7 +79,7 @@ async function main() {
   });
   // Samer's last point a few streets away (shown as "last seen" until his job screen sends fresh ones)
   await prisma.towDriver.update({ where: { id: samer.id }, data: { lastLat: 32.2189, lastLng: 35.2489, lastAt: new Date(now - 60_000) } });
-  console.log(`Demo drivers for ${company.companyName}: driver1@motexa.test (FREE, ${truck1.plateNumber}), driver2@motexa.test (BUSY, job ${job.id}) / ${PASSWORD}; Khaled ${khaled.id}`);
+  console.log(`Demo drivers for ${company.companyName}: driver1@motexa.test (FREE, ${truck1.plateNumber}), driver2@motexa.test (BUSY, job ${job.id}); Khaled ${khaled.id}`);
 }
 
 main()

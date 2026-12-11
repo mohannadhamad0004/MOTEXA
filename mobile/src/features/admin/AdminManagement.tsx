@@ -16,14 +16,13 @@ import { useLoad } from "../../core/hooks/useLoad";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
 import { adminAccountActions } from "../department/adminAccountActions";
 
-type Dept = "MANAGE_MECHANICS" | "MANAGE_SPARE_PARTS" | "MANAGE_TOWING";
+type Dept = "MANAGE_SPARE_PARTS" | "MANAGE_TOWING";
 type Status = "active" | "invited" | "suspended";
-type Account = { id: string; name: string; email: string; dept: Dept; status: Status };
+type Account = { id: string; name: string; email: string; dept: Dept | null; status: Status };
 type ApiAdmin = { id: string; fullName: string; email: string; status: "ACTIVE" | "SUSPENDED"; adminPermissions: { permission: string }[] };
 type ApiInvitation = { id: string; fullName: string; email: string; permission: string; status: "PENDING"; expiresAt: string };
-const asDept = (p: string): Dept => (p === "MANAGE_MECHANICS" || p === "MANAGE_SPARE_PARTS" ? p : "MANAGE_TOWING");
+const isDept = (p: string): p is Dept => p === "MANAGE_SPARE_PARTS" || p === "MANAGE_TOWING";
 const DEPTS: { key: Dept; icon: GIconName; en: string; ar: string; descEn: string; descAr: string; permEn: string; permAr: string }[] = [
-  { key: "MANAGE_MECHANICS", icon: "construct-outline", en: "Mechanics", ar: "الميكانيكيون", descEn: "Manage mechanics and verification requests", descAr: "إدارة الميكانيكيين وطلبات اعتمادهم", permEn: "Manage mechanics", permAr: "إدارة الميكانيكيين" },
   { key: "MANAGE_SPARE_PARTS", icon: "cube-outline", en: "Spare parts", ar: "قطع الغيار", descEn: "Manage spare parts provider accounts", descAr: "إدارة حسابات مزودي قطع الغيار", permEn: "Manage spare parts", permAr: "إدارة قطع الغيار" },
   { key: "MANAGE_TOWING", icon: "car-outline", en: "Towing", ar: "السحب", descEn: "Manage towing provider accounts", descAr: "إدارة حسابات مزودي خدمات السحب", permEn: "Manage towing", permAr: "إدارة خدمات السحب" },
 ];
@@ -32,8 +31,8 @@ const isStatus = (v?: string): v is Status | "all" => v === "all" || v === "acti
 async function loadAccounts(): Promise<Account[]> {
   const data = await api<{ admins: ApiAdmin[]; invitations: ApiInvitation[] }>("GET", "/admin-invitations");
   return [
-    ...data.invitations.map((i) => ({ id: i.id, name: i.fullName, email: i.email, dept: asDept(i.permission), status: "invited" as const })),
-    ...data.admins.map((a) => ({ id: a.id, name: a.fullName, email: a.email, dept: asDept(a.adminPermissions[0]?.permission ?? ""), status: a.status === "ACTIVE" ? ("active" as const) : ("suspended" as const) })),
+    ...data.invitations.map((i) => ({ id: i.id, name: i.fullName, email: i.email, dept: isDept(i.permission) ? i.permission : null, status: "invited" as const })),
+    ...data.admins.map((a) => ({ id: a.id, name: a.fullName, email: a.email, dept: a.adminPermissions.map(p => p.permission).find(isDept) ?? null, status: a.status === "ACTIVE" ? ("active" as const) : ("suspended" as const) })),
   ];
 }
 
@@ -46,7 +45,10 @@ export function AdminManagement() {
   useEffect(() => { if (params.invite === "1") setInviting(true); if (isStatus(params.filter)) setStatus(params.filter); }, [params.invite, params.filter]);
   const statusLabel = (s: Status) => ({ active: t("Active", "نشط"), invited: t("Invited", "بانتظار التفعيل"), suspended: t("Suspended", "معلّق") })[s];
   const tone: Record<Status, Tone> = { active: "success", invited: "accent", suspended: "warning" };
-  const deptLabel = (d: Dept) => { const x = DEPTS.find((y) => y.key === d)!; return t(x.en, x.ar); };
+  const deptLabel = (d: Dept | null) => {
+    const entry = DEPTS.find(x => x.key === d);
+    return entry ? t(entry.en, entry.ar) : t("No active department", "لا يوجد قسم نشط");
+  };
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const all = state.data ?? [];
   const inDept = all.filter((a) => (dept === "ALL" || a.dept === dept) && words.every((w) => `${a.name} ${a.email}`.toLowerCase().includes(w)));
@@ -77,19 +79,19 @@ export function AdminManagement() {
           content: (
             <View style={{ gap: 12 }}>
               <Facts rows={[[t("Full name", "الاسم الكامل"), open.name], [t("Email address", "البريد الإلكتروني"), `⁦${open.email}⁩`], [t("Department", "القسم"), deptLabel(open.dept)],
-                [t("Permission", "الصلاحية"), (() => { const d = DEPTS.find((x) => x.key === open.dept)!; return t(d.permEn, d.permAr); })()], [t("Status", "الحالة"), statusLabel(open.status)]]} />
+                [t("Permission", "الصلاحية"), (() => { const d = DEPTS.find((x) => x.key === open.dept); return d ? t(d.permEn, d.permAr) : ""; })()], [t("Status", "الحالة"), statusLabel(open.status)]]} />
               <Note icon="information-circle-outline">{open.status === "invited" ? t("Use ⋮ to revoke this invitation; the link then stops working.", "استخدم ⋮ لإلغاء هذه الدعوة؛ يتوقف الرابط بعدها.") : t("Suspended accounts can be reactivated. Account records are retained. Use ⋮ to change the status.", "يمكن إعادة تفعيل الحساب المعلّق، ولا تُحذف بياناته. استخدم ⋮ لتغيير الحالة.")}</Note>
             </View>
           ),
         } : null} />
-      <InviteSheet visible={inviting} initialDept={dept === "ALL" ? "MANAGE_MECHANICS" : dept} onClose={() => setInviting(false)}
+      <InviteSheet visible={inviting} initialDept={dept === "ALL" ? "MANAGE_SPARE_PARTS" : dept} onClose={() => setInviting(false)}
         onDone={(activation) => { setInviting(false); void reload(); if (activation) setLink(activation); else showToast(t("Invitation sent by email.", "تم إرسال الدعوة إلى البريد الإلكتروني.")); }} />
       <ActivationSheet link={link} onClose={() => setLink(null)} />
     </>
   );
 }
 
-/** The invite Form: name, email, department (one of three); errors under the field; Send invitation = the one primary. */
+/** The invite Form: name, email, department; errors under the field; Send invitation = the one primary. */
 function InviteSheet({ visible, initialDept, onClose, onDone }: { visible: boolean; initialDept: Dept; onClose: () => void; onDone: (activationLink: string | null) => void }) {
   const { t } = useL();
   const { g, row, align } = useGarageTheme();

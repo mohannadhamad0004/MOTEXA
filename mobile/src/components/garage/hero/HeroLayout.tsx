@@ -1,4 +1,4 @@
-// The ONE hero of Home, Parts, Mechanics and Tow. Tabs pass a HeroConfig (content only); everything else is fixed here:
+// The ONE hero of Home, Parts and Tow. Tabs pass a HeroConfig (content only); everything else is fixed here:
 //   top row: car chip (start) · bell + map (end, 44 px round)
 //   body (exactly HERO_BOX tall): title → data line → the action pill pinned to the bottom | media box (end side)
 // Arabic mirrors the whole layout through `row`; the clip / photo is never flipped.

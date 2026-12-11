@@ -40,22 +40,12 @@ export function RoundIcon({ icon, size = 44 }: { icon: IconName; size?: number }
   );
 }
 
-/** Small blueprint panel with one line drawing (request rows: tow, mechanic, question). */
+/** Small blueprint panel with one line drawing (request rows: tow and question). */
 export function DrawingThumb({ kind, size = 64 }: { kind: DrawingKind; size?: number }) {
   const D = DRAWINGS[kind];
   return (
     <BlueprintSurface style={{ width: size, height: size, borderRadius: 16, padding: 6, alignItems: "center", justifyContent: "center" }}>
       <D glow={false} />
-    </BlueprintSurface>
-  );
-}
-
-/** Designed placeholder for a mechanic (there is no profile photo in the data): a person line mark on the blueprint plate. */
-export function MechanicAvatar({ size = 56 }: { size?: number }) {
-  const { c } = useTheme();
-  return (
-    <BlueprintSurface style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: alpha(c.bronzeLight, 0.3) }}>
-      <Icon name="user" size={Math.round(size * 0.5)} color={c.bronzeLight} />
     </BlueprintSurface>
   );
 }

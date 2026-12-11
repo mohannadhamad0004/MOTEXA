@@ -1,4 +1,4 @@
-import { router, type Href } from "expo-router";
+import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { Card, Chip, Field, GarageHero, GaragePage, GButton, GIcon, GText, Note, Section, SkeletonRows, StatusChip, Tap, Toggle, type GIconName } from "../components/garage";
@@ -10,16 +10,13 @@ import { applicationStatus, providerAccountText, workKindLabel, type WorkKind } 
 import { gType, useGarageTheme } from "../theme/garage";
 
 const KINDS: { kind: WorkKind; path: string; icon: GIconName; en: string; ar: string }[] = [
-  { kind: "MECHANIC", path: "mechanic", icon: "construct-outline", en: "Repairs at your workshop or on site.", ar: "إصلاح في ورشتك أو في الموقع." },
-  { kind: "GARAGE", path: "garage", icon: "business-outline", en: "Your garage and its mechanics receive service requests.", ar: "يستقبل كراجك وميكانيكيوه طلبات الخدمة." },
   { kind: "TOW", path: "tow", icon: "car-outline", en: "Receive tow requests for your trucks.", ar: "استقبل طلبات السحب لشاحناتك." },
   { kind: "PARTS", path: "parts", icon: "cube-outline", en: "Sell car parts to MOTEXA customers.", ar: "بِع قطع السيارات لزبائن MOTEXA." },
 ];
-/** Where each application is filled in (the existing wizards; open to the customer applicant). */
-const WIZARD: Record<WorkKind, Href> = { MECHANIC: "/mechanic", TOW: "/provider/onboarding" as Href, PARTS: "/provider/onboarding" as Href, GARAGE: "/provider/onboarding" as Href };
+const WIZARD = "/provider/onboarding" as const;
 
 /**
- * Work with MOTEXA: mechanics, garages, tow companies and parts shops apply from a signed-in CUSTOMER account (Profile, or the sign-in
+ * Work with MOTEXA: tow companies and parts shops apply from a signed-in CUSTOMER account (Profile, or the sign-in
  * screen link). The application is filled in with the existing wizards; the role changes only when that department's admin approves.
  */
 export default function WorkWithMotexa() {
@@ -27,7 +24,7 @@ export default function WorkWithMotexa() {
   const { t } = useL();
   const back = () => (router.canGoBack() ? router.back() : router.replace("/auth/login"));
   return (
-    <GaragePage hero={<GarageHero variant="detail" title={t("Work with MOTEXA", "اعمل مع MOTEXA")} line={t("Mechanics, garages, tow companies and parts shops", "ميكانيكيون وكراجات وشركات سحب ومتاجر قطع غيار")} onBack={back} backLabel={t("Back", "رجوع")} />}>
+    <GaragePage hero={<GarageHero variant="detail" title={t("Work with MOTEXA", "اعمل مع MOTEXA")} line={t("Tow companies and parts shops", "شركات سحب ومتاجر قطع غيار")} onBack={back} backLabel={t("Back", "رجوع")} />}>
       {s.status === "loading" ? <SkeletonRows count={3} /> : s.status === "ready" && s.user.role === "CUSTOMER" ? <Apply user={s.user} /> : <NotCustomer signedIn={s.status === "ready"} />}
     </GaragePage>
   );
@@ -42,7 +39,7 @@ function NotCustomer({ signedIn }: { signedIn: boolean }) {
       <GText soft style={[gType.bodySm, align, { marginTop: 6 }]}>
         {signedIn
           ? t("This account already has its own role, so it cannot apply. Use a customer account to work with MOTEXA.", "لهذا الحساب دوره الخاص، لذا لا يمكنه التقديم. استخدم حساب زبون للعمل مع MOTEXA.")
-          : t("Create a customer account (or sign in), then open Profile → Work with MOTEXA to apply as a mechanic, tow company or parts shop.", "أنشئ حساب زبون (أو سجّل الدخول)، ثم افتح الملف الشخصي ← اعمل مع MOTEXA لتقدّم كميكانيكي أو شركة سحب أو متجر قطع غيار.")}
+          : t("Create a customer account (or sign in), then open Profile → Work with MOTEXA to apply as a tow company or parts shop.", "أنشئ حساب زبون (أو سجّل الدخول)، ثم افتح الملف الشخصي ← اعمل مع MOTEXA لتقدّم كشركة سحب أو متجر قطع غيار.")}
       </GText>
       {!signedIn && (
         <View style={{ gap: 10, marginTop: 16 }}>
@@ -74,8 +71,8 @@ function Apply({ user }: { user: SessionUser }) {
     setError("");
     try {
       const path = KINDS.find((k) => k.kind === kind)!.path;
-      await api("POST", `/apply/${path}`, { acknowledgeProviderAccount: understood, acceptTerms: terms, ...(kind !== "MECHANIC" ? { businessName, phone, city } : {}) });
-      router.replace(WIZARD[kind]);
+      await api("POST", `/apply/${path}`, { acknowledgeProviderAccount: understood, acceptTerms: terms, businessName, phone, city });
+      router.replace(WIZARD);
     } catch (e: any) {
       const code = e?.data?.code;
       setError(
@@ -104,12 +101,12 @@ function Apply({ user }: { user: SessionUser }) {
         <GText soft style={[gType.bodySm, align, { marginTop: 10 }]}>
           {t("Your account stays a customer account until MOTEXA approves it.", "يبقى حسابك حساب زبون حتى توافق عليه MOTEXA.")}
         </GText>
-        <GButton style={{ marginTop: 14 }} label={t("Open my application", "افتح طلبي")} icon="document-text-outline" onPress={() => router.push(WIZARD[open.kind])} />
+        <GButton style={{ marginTop: 14 }} label={t("Open my application", "افتح طلبي")} icon="document-text-outline" onPress={() => router.push(WIZARD)} />
       </Card>
     );
   }
 
-  const ready = !!kind && understood && terms && (kind === "MECHANIC" || (businessName.trim().length >= 2 && phone.trim() && city));
+  const ready = !!kind && understood && terms && businessName.trim().length >= 2 && phone.trim() && city;
   return (
     <>
       {apps.map(({ kind, rejectionReason }) => (
@@ -138,18 +135,16 @@ function Apply({ user }: { user: SessionUser }) {
 
       {kind && (
         <Section title={workKindLabel(t, kind)}>
-          {kind !== "MECHANIC" && (
-            <Card>
-              <Field label={kind === "TOW" ? t("Company name", "اسم الشركة") : kind === "GARAGE" ? t("Garage name", "اسم الكراج") : t("Shop name", "اسم المتجر")} value={businessName} onChangeText={setBusinessName} maxLength={120} />
-              <Field label={t("Business phone", "هاتف النشاط")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={24} />
-              <GText style={[gType.label, align, { marginBottom: 8 }]}>{t("City", "المدينة")}</GText>
-              <View style={[row, { flexWrap: "wrap", gap: 8 }]}>
-                {CITIES.map((c) => (
-                  <Chip key={c.name} label={cityLabel(c.name, isArabic)} on={city === c.name} onPress={() => setCity(c.name)} />
-                ))}
-              </View>
-            </Card>
-          )}
+          <Card>
+            <Field label={kind === "TOW" ? t("Company name", "اسم الشركة") : t("Shop name", "اسم المتجر")} value={businessName} onChangeText={setBusinessName} maxLength={120} />
+            <Field label={t("Business phone", "هاتف النشاط")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={24} />
+            <GText style={[gType.label, align, { marginBottom: 8 }]}>{t("City", "المدينة")}</GText>
+            <View style={[row, { flexWrap: "wrap", gap: 8 }]}>
+              {CITIES.map((c) => (
+                <Chip key={c.name} label={cityLabel(c.name, isArabic)} on={city === c.name} onPress={() => setCity(c.name)} />
+              ))}
+            </View>
+          </Card>
           <View style={{ marginTop: 14 }}>
             <Note tone="warning" icon="swap-horizontal-outline">{providerAccountText(t, kind)}</Note>
             <Card>

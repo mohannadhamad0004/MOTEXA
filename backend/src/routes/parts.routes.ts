@@ -793,8 +793,8 @@ router.patch("/admin/parts/products/:id/visibility", ...admin, async (req, res) 
 });
 
 // =====================================================================
-// Admin full control of the PARTS domain (SUPER_ADMIN or ADMIN + MANAGE_SPARE_PARTS). Nothing here touches tow, mechanics,
-// other admins or permissions. No hard delete: products are unpublished with the visibility route above, never removed, and
+// SUPER_ADMIN and admins with MANAGE_SPARE_PARTS can manage shops and products here.
+// The visibility route above unpublishes products and
 // document history is kept. Product writes reuse the provider handlers (same validation, same image and fitment rules);
 // every change is audited with an ADMIN_ action and details.byAdmin.
 // =====================================================================

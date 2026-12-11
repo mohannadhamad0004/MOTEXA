@@ -27,7 +27,7 @@ export function createVehicleModelService() {
     const g = await tx.vehicleGeneration.findUniqueOrThrow({ where: { id: generationId }, include: { vehicle: { include: { brand: true } } } });
     const names = [g.vehicle.make, g.vehicle.brand?.name, ...(g.vehicle.brand?.aliases ?? [])].filter((x): x is string => !!x);
     const snapshots = { OR: names.map(make => ({ make: { equals: make, mode: "insensitive" as const }, model: { equals: g.vehicle.model, mode: "insensitive" as const } })) };
-    const [garage, legacyCars, partsFitment, autoFits, partMaps, zones, submissions, imports, requests, towHistory, serviceHistory, promotions] = [
+    const [garage, legacyCars, partsFitment, autoFits, partMaps, zones, submissions, imports, requests, towHistory, promotions] = [
       await tx.customerGarageCar.count({ where: { OR: [{ generationId }, snapshots] } }),
       await tx.customerCar.count({ where: { OR: [{ generationId }, snapshots] } }),
       await tx.partsFitment.count({ where: { OR: [{ generationId }, snapshots] } }),
@@ -37,13 +37,12 @@ export function createVehicleModelService() {
       await tx.vehicle3DImport.count({ where: { OR: [{ generationId }, { publishedModel3dKey: key }] } }),
       await tx.vehicleCatalogRequest.count({ where: { OR: [{ submission: { generationId } }, ...names.map(make => ({ requestedMake: { equals: make, mode: "insensitive" as const }, requestedModel: { equals: g.vehicle.model, mode: "insensitive" as const } }))] } }),
       await tx.towRequest.count({ where: { OR: names.map(make => ({ vehicleMake: { equals: make, mode: "insensitive" as const }, vehicleModel: { equals: g.vehicle.model, mode: "insensitive" as const } })) } }),
-      await tx.mechanicRequest.count({ where: { OR: names.map(make => ({ carMake: { equals: make, mode: "insensitive" as const }, carModel: { equals: g.vehicle.model, mode: "insensitive" as const } })) } }),
       await tx.auditLog.count({ where: { action: "VEHICLE3D_CATALOG_PROMOTE", targetId: generationId } }),
     ];
     const manifest = readManifest();
     const catalogReferences = Object.values(manifest).filter(e => JSON.stringify(e).includes(key)).length;
     const accessoryFitment = await tx.productAccessory3DFit.count({ where: { generationId } });
-    return { currentGeneration: g.model3dKey === key ? 1 : 0, garage, legacyCars, partsFitment, accessoryFitment, autoFits, partMaps, zones, submissions, imports, requests, towHistory, serviceHistory, promotions, catalogReferences };
+    return { currentGeneration: g.model3dKey === key ? 1 : 0, garage, legacyCars, partsFitment, accessoryFitment, autoFits, partMaps, zones, submissions, imports, requests, towHistory, promotions, catalogReferences };
   };
   /** Counts shown before a permanent delete. Shop fitment choices stay (the car still exists); only the 3D side goes. */
   const impactOf = async (tx: Tx, r: Awaited<ReturnType<typeof load>>) => {

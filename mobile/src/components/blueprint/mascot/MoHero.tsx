@@ -18,7 +18,7 @@ export const MO_HERO_OVERLAP = 24;
 type Cta = { label: string; icon?: IconName; onPress: () => void; loading?: boolean; active?: boolean };
 
 /**
- * Mechanics hero: real data and the actions. The old Mo artwork is retired for now. Dark in both modes.
+ * Hero: real data and the actions. The old Mo artwork is retired for now. Dark in both modes.
  */
 export function MoHero({
   tag,

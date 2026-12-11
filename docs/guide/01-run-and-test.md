@@ -5,19 +5,20 @@ both on the same Wi-Fi. Node 24 is what the laptop uses.
 
 ## 1. What you need
 - Node.js (24.x is the version in use) and npm.
-- PostgreSQL running locally, with a database for development (the project uses `motexa_dev`).
+- PostgreSQL running locally, with a database for development (this branch uses `motexa_prep`).
 - An Android phone with **Expo Go** installed, on the same network as the laptop.
 - Optional: Google Chrome / Playwright Chromium, only for the 3D auto-fit, previews and the headless tests (see §5).
 
 ## 2. Run the backend
 ```powershell
 cd backend
+# Set DATABASE_URL to the motexa_prep PostgreSQL connection in this shell.
 npm install              # also runs "prisma skills sync" (postinstall; failure is ignored)
 npx prisma generate      # makes src/generated/prisma (git-ignored)
 npx prisma migrate deploy  # applies prisma/migrations to the DATABASE_URL database
 npm run dev              # tsx watch src/server.ts  ->  http://<LAN-IP>:5000/api/health
 ```
-Rules from `AGENTS.md`: migrations are additive only; never `prisma migrate reset` or `prisma db push`.
+Apply the removal migration only to `motexa_prep`. Use a matching pre-removal checkout to run `motexa_dev`. For normal migrations, follow `AGENTS.md` and never `prisma migrate reset` or `prisma db push`.
 
 ### Seed data (development only)
 | Command | What it fills | Guard |
@@ -26,7 +27,7 @@ Rules from `AGENTS.md`: migrations are additive only; never `prisma migrate rese
 | `npm run seed:generations` | car generations (`VehicleGeneration`) from `docs/3d/generations-master.tsv` and the photo / 3D manifests | none |
 | `npx tsx src/seed/super-admin.ts` | the one super admin, from `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` / `SUPER_ADMIN_NAME` | refuses if the email exists or the password is under 12 chars |
 | `npm run seed:test` (`src/seed/test-accounts.ts`) | dev accounts for every role, all `@motexa.test` | refuses in production and unless `ALLOW_DEV_SEED=true` |
-| `npm run seed:providers`, `seed:mechanics`, `seed:tow-drivers` | demo providers, mechanics, drivers | `ALLOW_DEV_SEED=true` |
+| `npm run seed:providers`, `seed:tow-drivers` | demo providers and drivers | `ALLOW_DEV_SEED=true` |
 | `npx tsx src/seed/demo-parts-shop.ts`, `demo-rims.ts`, `demo-e36-bumper.ts` | demo shop products and 3D demo parts | `ALLOW_DEV_SEED=true` |
 
 The dev accounts share one password: the `DEV_PASSWORD` constant in `backend/src/seed/test-accounts.ts`.
@@ -66,7 +67,6 @@ Currently set in the dev file: `DATABASE_URL`, `JWT_SECRET`, `PORT`, `ALLOW_DEV_
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | `services/email.service.ts` | real email through Resend (used when SMTP is not set) |
 | `ADMIN_ACTIVATION_URL` | `routes/admin-invitations.routes.ts` | base of the admin invitation link (dev default: this server's `/api/auth/admin/open-invitation`) |
 | `EXPO_GO_BASE_URL`, `EXPO_GO_ACTIVATION_URL` | `routes/admin-otp.routes.ts`, `routes/admin-invitations.routes.ts` | dev only: open the invitation in Expo Go (`exp://…`) instead of `motexa://` |
-| `MECHANIC_DOCUMENT_DIR` | `routes/mechanics.routes.ts` | folder for private mechanic documents (default `.private/mechanic-documents`) |
 | `GEO_MIN_LAT`, `GEO_MAX_LAT`, `GEO_MIN_LNG`, `GEO_MAX_LNG` | `src/geo.ts` | the accepted map area (default: a box around Palestine) |
 | `TOW_OFFER_MINUTES` | `services/tow-dispatch.ts` | how long a tow offer waits for an answer (default 3) |
 | `MESHY_API_KEY` | `services/meshy-client.ts`, `accessory3d.ts` | Meshy photo-to-3D API key |
@@ -94,14 +94,11 @@ Secrets live only in `backend/.env`, which is git-ignored (`.gitignore`: `.env`,
 ### Backend: `cd backend; npm test`
 `npm test` runs `backend/scripts/test.mjs`, which builds a safe, separate test world every time:
 1. Sets `NODE_ENV=test`.
-2. **Drops and re-creates** a database called `motexa_test` (or `TEST_DATABASE_URL`). It refuses to run if the name does not end in
-   `_test` or equals the dev database.
-3. Applies all migrations with `prisma migrate deploy`.
-4. Copies the dev data **read-only** into it (a `READ ONLY` transaction on the dev side), because many tests need the real cars,
-   part maps and 3D models. The `RateLimit` table is not copied.
-5. Starts its **own backend** on a random port, with a random `JWT_SECRET` and `OTP_HASH_SECRET`, `VEHICLE3D_MODE=mock`, paid
+2. Recreates the isolated test database from the migrated and seeded `motexa_prep` template.
+3. Clears test rate counters and stages private copies of mutable fixtures.
+4. Starts its **own backend** on a random port, with a random `JWT_SECRET` and `OTP_HASH_SECRET`, `VEHICLE3D_MODE=mock`, paid
    generation off and empty Meshy / Sketchfab keys.
-6. Runs every `tests/*.test.ts` and `tests/*.test.mjs` with Node's built-in test runner, one file at a time
+5. Runs every `tests/*.test.ts` and `tests/*.test.mjs` with Node's built-in test runner, one file at a time
    (`--test-concurrency=1`).
 
 Extra safety nets:
@@ -113,13 +110,12 @@ Extra safety nets:
 Tests that need a browser run the **real** 3D viewer code headless through `scripts/accessory-fit-check.mjs` (Playwright Chromium
 from `mobile/node_modules`, and a local three.js copy, see `VEHICLE3D_THREE_DIR`).
 
-What the 51 backend test files cover:
+Backend test coverage
 
 | Area | Test files |
 |---|---|
 | Sign-up, login, tokens, roles | `customer-signup.test.mjs`, `auth-session.test.mjs`, `auth-security.test.mjs`, `apply.test.mjs`, `four-roles-permissions.test.mjs` |
 | Password recovery | `password-reset.test.ts`, `password-reset-completion.test.ts`, `password-reset-db.test.ts`, `password-reset-route.test.ts` |
-| Mechanics | `mechanic-onboarding.test.mjs`, `mechanic-request-privacy.test.mjs`, `mechanics-admin-requests.test.mjs` |
 | Tow | `tow-dispatch.test.ts`, `tow-drivers-flow.test.ts`, `tow-drivers-phase3.test.ts` |
 | Parts and orders | `parts-orders.test.ts`, `fitment.test.ts`, `categories.test.ts`, `catalog-badges.test.ts`, `parts-photos.test.ts`, `numbers.test.ts` |
 | Garage and vehicle list | `garage.test.ts`, `generations.test.ts`, `managed-vehicle-catalog.test.ts` |

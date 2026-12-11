@@ -2,7 +2,7 @@
 // Real backend only. Paths are relative to /api (core/config/api builds the URL).
 import { api } from "../../core/config/api";
 
-export type Kind = "TOW" | "PARTS" | "GARAGE";
+export type Kind = "TOW" | "PARTS";
 export type AppStatus = "DRAFT" | "PENDING" | "NEEDS_CHANGES" | "APPROVED" | "REJECTED";
 export type DocStatus = "PENDING" | "ACCEPTED" | "REJECTED";
 
@@ -66,8 +66,8 @@ export const notifications = {
   readAll: () => api("POST", "/notifications/read-all"),
 };
 
-// ---- the department's side (kind picks /tow, /parts or /garage (mechanics admins); the server checks the permission)
-const base = (k: Kind) => `/admin/providers/${k === "TOW" ? "tow" : k === "GARAGE" ? "garage" : "parts"}`;
+// ---- the department's side (kind picks /tow, or /parts; the server checks the permission)
+const base = (k: Kind) => `/admin/providers/${k === "TOW" ? "tow" : "parts"}`;
 export type Tab = "NEW" | "NEEDS_CHANGES" | "APPROVED" | "REJECTED";
 export type ListRow = { id: string; name: string; ownerName: string; city: string; status: AppStatus; submittedAt: string | null; documents: number; pendingDocuments: number; unreadMessages: number };
 export type Thread = { id: string; name: string; status: AppStatus; last: string; lastFrom: string; at: string | null; unread: number };

@@ -2,11 +2,10 @@ import { limits } from "../middleware/rate-limit.js";
 // Department admins review provider applications. Three mounts of the same router:
 //   /api/admin/providers/tow     requireTowAdmin        (SUPER_ADMIN or ADMIN + MANAGE_TOWING)
 //   /api/admin/providers/parts   requirePartsAdmin      (SUPER_ADMIN or ADMIN + MANAGE_SPARE_PARTS)
-//   /api/admin/providers/garage  requireMechanicsAdmin  (SUPER_ADMIN or ADMIN + MANAGE_MECHANICS)
 // The approval checklist is enforced HERE: the app can disable the button, but the server refuses to approve until it passes.
 import express, { Router, type RequestHandler } from "express";
 import { prisma } from "../prisma.js";
-import { requireAuth, requireMechanicsAdmin, requirePartsAdmin, requireTowAdmin } from "../middleware/auth.middleware.js";
+import { requireAuth, requirePartsAdmin, requireTowAdmin } from "../middleware/auth.middleware.js";
 import { removeStoredFile, storeFile } from "../uploads/providerFiles.js";
 import {
   COMPANY_DOC_KINDS,
@@ -41,7 +40,7 @@ const FLAGGABLE = ["name", "nameAr", "ownerName", "phone", "city", "address", "l
 
 export function createProviderReviewRouter(kind: Kind) {
   const router = Router();
-  const guard: RequestHandler = kind === "TOW" ? requireTowAdmin : kind === "GARAGE" ? requireMechanicsAdmin : requirePartsAdmin;
+  const guard: RequestHandler = kind === "TOW" ? requireTowAdmin : requirePartsAdmin;
   router.use(requireAuth, guard);
   router.post("/applications/:id/messages", limits.chat);
   router.use(express.json({ limit: "25mb" }));
@@ -103,7 +102,7 @@ export function createProviderReviewRouter(kind: Kind) {
         const app = { kind, row: r } as App;
         out.push({
           id: r.id,
-          name: kind === "TOW" ? r.companyName : kind === "GARAGE" ? r.garageName : r.shopName,
+          name: kind === "TOW" ? r.companyName : r.shopName,
           ownerName: r.ownerName ?? r.user.fullName,
           city: r.city,
           status: r.verificationStatus,
@@ -168,8 +167,6 @@ export function createProviderReviewRouter(kind: Kind) {
           // trucks whose photo, licence and insurance were all accepted go live with the company
           const ok = (app.row as any).trucks.filter(truckQualifies).map((t: any) => t.id);
           if (ok.length) await tx.truck.updateMany({ where: { id: { in: ok } }, data: { verificationStatus: "APPROVED", rejectionReason: null, reviewedById: who, reviewedAt: new Date() } });
-        } else if (kind === "GARAGE") {
-          await tx.garageProfile.update({ where: { id: app.row.id }, data });
         } else {
           await tx.partsShopProfile.update({ where: { id: app.row.id }, data });
         }
@@ -205,7 +202,6 @@ export function createProviderReviewRouter(kind: Kind) {
         const flagged = [...new Set([...fields, ...picked.map((f: any) => `doc:${f.docKind ?? f.purpose}`)])];
         const data = { verificationStatus: "NEEDS_CHANGES" as const, flaggedFields: flagged };
         if (kind === "TOW") await tx.towCompanyProfile.update({ where: { id: app.row.id }, data });
-        else if (kind === "GARAGE") await tx.garageProfile.update({ where: { id: app.row.id }, data });
         else await tx.partsShopProfile.update({ where: { id: app.row.id }, data });
         await tx.auditLog.create({ data: { actorId: who, action: "PROVIDER_CHANGES_REQUESTED", targetId: app.row.id, details: { kind, fields, documents: picked.map((f: any) => f.docKind ?? f.purpose), message } } });
       });
@@ -229,7 +225,7 @@ export function createProviderReviewRouter(kind: Kind) {
       const who = actor(res).id;
       const data = { verificationStatus: "REJECTED" as const, rejectionReason: reason, flaggedFields: [], reviewedById: who, reviewedAt: new Date() };
       await prisma.$transaction([
-        kind === "TOW" ? prisma.towCompanyProfile.update({ where: { id: app.row.id }, data }) : kind === "GARAGE" ? prisma.garageProfile.update({ where: { id: app.row.id }, data }) : prisma.partsShopProfile.update({ where: { id: app.row.id }, data }),
+        kind === "TOW" ? prisma.towCompanyProfile.update({ where: { id: app.row.id }, data }) : prisma.partsShopProfile.update({ where: { id: app.row.id }, data }),
         prisma.auditLog.create({ data: { actorId: who, action: "PROVIDER_REJECTED", targetId: app.row.id, details: { kind, reason } } }),
       ]);
       const fresh = await load(app.row.id);
@@ -310,4 +306,3 @@ export function createProviderReviewRouter(kind: Kind) {
 
 export const towReviewRouter = createProviderReviewRouter("TOW");
 export const partsReviewRouter = createProviderReviewRouter("PARTS");
-export const garageReviewRouter = createProviderReviewRouter("GARAGE");

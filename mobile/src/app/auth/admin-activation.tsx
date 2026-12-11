@@ -48,13 +48,12 @@ export default function AdminActivationScreen() {
 
   const department = (permission: string) => {
     const departments: Record<string, [string, string]> = {
-      MANAGE_MECHANICS: ["Mechanics Management", "إدارة الميكانيكيين"],
       MANAGE_SPARE_PARTS: ["Spare Parts Management", "إدارة قطع الغيار"],
       MANAGE_TOWING: ["Towing Management", "إدارة خدمات السحب"],
     };
 
     const value = departments[permission];
-    return value ? t(value[0], value[1]) : permission;
+    return value ? t(value[0], value[1]) : t("Administration", "الإدارة");
   };
 
   useEffect(() => {

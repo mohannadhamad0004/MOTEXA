@@ -10,7 +10,7 @@ const DASHES = 24;
 
 /**
  * Thin bronze road centre-line, dashes sliding sideways (about 1.2 s per cycle). Only for location lookup, route
- * calculation, sending a tow / mechanic request and a provider accept in progress. Mirrors in Arabic. Reduced
+ * calculation, sending a tow request and a provider accept in progress. Mirrors in Arabic. Reduced
  * motion: static dashes. `compact` = 36px mark without label (inside buttons).
  */
 export function RoadLoader({ label, compact = false, color }: { label?: string; compact?: boolean; color?: string }) {

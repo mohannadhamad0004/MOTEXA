@@ -1,5 +1,6 @@
 import { NodeIO, getBounds } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import { dedup, meshopt, prune, textureCompress, weld } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
@@ -134,7 +135,6 @@ export async function normalizeAccessory(bytes: Buffer, stage?: (stage: "OPTIMIZ
     rawTextures: rawTextures.length, largestTexture, providerDownloadLimitBytes: PROVIDER_DOWNLOAD_MAX_BYTES, finalLimitBytes: MAX_MODEL_BYTES };
   const b = getBounds(scene), size = b.max.map((v, i) => v - b.min[i]!);
   if (![...b.min, ...b.max, ...size].every(Number.isFinite) || size.some(v => v < 0.00001 || v > 1e7)) return fail("INVALID_GLB", "Invalid or extreme model bounds.");
-  const {dedup,prune,weld,textureCompress,meshopt}=await import("@gltf-transform/functions");
   await MeshoptEncoder.ready;
   await stage?.("OPTIMIZING",processing);
   let output: Buffer = Buffer.alloc(0), textureSize = 2048;

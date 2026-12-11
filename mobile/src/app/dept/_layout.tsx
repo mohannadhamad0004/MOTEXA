@@ -21,7 +21,7 @@ function DeptArea({ children }: { children: React.ReactNode }) {
   return <AreaProvider value={{ root: { href: "/dept", en: active.en, ar: active.ar }, top }}>{children}</AreaProvider>;
 }
 
-// Shared area of every sub-admin (towing, parts, mechanics). Client-side UX gate only: every endpoint enforces the same rule.
+// Shared area of Tow and Parts administration. Client-side UX gate only: every endpoint enforces the same rule.
 export default function DeptLayout() {
   const { dark } = useAppearance();
   const { isArabic } = useLanguage();

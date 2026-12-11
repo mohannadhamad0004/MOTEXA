@@ -113,7 +113,6 @@ async function snapshotReferences(tx:Tx,make:string,model?:string){
   await tx.vehicle3DSubmission.findMany({select:{make:true,model:true}}),
   await tx.vehicleCatalogRequest.findMany({select:{requestedMake:true,requestedModel:true}}).then(rows=>rows.map(r=>({make:r.requestedMake,model:r.requestedModel}))),
   await tx.towRequest.findMany({select:{vehicleMake:true,vehicleModel:true}}).then(rows=>rows.map(r=>({make:r.vehicleMake,model:r.vehicleModel}))),
-  await tx.mechanicRequest.findMany({select:{carMake:true,carModel:true}}).then(rows=>rows.map(r=>({make:r.carMake,model:r.carModel}))),
  ];
  return groups.flat().some(r=>matches(r.make,r.model))?1:0;
 }

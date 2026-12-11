@@ -16,16 +16,15 @@ export type HeroConfig = {
   /** omitted on screens whose one main action is in the page itself (provider Home) */
   action?: HeroAction;
   /** providers: replaces the customer's car chip / bell / map row with their own label (start) and round icon buttons (end) */
-  /** a role's own clip in the same box (admins, mechanic); null = that tab's photo placeholder. Left out = the tab's customer clip */
+  /** a role's own clip in the same box (administrators); null = that tab's photo placeholder. Left out = the tab's customer clip */
   media?: { clip: MoClipSource | null; framing?: MoFraming; label: string };
   top?: { label: string; /** back button before the label (screens reached from another one) */ back?: () => void; actions: { icon: GIconName; label: string; onPress: () => void; badge?: number }[] };
 };
 
 /** Per-tab fixed parts: the Map button's route and the media's accessibility label. */
 export const HERO_TAB: Record<HeroTab, { map: string; media: [string, string] }> = {
-  home: { map: "/customer/map", media: ["Mo, the MOTEXA mechanic", "مو، ميكانيكي موتكسا"] },
+  home: { map: "/customer/map", media: ["Mo, the MOTEXA mascot", "مو، تميمة موتكسا"] },
   parts: { map: "/customer/parts/map", media: ["Mo at the parts shop", "مو في متجر القطع"] },
-  mechanics: { map: "/customer/mechanics/map", media: ["Mechanics", "الميكانيكيون"] },
   tow: { map: "/customer/tow/map", media: ["Mo with the tow truck", "مو مع شاحنة السحب"] },
 };
 

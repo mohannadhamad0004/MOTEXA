@@ -14,7 +14,7 @@ export function readCreateKey(value: string | undefined) {
   return value;
 }
 
-type Operation = "parts-order" | "tow-request" | "mechanic-request" | "part-inquiry" | "garage-car";
+type Operation = "parts-order" | "tow-request" | "part-inquiry" | "garage-car";
 
 export async function createOnce(
   tx: Prisma.TransactionClient,

@@ -45,15 +45,12 @@ server, and the server builds every answer from an explicit list of fields.
 ## 4. Authorization (who may do what)
 | Measure | Where |
 |---|---|
-| Role guards and permission guards (`MANAGE_MECHANICS` / `MANAGE_SPARE_PARTS` / `MANAGE_TOWING`), super admin passes all | `middleware/auth.middleware.ts` |
+| Role guards and permission guards (`MANAGE_SPARE_PARTS` / `MANAGE_TOWING`), super admin passes all | `middleware/auth.middleware.ts` |
 | Providers can act only when their application is `APPROVED` | `requireApprovedProvider` in `services/provider-onboarding.ts` |
-| Only VERIFIED + ACTIVE mechanics are public or can answer requests | `publicMechanic`, `requireVerifiedMechanic` |
-| Customer applicants reach **only their own** application endpoints | `own()` in `mechanics.routes.ts`, `mine()` in `provider-onboarding.routes.ts`, `requireTowApplicant` in `tow.routes.ts` |
+| Customer applicants reach **only their own** application endpoints | `mine()` in `provider-onboarding.routes.ts`, `requireTowApplicant` in `tow.routes.ts` |
 | Ownership inside the query: another user's request / order / truck / product looks like it does not exist (404) | e.g. `ownRequest`, `companyRequest` in `tow-requests.routes.ts`; `jobFor` in `tow-job-extras.routes.ts` |
 | Admin routes reuse provider handlers with `res.locals.asAdmin`, set **only after** the admin guard passed; a provider can never reach another provider's company | `myCompany()` in `tow.routes.ts`, `adminAsAdmin` in `parts.routes.ts` |
 | Server-side approval checklist (the app may disable the button, the server refuses anyway) | `checklist()` in `services/provider-onboarding.ts` |
-| Mechanic approval needs a passed interview **and** the admin must have opened the current identity document (audit row checked) | `POST /mechanics/admin/:userId/decision` |
-| Optimistic checks: decisions must send the `submissionVersion` the reviewer saw | `mechanics.routes.ts` |
 | State machines as **conditional updates** (`updateMany … where status = X`), so double taps and races give 409, not double actions | every request / order / job route |
 | Paid 3D generation needs an explicit `confirmPaid`, a backend key, the paid switch and the shop's monthly cap; mock results can never be published | `services/accessory3d.ts`, `services/generation-runtime.ts` |
 | Permission matrix tested over HTTP for the main roles | `tests/four-roles-permissions.test.mjs`, `tests/apply.test.mjs` |
@@ -66,17 +63,16 @@ server, and the server builds every answer from an explicit list of fields.
 | Strict numbers (no partial parsing, max 2 decimals, Arabic-Indic digits normalised) | `services/numbers.ts` |
 | Fitment only from the vehicle list (no free text) | `toListedCars` in `parts.routes.ts`, `services/garage.ts` |
 | Body size limits per route, applied **after** authentication; global JSON limit 8 MB | `server.ts` and each router |
-| SQL injection: Prisma queries are parameterised; raw SQL uses tagged templates (`$queryRaw\`…${value}\``) or `$1` parameters | `auth-session.service.ts`, `parts-orders.ts`, `mechanics.routes.ts` |
+| SQL injection: Prisma queries are parameterised; raw SQL uses tagged templates (`$queryRaw\`…${value}\``) or `$1` parameters | `auth-session.service.ts`, `parts-orders.ts` |
 | HTML escaping in the only server-rendered page (invitation landing) | `escapeHtml` in `services/activation-link.service.ts` |
 
 ## 6. Files and uploads
 | Measure | Where |
 |---|---|
-| File type decided from the **bytes** (magic numbers), never from the name or declared MIME; JPEG / PNG / WEBP ≤ 5 MB (provider files), JPEG / PNG / PDF ≤ 5 MB with a matching declared type (mechanic documents) | `uploads/providerFiles.ts`, `mechanics.routes.ts` |
+| File type decided from the **bytes** (magic numbers), never from the name or declared MIME; JPEG / PNG / WEBP ≤ 5 MB (provider files), JPEG / PNG / PDF ≤ 5 MB for provider verification documents | `uploads/providerFiles.ts` |
 | Oversized base64 rejected **before** decoding | `parseUpload` |
 | Random UUID file names; `path.basename()` on every read (no path traversal); no static route over private folders | `providerFiles.ts`, `files.routes.ts` |
 | Public vs private files; private ones only for the owner, the super admin or the admin of the matching department; `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff` | `routes/files.routes.ts` |
-| Mechanic documents: folder mode 0700, file mode 0600, never overwritten (`wx`), **every view audited** | `routes/mechanics.routes.ts` |
 | Driver licence photos are private; driver photos public | `putDriverFile` in `services/tow-dispatch.ts` |
 | 3D private storage keys must match a strict pattern; public 3D files are served only if currently published (allow-list checked before `express.static`) | `services/vehicle3d-private-assets.ts`, `services/vehicle3d-public-assets.ts` |
 | Every GLB parsed and checked (size, structure, textures) before use; ZIP archives read in memory with bounded limits | `services/vehicle3d-validation.ts`, `services/vehicle3d-archive.ts` |
@@ -87,15 +83,13 @@ server, and the server builds every answer from an explicit list of fields.
 ## 7. Privacy rules (what each side may see)
 | Rule | Where |
 |---|---|
-| Every customer-facing answer is built from an explicit field list; never: hidden products, unapproved shops / companies, phones, emails, licence numbers, documents, storage paths | `routes/catalog.routes.ts` (header comment), `catalog-mechanics.routes.ts` |
+| Every customer-facing answer is built from an explicit field list; never: hidden products, unapproved shops / companies, phones, emails, licence numbers, documents, storage paths | `routes/catalog.routes.ts` (header comment) |
 | Business locations given to customers rounded to 3 decimals (~110 m) | `round3` in `src/geo.ts` |
 | Tow: the customer sees the driver card (short name "Ahmad K.", photo, real rating, truck type); the plate is **masked** (`•••• 12`) until the job is accepted by that driver, then shown in full so the customer can recognise the truck; never the driver's or company's phone | `services/tow-cards.ts`, `viewAll` in `tow-requests.routes.ts` |
 | Tow: the phone the customer typed is shown to the company and its driver, and not echoed back to the customer; the company sees the customer's full name, the driver only the first name; nobody on the provider side sees the email | `companyView` in `tow-requests.routes.ts`, `jobView` in `tow-drivers.routes.ts` |
 | Tow GPS: only while a job is active and the driver's job screen is open (foreground permission only); trail deleted and last point cleared when the job ends; free drivers shown at their base, rounded | `services/tow-dispatch.ts` (`driverPing`, `endTrail`), `services/tow-cards.ts` (`restingPoint`), `mobile/src/features/shared/locationService.ts`, `app.json` |
-| Mechanic requests: first name, approximate area and a pin rounded to ~1 km until the mechanic accepts; exact address / pin / phone only during the active job; the admin follows the same rule and each detail view is audited | `mechanicView` in `mechanic-requests.routes.ts`, `mechanics-admin.routes.ts` |
 | Orders: the shop sees the customer's first name, area, pin and note; never email or phone. Inquiries: the shop sees the name, never the email | `parts-orders.routes.ts`, `part-inquiries.routes.ts` |
 | Stock is shown as IN / LOW / OUT, with `available` capped at 99 | `stockState` in `catalog.routes.ts` |
-| Old sensitive mechanic columns (national id, document URLs) are stripped from every answer | `view()` in `mechanics.routes.ts` |
 | Errors never leak internals: unknown errors are a generic 500; 3D errors log only a fixed sentence | every router, `server.ts` |
 | **Audit log** of every state change, every document view and admin detail view; rows have no foreign keys so they survive deletions; project rule: append-only | `AuditLog` model, all routes |
 
@@ -116,7 +110,7 @@ Security:
   apply, but the origin list should be restricted in production.
 - **No global security headers** (no `helmet`); only some routes set `no-store` / `nosniff` / CSP. Express's `X-Powered-By` header is on.
 - **Rate limits only on auth, recovery and codes**. Chat, uploads, catalog search and 3D endpoints have no request-rate limit (only
-  business caps such as 3 open mechanic requests, 5 waiting orders or 5 open inquiries per shop).
+  business caps such as 5 waiting orders or 5 open inquiries per shop).
 - The recovery IP limiter is **in memory** (reset on restart, per process). `req.ip` is used without `trust proxy`, so behind a proxy
   every user would share one IP.
 - **Driver passwords** follow a weaker rule (8–128 chars, `passwordOk` in `services/tow-dispatch.ts`) than everyone else (12+).
@@ -132,6 +126,5 @@ Privacy:
 - There is **no "delete my account" or data-export endpoint**, and no automatic retention rule for old requests, chats or documents.
 - `npm test` copies the dev database (including names, emails and password hashes of dev accounts) into `motexa_test`; fine for dev data,
   never acceptable for real customer data.
-- Mechanic distances use the city centre (no workshop coordinates), which is a functional limit rather than a leak.
 - Role demotion: an approved provider who is later rejected / suspended keeps the provider role; provider actions are still blocked by
-  `requireApprovedProvider` / `publicMechanic`, but the account does not go back to customer.
+  `requireApprovedProvider`, but the account does not go back to customer.

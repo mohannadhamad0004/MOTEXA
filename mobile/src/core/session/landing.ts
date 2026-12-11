@@ -10,8 +10,7 @@ export function landingFor(role: string, permissions: string[]): Href | null {
     case "SUPER_ADMIN":
       return "/admin/(tabs)";
     case "ADMIN":
-      // every department admin (towing, parts, mechanics) works in the shared /dept area
-      return permissions.length ? ("/dept" as Href) : null;
+      return permissions.some((permission) => permission === "MANAGE_TOWING" || permission === "MANAGE_SPARE_PARTS") ? "/dept" : null;
     case "TOW_PROVIDER":
       return "/provider/tow";
     case "TOW_DRIVER":
@@ -20,10 +19,6 @@ export function landingFor(role: string, permissions: string[]): Href | null {
       return "/provider/parts";
     case "CUSTOMER":
       return "/customer";
-    case "MECHANIC":
-      return "/mechanic";
-    case "GARAGE_OWNER":
-      return "/garage" as Href;
     default:
       return null;
   }

@@ -8,7 +8,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { InTabs } from "../../components/layout/ProviderLayout";
 import { ProviderHeader } from "../../components/layout/ProviderHeader";
-import { pickMechanicDocument } from "../mechanics/documents";
+import { pickProviderDocument } from "./documentPicker";
 import { Text } from "../../components/MotexaVisual";
 import { Avatar, cardStyle, useDT } from "../department/ui";
 import { privateImageSource } from "../shared/api";
@@ -209,7 +209,7 @@ export function ChatScreen({
   async function attach() {
     setError("");
     try {
-      const f = await pickMechanicDocument("MESSAGE");
+      const f = await pickProviderDocument("MESSAGE");
       if (f) setFile({ name: f.fileName, base64: f.base64 });
     } catch (e) {
       setError(e instanceof Error ? e.message : d.t("The file could not be read.", "تعذّرت قراءة الملف."));

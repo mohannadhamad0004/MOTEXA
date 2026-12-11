@@ -11,11 +11,9 @@ enum UserRole {
   SUPER_ADMIN
   ADMIN
   CUSTOMER
-  MECHANIC
   PARTS_PROVIDER
   TOW_PROVIDER
   TOW_DRIVER // a driver account added by a tow company owner; linked to that company (TowDriver)
-  GARAGE_OWNER // an approved garage / workshop (GarageProfile); his mechanics are MECHANIC accounts linked by GarageMechanic
 }
 
 enum AccountStatus {
@@ -31,15 +29,6 @@ enum InvitationStatus {
   REVOKED
 }
 
-enum MechanicVerificationStatus {
-  DRAFT
-  PENDING
-  NEEDS_COMPLETION
-  VERIFIED
-  REJECTED
-  SUSPENDED
-}
-
 model User {
   id                  String               @id @default(uuid())
   fullName            String
@@ -48,12 +37,8 @@ model User {
   passwordHash        String
   role                UserRole
   status              AccountStatus        @default(PENDING)
-  mechanicProfile     MechanicProfile?
-  garageProfile       GarageProfile?
-  garageMechanic      GarageMechanic?
   emailVerifiedAt     DateTime?
   phone               String? // optional, given at customer signup
-  mechanicEmailChecks MechanicEmailCheck[]
   emailCodes          EmailVerificationOtp[]
   notifications       Notification[]
 
@@ -62,7 +47,6 @@ model User {
 
   passwordResetRequests    PasswordResetRequest[]
   adminPermissions         AdminPermission[]
-  mechanicApplication      MechanicApplication?
   towCompanyProfile        TowCompanyProfile?
   partsShopProfile         PartsShopProfile?
   providerFiles            ProviderFile[]
@@ -71,8 +55,6 @@ model User {
   partInquiries            PartInquiry[]
   inquiryMessages          PartInquiryMessage[]
   towRequests              TowRequest[]
-  mechanicRequestsSent     MechanicRequest[]      @relation("MechanicRequestCustomer")
-  mechanicRequestsReceived MechanicRequest[]      @relation("MechanicRequestMechanic")
 
   sentInvitations    AdminInvitation[] @relation("InvitationSender")
   acceptedInvitation AdminInvitation?  @relation("InvitationRecipient")
@@ -136,144 +118,10 @@ model AuditLog {
   @@index([actorId, createdAt])
 }
 
-model MechanicProfile {
-  id     String @id @default(uuid())
-  userId String @unique
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  city              String?
-  experienceSummary String?
-  workshopAddress   String?
-  coverageAreas     String[]           @default([])
-  termsAcceptedAt   DateTime?
-  submittedAt       DateTime?
-  submissionVersion Int                @default(0)
-  interviewResult   String?
-  interviewNotes    String?
-  interviewedAt     DateTime?
-  interviewedById   String?
-  ministryStatus    String             @default("NOT_REQUESTED")
-  documents         MechanicDocument[]
-  phoneNumber       String?
-  nationalId        String?
-
-  nationalIdDocumentUrl String?
-  licenseDocumentUrl    String?
-  certificateUrl        String?
-
-  yearsOfExperience Int?
-  workshopName      String?
-
-  specializations String[]
-
-  offersOnSite   Boolean @default(false)
-  offersWorkshop Boolean @default(false)
-  offersOnline   Boolean @default(false)
-
-  verificationStatus MechanicVerificationStatus @default(PENDING)
-
-  reviewNotes  String?
-  reviewedById String?
-  reviewedAt   DateTime?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([verificationStatus])
-}
-
-// ---- Mechanic verification application (submitted at signup, reviewed by admins later) ----
-
-enum ReviewItemStatus {
-  PENDING
-  APPROVED
-  REJECTED
-}
-
 // Internal review pipeline. AWAITING_AUTHORITY / DECIDED are added by the later authority-verification task.
-enum MechanicReviewStatus {
-  PENDING_REVIEW
-  NEEDS_CORRECTION
-  MANUAL_REVIEW
-  READY_FOR_AUTHORITY
-  REJECTED
-}
-
 // An admin's pre-review OBSERVATION. It is never a verdict on authenticity.
-enum PreReviewObservation {
-  NOT_REVIEWED
-  INFORMATION_MATCHES
-  MISSING_INFORMATION
-  DOCUMENT_UNREADABLE
-  EXPIRED
-  MANUAL_REVIEW_REQUIRED
-}
-
-enum MechanicDocumentKind {
-  LICENCE
-  CERTIFICATE
-}
-
-model MechanicApplication {
-  id     String @id @default(uuid())
-  userId String @unique
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  phone           String
-  city            String
-  workshopName    String
-  workshopAddress String
-
-  licenceNumber     String
-  licenceHolderName String
-  issuingAuthority  String
-  licenceIssueDate  DateTime?
-  licenceExpiryDate DateTime?
-
-  authorizationAccepted   Boolean
-  authorizationAcceptedAt DateTime
-
-  submittedAt DateTime @default(now())
-
-  reviewStatus MechanicReviewStatus @default(PENDING_REVIEW)
-  reviewReason String?
-
-  // Pre-review observations, tracked separately for the person and for the workshop.
-  professionalPreReview     PreReviewObservation @default(NOT_REVIEWED)
-  professionalPreReviewNote String?
-  workshopPreReview         PreReviewObservation @default(NOT_REVIEWED)
-  workshopPreReviewNote     String?
-
-  skills    MechanicSkillApplication[]
-  documents MechanicApplicationDocument[]
-}
-
 // One row per claimed skill so each can be approved independently later.
-model MechanicSkillApplication {
-  id              String              @id @default(uuid())
-  applicationId   String
-  application     MechanicApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  name            String
-  status          ReviewItemStatus    @default(PENDING)
-  rejectionReason String?
-
-  @@unique([applicationId, name])
-}
-
 // PRIVATE verification files. storageKey is internal and must never be returned by public APIs.
-model MechanicApplicationDocument {
-  id            String               @id @default(uuid())
-  applicationId String
-  application   MechanicApplication  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  kind          MechanicDocumentKind
-  title         String
-  mimeType      String
-  sizeBytes     Int
-  storageKey    String
-  createdAt     DateTime             @default(now())
-}
-
 // ---- Tow fleet (companies + trucks). Truck photos/documents are a later step. ----
 
 // PENDING = submitted and waiting for review. DRAFT / NEEDS_CHANGES belong to the provider onboarding flow.
@@ -626,9 +474,6 @@ enum ProviderFilePurpose {
   MESSAGE_ATTACHMENT
   DRIVER_PHOTO // public (shown on the driver card)
   DRIVER_LICENCE // private: company owner + tow admins only
-  GARAGE_DOCUMENT // garage onboarding documents (docKind: COMMERCIAL_REGISTRATION, OWNER_ID, WORKSHOP_PHOTO)
-  GARAGE_MECHANIC_PHOTO // public (shown with the mechanic's first name)
-  GARAGE_MECHANIC_ID // private: the garage owner + mechanics admins only
 }
 
 enum ProviderDocStatus {
@@ -666,10 +511,6 @@ model ProviderFile {
   partsShop    PartsShopProfile?  @relation(fields: [partsShopId], references: [id], onDelete: Cascade)
   towDriverId  String?
   towDriver    TowDriver?         @relation(fields: [towDriverId], references: [id], onDelete: Cascade)
-  garageId         String?
-  garage           GarageProfile?  @relation(fields: [garageId], references: [id], onDelete: Cascade)
-  garageMechanicId String?
-  garageMechanic   GarageMechanic? @relation(fields: [garageMechanicId], references: [id], onDelete: Cascade)
 
   label        String?
   originalName String
@@ -693,7 +534,6 @@ model ProviderFile {
   @@index([ownerUserId])
   @@index([towCompanyId])
   @@index([partsShopId])
-  @@index([garageId])
 }
 
 // Public presentation assets only. Verification documents remain in ProviderFile.
@@ -726,8 +566,6 @@ model ProviderMessage {
   towCompany       TowCompanyProfile?    @relation(fields: [towCompanyId], references: [id], onDelete: Cascade)
   partsShopId      String?
   partsShop        PartsShopProfile?     @relation(fields: [partsShopId], references: [id], onDelete: Cascade)
-  garageId         String?
-  garage           GarageProfile?        @relation(fields: [garageId], references: [id], onDelete: Cascade)
   authorUserId     String?
   author           User?                 @relation("ProviderMessageAuthor", fields: [authorUserId], references: [id], onDelete: SetNull)
   authorRole       ProviderMessageAuthor
@@ -739,7 +577,6 @@ model ProviderMessage {
 
   @@index([towCompanyId, createdAt])
   @@index([partsShopId, createdAt])
-  @@index([garageId, createdAt])
 }
 
 // ---- Vehicle fitment: which vehicles a part fits. Free text (no make/model catalogue yet). ----
@@ -1164,160 +1001,6 @@ model TowRequest {
   @@index([driverId, status])
 }
 
-// ---- Mechanic service requests: a customer asks one public mechanic for help; the mechanic accepts, starts and completes ----
-
-enum MechanicRequestStatus {
-  REQUESTED
-  ACCEPTED
-  EN_ROUTE // on site: the mechanic is on the way
-  ARRIVED // on site: the mechanic is at the customer
-  IN_PROGRESS
-  COMPLETED
-  DECLINED
-  CANCELLED
-}
-
-model MechanicRequest {
-  id             String @id @default(uuid())
-  customerId     String
-  customer       User   @relation("MechanicRequestCustomer", fields: [customerId], references: [id], onDelete: Cascade)
-  // The mechanic's User id (independent or garage mechanic); null while a request to a GARAGE waits for the owner to assign one.
-  mechanicUserId String?
-  mechanic       User?  @relation("MechanicRequestMechanic", fields: [mechanicUserId], references: [id], onDelete: Cascade)
-  // a request to a garage (the owner assigns one of his mechanics), or the garage of the garage mechanic who was asked directly
-  garageId       String?
-  garage         GarageProfile? @relation(fields: [garageId], references: [id], onDelete: SetNull)
-  assignedAt     DateTime?
-  // ON_SITE = the mechanic comes to the customer (a pin is required); WORKSHOP = the customer brings the car. null on older rows.
-  serviceMode    MechanicServiceMode?
-
-  skill              String? // one of the mechanic's approved skills at the time of the request
-  carMake            String
-  carModel           String
-  carYear            Int?
-  problemDescription String
-  preferredTime      String? // free text ("tomorrow after 4 pm"): no date picker exists in Expo Go without a new package
-  locationText       String
-  locationLat        Float?
-  locationLng        Float?
-  contactPhone       String? // optional, typed by the customer; only the receiving mechanic sees it
-
-  status        MechanicRequestStatus @default(REQUESTED)
-  declineReason String?
-  cancelReason  String? // why it was cancelled (admin cancel: required; shown to the customer and the mechanic)
-  cancelledBy   String? // CUSTOMER | ADMIN | MECHANIC | GARAGE
-  // the assigned mechanic's live point during the active job (on-site: sent while his job screen is open); cleared when the job ends
-  liveLat       Float?
-  liveLng       Float?
-  liveAt        DateTime?
-  trail         MechanicJobTrail[]
-
-  requestedAt DateTime  @default(now())
-  acceptedAt  DateTime?
-  enRouteAt   DateTime?
-  arrivedAt   DateTime?
-  declinedAt  DateTime?
-  startedAt   DateTime?
-  completedAt DateTime?
-  cancelledAt DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-
-  @@index([customerId, status])
-  @@index([mechanicUserId, status])
-  @@index([garageId, status])
-}
-
-// The exact path of an active mechanic job (like TowJobTrail): deleted when the job ends.
-model MechanicJobTrail {
-  id        String          @id @default(uuid())
-  requestId String
-  request   MechanicRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  lat       Float
-  lng       Float
-  at        DateTime        @default(now())
-
-  @@index([requestId, at])
-}
-
-enum MechanicServiceMode {
-  ON_SITE
-  WORKSHOP
-}
-
-// ---- Garages (= the tow company pattern): an approved owner (GARAGE_OWNER) and his mechanics (MECHANIC accounts he adds).
-model GarageProfile {
-  id     String @id @default(uuid())
-  userId String @unique
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  garageName   String
-  garageNameAr String?
-  ownerName    String?
-  phone        String
-  city         String
-  address      String?
-  description  String?
-  workingHours String?
-  open24h      Boolean  @default(false)
-  services     String[] @default([]) // skill keys from mechanicSkills.ts
-  // exact here; customers only get it rounded (3 decimals)
-  baseLat      Float?
-  baseLng      Float?
-
-  verificationStatus ProviderVerificationStatus @default(PENDING)
-  rejectionReason    String?
-  reviewedById       String?
-  reviewedAt         DateTime?
-  submittedAt        DateTime?
-  submissionVersion  Int                        @default(0)
-  flaggedFields      String[]                   @default([])
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  files     ProviderFile[]
-  messages  ProviderMessage[]
-  mechanics GarageMechanic[]
-  requests  MechanicRequest[]
-}
-
-enum GarageMechanicApproval {
-  PENDING
-  APPROVED
-  REJECTED
-  SUSPENDED
-}
-
-model GarageMechanic {
-  id       String        @id @default(uuid())
-  userId   String        @unique
-  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  garageId String
-  garage   GarageProfile @relation(fields: [garageId], references: [id], onDelete: Cascade)
-  phone    String
-  skills   String[]      @default([])
-  // Online = sharing his location with the garage (~every 60 s, foreground); starts offline
-  offline  Boolean       @default(true)
-
-  // ID review by a mechanics admin: never assigned / listed unless APPROVED
-  approval       GarageMechanicApproval @default(PENDING)
-  approvalReason String?
-  reviewedById   String?
-  reviewedAt     DateTime?
-  files          ProviderFile[]
-
-  // the latest point only, while Online (cleared when he goes Offline)
-  lastLat Float?
-  lastLng Float?
-  lastAt  DateTime?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([garageId])
-}
-
 model AdminInvitationOtp {
   id String @id @default(uuid())
 
@@ -1356,34 +1039,6 @@ model PasswordResetRequest {
 
   @@index([userId, createdAt])
   @@index([expiresAt])
-}
-
-model MechanicEmailCheck {
-  id          String    @id @default(uuid())
-  userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  codeHash    String
-  attempts    Int       @default(0)
-  expiresAt   DateTime
-  consumedAt  DateTime?
-  deliveredAt DateTime?
-  createdAt   DateTime  @default(now())
-
-  @@index([userId, createdAt])
-}
-
-model MechanicDocument {
-  id         String          @id @default(uuid())
-  profileId  String
-  profile    MechanicProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  kind       String
-  fileName   String
-  mimeType   String
-  size       Int
-  storageKey String
-  createdAt  DateTime        @default(now())
-
-  @@unique([profileId, kind])
 }
 
 model Notification {
@@ -1472,7 +1127,6 @@ model Vehicle3DSubmission {
   @@index([status, submittedAt])
   @@index([status, nextPollAt, leaseUntil], map: "Vehicle3DSubmission_job_due_idx")
 }
-
 
 model VehicleBrand {
  id String @id @default(uuid())

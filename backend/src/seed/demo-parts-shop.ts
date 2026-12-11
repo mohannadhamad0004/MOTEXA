@@ -144,7 +144,7 @@ async function main() {
     });
     await prisma.partsProduct.update({ where: { id: delivery[0].productId }, data: { reservedStock: delivery[0].quantity } });
   }
-  console.log(`MOTEXA Demo Parts shop id: ${shop.id}  (login ${EMAIL} / Motexa-Dev-1234!), ${products.length} demo products, no product photos, ${customer ? 2 : 0} demo orders`);
+  console.log(`MOTEXA Demo Parts shop id: ${shop.id} (login ${EMAIL}), ${products.length} demo products, no product photos, ${customer ? 2 : 0} demo orders`);
 }
 
 main()

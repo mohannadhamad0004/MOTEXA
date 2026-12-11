@@ -61,7 +61,7 @@ export default function CustomerProfile() {
 
       <Section title={t("Activity", "النشاط")}>
         <Card pad={12}>
-          <ListRow icon="document-text-outline" title={t("My requests", "طلباتي")} sub={t("Questions, tow and mechanic requests", "الأسئلة وطلبات السحب والميكانيكي")} onPress={() => router.push("/customer/requests")} />
+          <ListRow icon="document-text-outline" title={t("My requests", "طلباتي")} sub={t("Orders, parts questions and tow requests", "الطلبات وأسئلة القطع وطلبات السحب")} onPress={() => router.push("/customer/requests")} />
           <ListRow divider icon="notifications-outline" title={t("Notifications", "الإشعارات")} sub={t("Request updates show in My requests", "تظهر تحديثات الطلبات في طلباتي")} onPress={() => router.push("/customer/requests")} />
         </Card>
       </Section>
@@ -71,7 +71,7 @@ export default function CustomerProfile() {
           <ListRow
             icon="briefcase-outline"
             title={work ? `${workKindLabel(t, work.kind)}: ${applicationStatus(t, work.status)[0]}` : t("Become a provider", "كن مزوّد خدمة")}
-            sub={work ? t("Open your application", "افتح طلبك") : t("Apply as a mechanic, garage, tow company or parts shop", "قدّم كميكانيكي أو كراج أو شركة سحب أو متجر قطع غيار")}
+            sub={work ? t("Open your application", "افتح طلبك") : t("Apply as a tow company or parts shop", "قدّم كشركة سحب أو متجر قطع غيار")}
             onPress={() => router.push("/work-with-motexa" as never)}
           />
         </Card>

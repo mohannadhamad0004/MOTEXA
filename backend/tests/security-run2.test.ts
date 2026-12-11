@@ -8,7 +8,6 @@ import { signAccessToken } from "../src/services/auth-session.service.js";
 import { admitLogin } from "../src/services/login-admission.js";
 import { startupSecurity } from "../src/services/startup-security.js";
 import { freeDriversNear } from "../src/services/tow-cards.js";
-import { publicMechanic } from "../src/routes/catalog-mechanics.routes.js";
 import { hasPhoto } from "../src/uploads/providerFiles.js";
 
 after(() => prisma.$disconnect());
@@ -141,7 +140,7 @@ test("new and compatibility suspension and admin cancel routes enforce actor lim
   }
 });
 
-test("five create routes replay one resource, reject changed payloads, and preserve ownership", async () => {
+test("four create routes replay one resource, reject changed payloads, and preserve ownership", async () => {
   const first = await createOrderCustomer();
   const second = await createOrderCustomer();
   const started = new Date();
@@ -160,8 +159,6 @@ test("five create routes replay one resource, reject changed payloads, and prese
     const driverUser = await prisma.towDriver.findUniqueOrThrow({ where: { id: driver.id }, select: { userId: true } });
     targetUsers.add(company.userId);
     targetUsers.add(driverUser.userId);
-    const mechanic = await prisma.user.findFirstOrThrow({ where: publicMechanic, select: { id: true } });
-    targetUsers.add(mechanic.id);
     const gen = await prisma.vehicleGeneration.findFirstOrThrow({
       where: { isActive: true, vehicle: { isActive: true, brand: { isActive: true } } },
       include: { vehicle: { select: { make: true, model: true } } },
@@ -171,8 +168,6 @@ test("five create routes replay one resource, reject changed payloads, and prese
       { path: "/catalog/orders", field: "order", input: order, change: { items: [{ productId: product.id, quantity: 2 }] } },
       { path: "/requests/tow", field: "request", input: { mode: "DRIVER", driverId: driver.id, pickupAddress: "Test street", dropoffAddress: "Test workshop",
         contactPhone: "0599000000", vehicleMake: "Toyota", vehicleModel: "Corolla", problemType: "WONT_START" }, change: { notes: "Changed" } },
-      { path: "/requests/mechanic", field: "request", input: { mechanicId: mechanic.id, serviceMode: "WORKSHOP", carMake: "Toyota", carModel: "Corolla",
-        problemDescription: "Test noise when starting the car", locationText: "Test workshop" }, change: { preferredTime: "Tomorrow" } },
       { path: "/requests/part-inquiries", field: "inquiry", input: { productId: product.id, quantity: 1, question: "Is this part available?" }, change: { quantity: 2 } },
       { path: "/catalog/garage", field: "car", input: { ...gen.vehicle, year: gen.yearFrom, generationId: gen.id }, change: { nickname: "Changed" } },
     ];
@@ -189,10 +184,9 @@ test("five create routes replay one resource, reject changed payloads, and prese
       assert.equal(changed.body.errorCode, "IDEMPOTENCY_CONFLICT", path);
       assert.equal(await prisma.auditLog.count({ where: { actorId: first.id, targetId: id } }), 1, path);
     }
-    assert.equal(await prisma.createReceipt.count({ where: { actorId: first.id } }), 5);
+    assert.equal(await prisma.createReceipt.count({ where: { actorId: first.id } }), 4);
     assert.equal(await prisma.partsOrder.count({ where: { customerId: first.id } }), 1);
     assert.equal(await prisma.towRequest.count({ where: { customerId: first.id } }), 1);
-    assert.equal(await prisma.mechanicRequest.count({ where: { customerId: first.id } }), 1);
     assert.equal(await prisma.partInquiry.count({ where: { customerId: first.id } }), 1);
     assert.equal(await prisma.customerGarageCar.count({ where: { userId: first.id } }), 1);
 
@@ -209,13 +203,12 @@ test("five create routes replay one resource, reject changed payloads, and prese
       const orders = await tx.partsOrder.findMany({ where: { customerId }, include: { items: true, messages: true } });
       const inquiries = await tx.partInquiry.findMany({ where: { customerId }, include: { messages: true } });
       const tows = await tx.towRequest.findMany({ where: { customerId } });
-      const mechanics = await tx.mechanicRequest.findMany({ where: { customerId } });
       const cars = await tx.customerGarageCar.findMany({ where: { userId: customerId } });
       const receipts = await tx.createReceipt.findMany({ where: { actorId: customerId } });
       const counters = await tx.rateLimit.findMany({ where: { key: { in: actors.map(id => `http-create:${id}`) } } });
       const notices = await tx.notification.findMany({ where: {
         userId: { in: [...targetUsers] }, createdAt: { gte: started },
-        OR: ["New tow request", "New tow job", "New mechanic request", "New order"].map(title => ({ title: { startsWith: title + "||" } })),
+        OR: ["New tow request", "New tow job", "New order"].map(title => ({ title: { startsWith: title + "||" } })),
       } });
       await tx.notification.deleteMany({ where: { id: { in: notices.map(row => row.id) } } });
       await tx.rateLimit.deleteMany({ where: { key: { in: counters.map(row => row.key) } } });
@@ -223,7 +216,7 @@ test("five create routes replay one resource, reject changed payloads, and prese
       const removed = [
         ...actors, ...orders.flatMap(row => [row.id, ...row.items.map(item => item.id), ...row.messages.map(msg => msg.id)]),
         ...inquiries.flatMap(row => [row.id, ...row.messages.map(msg => msg.id)]),
-        ...[...tows, ...mechanics, ...cars, ...notices].map(row => row.id),
+        ...[...tows, ...cars, ...notices].map(row => row.id),
         ...receipts.map(row => `${row.actorId}:${row.operation}:${row.key}`), ...counters.map(row => row.key),
       ];
       await tx.auditLog.createMany({ data: removed.map(targetId => ({ action: "TEST_DATA_REMOVED", targetId, details: { by: "Codex" } })) });

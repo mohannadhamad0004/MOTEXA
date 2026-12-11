@@ -8,10 +8,8 @@ export const PHOTO_KEYS = [
   // services (Home): 4:3, 800x600
   "service.tow",
   "service.parts",
-  "service.mechanics",
   // tab heroes: 4:3, 1200x900
   "hero.parts",
-  "hero.mechanics",
   "hero.tow",
   // empty states: 1:1, 600x600
   "empty.requests",
@@ -71,9 +69,7 @@ export type PhotoKey = (typeof PHOTO_KEYS)[number];
 export const PHOTOS: Record<PhotoKey, ImageSourcePropType | null> = {
   "service.tow": null,
   "service.parts": null,
-  "service.mechanics": null,
   "hero.parts": null,
-  "hero.mechanics": null,
   "hero.tow": null,
   "empty.requests": null,
   "empty.search": null,
@@ -129,9 +125,7 @@ export const PHOTOS: Record<PhotoKey, ImageSourcePropType | null> = {
 export const PHOTO_ICON: Partial<Record<PhotoKey, string>> = {
   "service.tow": "car-outline",
   "service.parts": "cube-outline",
-  "service.mechanics": "construct-outline",
   "hero.parts": "cube-outline",
-  "hero.mechanics": "construct-outline",
   "hero.tow": "car-outline",
   "empty.requests": "document-text-outline",
   "empty.search": "search-outline",

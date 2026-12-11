@@ -870,8 +870,8 @@ router.patch("/admin/tow/trucks/:id/decision", ...admin, async (req, res) => {
 });
 
 // =====================================================================
-// Admin full control of the TOWING domain (SUPER_ADMIN or ADMIN + MANAGE_TOWING). Nothing here touches parts, mechanics, other
-// admins or permissions. No hard delete: a truck is archived (taken out of service, documents kept) and can be restored; one
+// SUPER_ADMIN and admins with MANAGE_TOWING can manage towing companies and trucks here.
+// An archived truck is taken out of service, retains its documents, and can be restored. One
 // bad truck never affects its company. Truck writes reuse the provider handlers (same validation, plate uniqueness, file
 // rules); every change is audited with an ADMIN_ action and details.byAdmin. Approval still needs the real checklist.
 // =====================================================================

@@ -21,11 +21,7 @@ Files of this guide:
 ## 1. The idea in one paragraph
 
 MOTEXA is a car-services app for Palestine (graduation project, An-Najah National University, Computer Engineering). One app
-connects car owners with three kinds of providers: **verified mechanics**, **car-parts shops** (a marketplace with cash orders) and
-**tow companies** with real trucks and drivers. MOTEXA's own admins review every provider before customers can see them. A special
-feature lets a customer see some shop accessories (bumpers, a rear wing, rims) **in 3D on a model of their own car**. Prices are in
-Israeli shekels (shown like `₪ 120.00`), every screen exists in English and Arabic (right-to-left), and the city list is a fixed list
-of 22 Palestinian cities (`backend/src/cities.ts`).
+connects car owners with vetted parts shops and tow companies. Customers can shop for parts, request a tow and manage saved cars with supported 3D previews.
 
 Size, to give a feel: the backend has about 16,000 lines of TypeScript (not counting the generated Prisma client), 52 database
 models and 57 migrations. The mobile app has about 40,000 lines of TypeScript/TSX and about 170 route files.
@@ -48,7 +44,6 @@ Roles are the `UserRole` enum in `backend/prisma/schema.prisma`. One account has
 | Role | Who | How an account gets this role | Lands on (`mobile/src/core/session/landing.ts`) |
 |---|---|---|---|
 | `CUSTOMER` | a car owner | signs up in the app and confirms the email code (`POST /api/auth/register`, `/verify-email`) | `/customer` |
-| `MECHANIC` | an approved mechanic | a customer applies ("Work with MOTEXA"); the Mechanics admin approves | `/mechanic` |
 | `PARTS_PROVIDER` | a parts shop owner | a customer applies; the Parts admin approves | `/provider/parts` |
 | `TOW_PROVIDER` | a tow company owner | a customer applies; the Tow admin approves | `/provider/tow` |
 | `TOW_DRIVER` | a driver of a tow company | the approved company owner adds the driver (`services/tow-dispatch.ts` `addDriver`) | `/driver` |
@@ -59,7 +54,7 @@ An `ADMIN` is useless without a **permission** (table `AdminPermission`). There 
 
 | Permission | Department | Reviews / supervises |
 |---|---|---|
-| `MANAGE_MECHANICS` | Mechanics | mechanic applications, mechanic requests |
+| `MANAGE_MECHANICS` | Reserved | Retained for the partner merge. Hidden from department and invitation controls. |
 | `MANAGE_SPARE_PARTS` | Spare parts | parts shops, products, the 3D catalog and 3D accessories |
 | `MANAGE_TOWING` | Towing | tow companies, trucks, driver licences, tow jobs, problem reports |
 
@@ -91,7 +86,7 @@ The reasons below are the ones that match how the code actually uses each tool.
 ### Backend: Node.js + Express 5 + TypeScript
 - **Express** is small and well known: a request goes through a list of middleware functions, which is exactly how MOTEXA layers
   `requireAuth` → role check → body parser → handler.
-- **Express 5** sends errors thrown inside `async` handlers to the error handler automatically. `routes/mechanics.routes.ts` relies on
+- **Express 5** sends errors thrown inside `async` handlers to the error handler automatically. the API uses
   this: its `fail()` simply throws.
 - **TypeScript** (strict mode, `backend/tsconfig.json`) catches wrong field names at compile time, especially with the generated
   Prisma types. `tsx watch` runs it in development without a build step.

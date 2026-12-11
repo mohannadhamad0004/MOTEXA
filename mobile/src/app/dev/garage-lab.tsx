@@ -81,7 +81,6 @@ function Lab() {
         <View style={[row, { gap: 10 }]}>
           <ServiceCard photo="service.tow" title={t("Tow", "سحب")} sub={t("4 trucks free", "4 شاحنات متاحة")} primary onPress={() => {}} />
           <ServiceCard photo="service.parts" title={t("Parts", "قطع")} sub={t("12 fit you", "12 تناسبك")} onPress={() => {}} />
-          <ServiceCard photo="service.mechanics" title={t("Mechanics", "ميكانيكي")} sub={t("8 verified", "8 موثّقون")} onPress={() => {}} />
         </View>
       </Section>
 

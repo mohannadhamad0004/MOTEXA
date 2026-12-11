@@ -22,7 +22,6 @@ import { carName } from "../../../features/catalog/catalogBits";
 import { CatalogShopRow, catalogService } from "../../../features/catalog/catalogService";
 import { useMyCar } from "../../../features/catalog/myCar";
 import { CarPreview } from "../../../features/car3d/CarPreview";
-import { mechanicCatalog } from "../../../features/mechanics/mechanicsService";
 import { Active, useActiveRequest } from "../../../features/requests/activeRequest";
 import { useSessionUser } from "../../../features/shared/session";
 import { gShape, gType, useGarageTheme } from "../../../theme/garage";
@@ -88,12 +87,11 @@ export default function CustomerHome() {
   const recent = useLoad(() => catalogService.searchParts({ sort: "newest" }), []);
   const shops = useLoad(() => catalogService.getShops(), []);
   const tow = useLoad(() => catalogService.listTowCompanies(), []);
-  const mechs = useLoad(() => mechanicCatalog.list(), []);
   const { active, reload: reloadActive } = useActiveRequest();
 
   const refresh = async () => {
     setRefreshing(true);
-    await Promise.allSettled([fit.reload(), recent.reload(), shops.reload(), tow.reload(), mechs.reload(), reloadActive()]);
+    await Promise.allSettled([fit.reload(), recent.reload(), shops.reload(), tow.reload(), reloadActive()]);
     setRefreshing(false);
   };
 
@@ -103,7 +101,6 @@ export default function CustomerHome() {
   const trucksFree = tow.data ? tow.data.reduce((n, c) => n + c.availableTrucks, 0) : null;
   const fitCount = car && fit.data ? fit.data.total : null;
   const partCount = recent.data ? recent.data.total : null;
-  const mechCount = mechs.data ? mechs.data.total : null;
   const shopList = (shops.data ?? []).filter((s) => s.productCount > 0);
 
   // about the user, not the catalogue
@@ -152,12 +149,6 @@ export default function CustomerHome() {
             title={t("Parts", "قطع")}
             sub={fitCount !== null ? t(`${fitCount} fit you`, `${fitCount} تناسبك`) : partCount !== null ? t(`${partCount} ${partCount === 1 ? "part" : "parts"}`, `${partCount} قطعة`) : undefined}
             onPress={() => router.navigate("/customer/parts")}
-          />
-          <ServiceCard
-            photo="service.mechanics"
-            title={t("Mechanics", "ميكانيكي")}
-            sub={mechCount !== null ? t(`${mechCount} verified`, `${mechCount} موثّقون`) : undefined}
-            onPress={() => router.navigate("/customer/mechanics")}
           />
         </View>
       </Section>

@@ -1,4 +1,4 @@
-// Which department the admin is working in. The list comes from the account's permissions (a super admin gets all three).
+// Which department the admin is working in. The list comes from the account's permissions (a super admin gets both).
 // A header switcher appears only when there are two or more. The choice is kept while the app is open.
 import { ReactNode, createContext, useCallback, useContext, useMemo, useState } from "react";
 import { SessionUser, useSessionUser } from "../../core/session/session";

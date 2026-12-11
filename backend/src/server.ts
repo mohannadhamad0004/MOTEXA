@@ -6,7 +6,6 @@ import vehicleModelRoutes from "./routes/vehicle3d-management.routes.js";
 import {isPublic3DAsset} from "./services/vehicle3d-public-assets.js";
 import providerPortalRoutes from "./routes/provider-portal.routes.js";
 import { startVehicle3DWorker } from "./services/vehicle3d-generation.js";
-import mechanicsRoutes from './routes/mechanics.routes.js';
 import passwordResetRoutes from "./routes/password-reset.routes.js";
 import adminInvitationRoutes from "./routes/admin-invitations.routes.js";
 import authRoutes from "./routes/auth.routes.js";
@@ -21,12 +20,8 @@ import partInquiryRoutes from "./routes/part-inquiries.routes.js";
 import towRequestRoutes from "./routes/tow-requests.routes.js";
 import towJobExtrasRoutes from "./routes/tow-job-extras.routes.js";
 import { startOfferSweeper } from "./services/tow-offers.js";
-import catalogMechanicRoutes from "./routes/catalog-mechanics.routes.js";
-import mechanicRequestRoutes from "./routes/mechanic-requests.routes.js";
-import mechanicsAdminRoutes from "./routes/mechanics-admin.routes.js";
-import garageRoutes from "./routes/garages.routes.js";
 import providerOnboardingRoutes, { notificationsRouter } from "./routes/provider-onboarding.routes.js";
-import { garageReviewRouter, partsReviewRouter, towReviewRouter } from "./routes/provider-review.routes.js";
+import { partsReviewRouter, towReviewRouter } from "./routes/provider-review.routes.js";
 import express from "express";
 import { fileURLToPath } from "node:url";
 import cors from "cors";
@@ -81,20 +76,15 @@ app.use("/api", partsOrderRoutes); // parts orders (customer, shop owner, parts 
 app.use("/api", partsRoutes);
 app.use("/api/files", filesRoutes);
 app.use("/api/catalog", catalogRoutes);
-app.use("/api/catalog", catalogMechanicRoutes);
 // Request routes parse their own (small) JSON bodies after authentication.
 app.use("/api", partInquiryRoutes);
 app.use("/api", towRequestRoutes);
 app.use("/api", towJobExtrasRoutes); // chat, review, report of a tow job
-app.use("/api", mechanicRequestRoutes);
-app.use("/api", mechanicsAdminRoutes); // mechanics admin: supervise requests
-app.use("/api", garageRoutes); // garages: owner, garage mechanics (Online), admin review + live map, catalog
 // Provider onboarding (documents arrive as base64, so these routers parse their own body after authentication)
 app.use("/api/provider", providerOnboardingRoutes);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/admin/providers/tow", towReviewRouter);
 app.use("/api/admin/providers/parts", partsReviewRouter);
-app.use("/api/admin/providers/garage", garageReviewRouter);
 app.get("/api/health", (_req, res) => {
   res.status(200).json({
     success: true,
@@ -113,7 +103,6 @@ app.use("/api/admin-invitations", adminInvitationRoutes);
 app.use("/api/auth/admin", adminOtpRoutes);
 app.use(express.json({ limit: "8mb" }));
 app.use("/api", applyRoutes); // Work with MOTEXA: POST /api/apply/:kind
-app.use("/api/mechanics",mechanicsRoutes);
 app.use("/api/admin-management", adminRoutes);
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const status = (err as { status?: number }).status;

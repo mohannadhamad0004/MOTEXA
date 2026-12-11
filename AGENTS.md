@@ -64,7 +64,8 @@ Since 2026-11-18 Mohannad works on MOTEXA alone: every file in this repo is his 
 - Purpose: if an agent stops for any reason (credits, limits, crash), the log already shows everything done so far and how to continue.
 
 ## 7. Current state (update when it changes)
-Done: auth redesign (one sign-in screen, customer-only signup with an email code, providers apply from a customer account via Work with MOTEXA and get their role only on approval by that department), tow fleet + company profile, parts shops + products (condition/type/fitment/categories/filters), provider files, requests (part inquiries, tow requests with state machine), customer storefront home, mechanics for customers (public catalog, profile, service requests, mechanic inbox), GPS nearest companies + OSM maps (Leaflet WebView), login per role, merge of Diala's admin OTP + fonts + admin tabs, theme tokens + shared UI kit on ALL of Mohannad's screens (customer, provider, tow/parts admin), 14 Codex review fixes. Diala's screens (auth, onboarding, admin tabs, mechanics admin) are NOT yet on the theme tokens.
+Merge prep on `merge/prep-no-mechanics` keeps customer accounts, My Garage and 3D, parts shops and payments, towing and dispatch, Parts and Tow administration, and Super Admin. This branch uses `motexa_prep` for local backend work. `motexa_dev` is the backup for the pre-removal backend. The reserved `MANAGE_MECHANICS` permission remains available to the partner merge.
+
 In progress: UI direction agreement (ChatGPT + Claude review → final design spec), then UI polish phases.
 Next: Emergency (one-tap tow request), ratings/reviews, orders (cash only), My Cars, AI diagnosis.
 

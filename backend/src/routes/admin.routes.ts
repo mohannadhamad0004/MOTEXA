@@ -33,18 +33,10 @@ router.get("/dashboard", async (_req, res) => {
       const n = (st: string) => rows.find((r) => r.verificationStatus === st)?._count._all ?? 0;
       return { pending: n("PENDING"), approved: n("APPROVED") };
     };
-    const [administrators, mechanics, pendingMechanics, pendingInvitations, towRows, partsRows, activeMechanicRequests] =
+    const [administrators, pendingInvitations, towRows, partsRows] =
       await Promise.all([
         prisma.user.count({
           where: { role: "ADMIN", status: "ACTIVE" },
-        }),
-
-        prisma.user.count({
-          where: { role: "MECHANIC" },
-        }),
-
-        prisma.mechanicProfile.count({
-          where: { verificationStatus: "PENDING" },
         }),
 
         prisma.adminInvitation.count({
@@ -53,16 +45,12 @@ router.get("/dashboard", async (_req, res) => {
 
         prisma.towCompanyProfile.groupBy({ by: ["verificationStatus"], _count: { _all: true } }),
         prisma.partsShopProfile.groupBy({ by: ["verificationStatus"], _count: { _all: true } }),
-        prisma.mechanicRequest.count({ where: { status: { in: ["REQUESTED", "ACCEPTED", "IN_PROGRESS"] } } }),
       ]);
 
     res.status(200).json({
       success: true,
       stats: {
         administrators,
-        mechanics,
-        pendingMechanics,
-        activeMechanicRequests,
         pendingInvitations,
         towCompanies: byStatus(towRows),
         partsShops: byStatus(partsRows),
@@ -82,14 +70,13 @@ router.get("/dashboard", async (_req, res) => {
 router.get("/providers", async (_req, res) => {
   try {
     const providers = await prisma.user.findMany({
-      where: { role: { in: ["MECHANIC", "PARTS_PROVIDER", "TOW_PROVIDER", "GARAGE_OWNER"] } },
+      where: { role: { in: ["PARTS_PROVIDER", "TOW_PROVIDER"] } },
       select: {
         id: true,
         fullName: true,
         email: true,
         role: true,
         status: true,
-        mechanicProfile: { select: { verificationStatus: true } },
       },
       orderBy: { createdAt: "desc" },
     });

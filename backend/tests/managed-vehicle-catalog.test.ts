@@ -144,8 +144,9 @@ test("managed taxonomy, approved customer generation and reviewed manual import 
   });
   await t.test("string-only service history and legacy generation IDs prevent hard deletion",async()=>{
    const historical=await tax.model(actor,null,{brandId,model:"Service-History"});
-   const service=await prisma.mechanicRequest.create({data:{customerId:owner,mechanicUserId:actor,carMake:prefix.toUpperCase(),carModel:"service history",problemDescription:"Fixture",locationText:"Fixture"}});
-   try{await assert.rejects(tax.remove(actor,"models",historical.id),/Deactivate/);}finally{await prisma.mechanicRequest.delete({where:{id:service.id}});await tax.remove(actor,"models",historical.id);}
+   const towCompany=await prisma.towCompanyProfile.findFirstOrThrow({select:{id:true}});
+   const service=await prisma.towRequest.create({data:{customerId:owner,companyId:towCompany.id,vehicleMake:prefix.toUpperCase(),vehicleModel:"service history",pickupAddress:"Fixture",dropoffAddress:"Fixture",contactPhone:"0599000000",status:"COMPLETED"}});
+   try{await assert.rejects(tax.remove(actor,"models",historical.id),/Deactivate/);}finally{await prisma.towRequest.delete({where:{id:service.id}});await tax.remove(actor,"models",historical.id);}
    const unlinked=await tax.generation(actor,null,{vehicleId:modelId,code:"Legacy",yearFrom:2000,yearTo:2010});
    await prisma.customerCar.create({data:{userId:other,make:"Historical spelling",model:"Historical name",year:2005,generationId:unlinked.id}});
    try{await assert.rejects(tax.remove(actor,"generations",unlinked.id),/Deactivate/);}finally{await prisma.customerCar.delete({where:{userId:other}});await tax.remove(actor,"generations",unlinked.id).catch(()=>{});}

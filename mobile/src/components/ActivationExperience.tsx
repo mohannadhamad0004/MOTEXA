@@ -34,7 +34,7 @@ export default function ActivationExperience(p:Props){
  const row=ar?'row-reverse' as const:'row' as const;const align=ar?'right' as const:'left' as const;
  const mail=p.invitation?.email||'';const at=mail.lastIndexOf('@');
  const masked=at>0?mail[0]+'***'+mail.slice(at):mail;
- const icon: keyof typeof Ionicons.glyphMap=p.invitation?.permission==='MANAGE_MECHANICS'?'construct-outline':p.invitation?.permission==='MANAGE_SPARE_PARTS'?'cube-outline':'car-outline';
+ const icon: keyof typeof Ionicons.glyphMap=p.invitation?.permission==='MANAGE_SPARE_PARTS'?'cube-outline':p.invitation?.permission==='MANAGE_TOWING'?'car-outline':'shield-outline';
  const primary=(label:string,onPress:()=>void)=><Pressable accessibilityRole="button" disabled={p.loading} onPress={onPress} style={({pressed})=>[s.primary,{opacity:p.loading?.6:pressed?.82:1}]}>
   <LinearGradient colors={dark?['#84582F','#573A25']:['#684327','#402817']} style={[s.primaryFill,{flexDirection:row}]}>{p.loading?<ActivityIndicator color="#FFF1DE"/>:<><Text style={s.primaryLabel}>{label}</Text><Ionicons name={ar?'arrow-back':'arrow-forward'} size={20} color="#F1D1A5"/></>}</LinearGradient>
  </Pressable>;

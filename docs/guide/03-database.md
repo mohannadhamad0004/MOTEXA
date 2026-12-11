@@ -19,15 +19,11 @@ erDiagram
   User ||--o{ RefreshToken : "signs in with"
   User ||--o{ EmailVerificationOtp : "confirms email with"
   User ||--o{ Notification : receives
-  User ||--o| MechanicProfile : "applies as mechanic"
   User ||--o| TowCompanyProfile : "owns (tow)"
   User ||--o| PartsShopProfile : "owns (shop)"
   User ||--o| TowDriver : "is a driver"
   User ||--o{ CustomerGarageCar : "keeps cars"
 
-  MechanicProfile ||--o{ MechanicDocument : "private docs"
-  User ||--o{ MechanicRequest : "asks (customer)"
-  User ||--o{ MechanicRequest : "answers (mechanic)"
 
   TowCompanyProfile ||--o{ Truck : has
   TowCompanyProfile ||--o{ TowDriver : employs
@@ -83,19 +79,7 @@ erDiagram
 | `AuditLog` | the history of every important action | `actorId` (null = MOTEXA itself, e.g. the offer sweeper), `action` (e.g. `TOW_REQUEST_ACCEPTED`), `targetId`, `details` JSON. **No foreign keys on purpose**: the log must survive when a user or a row is deleted. The project rule is append-only (never delete audit rows). |
 | `Notification` | an in-app message | `title` and `body` hold both languages as `"English||Arabic"` (`notify()` in `services/provider-onboarding.ts`); `readAt`. |
 
-### 2.2 Mechanics
-| Model | Why the important fields exist |
-|---|---|
-| `MechanicProfile` | `userId @unique` (one application per account). `verificationStatus` (`DRAFT` → `PENDING` → `VERIFIED` / `NEEDS_COMPLETION` / `REJECTED` / `SUSPENDED`). `specializations String[]` (from the fixed skill list). `offersWorkshop` / `offersOnSite` / `offersOnline` + `workshopName/Address`, `coverageAreas`. `interviewResult/Notes`: approval needs a passed interview. `submissionVersion`: the admin's decision must send the same number, so a reviewer never approves an application that changed after they opened it. |
-| `MechanicDocument` | `@@unique([profileId, kind])`: one IDENTITY and one CERTIFICATE per profile; `storageKey` points to the private file. |
-| `MechanicRequest` | a customer asking one mechanic for help. `mechanicUserId` is the mechanic's **User** id (the public id in the catalog). `status` REQUESTED → ACCEPTED → IN_PROGRESS → COMPLETED, or DECLINED / CANCELLED. `locationText` + `locationLat/Lng` (rounded to 6 decimals) and `contactPhone` are shown to the mechanic only during the active job. `cancelReason` / `cancelledBy` (CUSTOMER or ADMIN). `preferredTime` is free text (no date picker without a new native package). |
-
-Legacy tables with **no code using them any more**: `MechanicApplication`, `MechanicSkillApplication`,
-`MechanicApplicationDocument`, `MechanicEmailCheck` (an earlier design of the mechanic application). `MechanicProfile` also still has
-old columns (`nationalId`, `nationalIdDocumentUrl`, `licenseDocumentUrl`, `certificateUrl`) that the API strips from every answer.
-They stay because migrations are additive only.
-
-### 2.3 Tow
+### 2.2 Tow
 | Model | Why the important fields exist |
 |---|---|
 | `TowCompanyProfile` | `userId @unique` (one company per account). `verificationStatus` (`DRAFT`, `PENDING` = submitted, `NEEDS_CHANGES`, `APPROVED`, `REJECTED`). `baseLat/Lng` exact (customers get it rounded to 3 decimals ≈ 110 m). `serviceCities String[]`. `flaggedFields`: what the reviewer asked to fix. `submissionVersion`. |
@@ -107,7 +91,7 @@ They stay because migrations are additive only.
 | `TowJobTrail` | the driver's recent GPS points of one job (max 300 kept); **deleted when the job ends**. |
 | `TowReport` | "report a problem" from the customer; `closedAt` set by a tow admin. |
 
-### 2.4 Parts shops, products, orders
+### 2.3 Parts shops, products, orders
 | Model | Why the important fields exist |
 |---|---|
 | `PartsShopProfile` | like the tow profile (`verificationStatus`, `flaggedFields`, `submissionVersion`, location). `categories` / `brands` the shop declares. `deliveryEnabled`, `deliveryFee` (null = "agreed with the shop"), `deliveryAreaNote`. `accessory3dMonthlyCredits` (default 5): how many paid 3D generations a shop may use per month. |
@@ -118,14 +102,14 @@ They stay because migrations are additive only.
 | `PartsOrderMessage` | order chat; `senderId` null = a status line written by MOTEXA. |
 | `PartInquiry` + `PartInquiryMessage` | a question about one product; product name and part number copied (product `SetNull`). |
 
-### 2.5 Provider files and review threads
+### 2.4 Provider files and review threads
 | Model | Why the important fields exist |
 |---|---|
 | `ProviderFile` | every uploaded provider file. `purpose` (TRUCK_PHOTO, TRUCK_REGISTRATION, DRIVER_LICENCE, PRODUCT_IMAGE …), `visibility` PUBLIC / PRIVATE, `storageKey @unique` (random name on disk), `sha256`, `expiresAt` (truck documents). Exactly one owner link (`truckId`, `productId`, `towCompanyId`, `partsShopId`, `towDriverId`) — enforced by the application. `@@unique([truckId, purpose])` and `@@unique([productId, purpose])`: one photo / one registration per truck, one image per product. `docKind`, `reviewStatus`, `reviewReason`: how the reviewer judged each document. |
 | `ProviderMedia` | public presentation media (profile, cover, gallery, video), separate from verification documents. A SQL CHECK forces exactly one owner. |
 | `ProviderMessage` | the thread between an applicant business and its department admins; `authorRole` PROVIDER / ADMIN / SYSTEM, read times on both sides. |
 
-### 2.6 Cars and 3D
+### 2.5 Cars and 3D
 | Model | Why the important fields exist |
 |---|---|
 | `Vehicle` | the vehicle list (make, model, Arabic names, years, `bodyType`). `@@unique([makeNormalized, modelNormalized])`. Customers and shops can only pick from it, so a customer's car and a shop's fitment row always compare equal. `brandId` → `VehicleBrand` for the managed catalog. |
@@ -146,10 +130,8 @@ They stay because migrations are additive only.
 | Enum | Values |
 |---|---|
 | `AccountStatus` | ACTIVE, PENDING, SUSPENDED, REJECTED |
-| `MechanicVerificationStatus` | DRAFT, PENDING, NEEDS_COMPLETION, VERIFIED, REJECTED, SUSPENDED |
 | `ProviderVerificationStatus` | DRAFT, PENDING (submitted), NEEDS_CHANGES, APPROVED, REJECTED |
 | `TowRequestStatus` | REQUESTED, ACCEPTED, DECLINED, EN_ROUTE, IN_PROGRESS, COMPLETED, CANCELLED |
-| `MechanicRequestStatus` | REQUESTED, ACCEPTED, IN_PROGRESS, COMPLETED, DECLINED, CANCELLED |
 | `PartsOrderStatus` | PLACED, ACCEPTED, PREPARING, READY_FOR_PICKUP, OUT_FOR_DELIVERY, PICKED_UP, DELIVERED, CANCELLED, REJECTED |
 | `Accessory3DStatus` | DRAFT, PENDING_REVIEW, APPROVED_FOR_GENERATION, GENERATING, READY_FOR_FINAL_REVIEW, PUBLISHED, REJECTED |
 

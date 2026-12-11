@@ -3,7 +3,6 @@
 // A department's own clip comes from here; without one the box shows the tab's photo placeholder.
 import { HeroLayout } from "../../components/garage";
 import type { HeroTab, MoClipSource, MoFraming } from "../../components/garage/MoClip";
-import { moHeroMedia } from "../../components/garage/MoHero";
 import { useL } from "../../core/hooks/useL";
 
 // frames are 1280 x 720 stills; each crop window stays clear of the generator watermark in the bottom-right corner
@@ -25,11 +24,11 @@ const PARTS_ADMIN: MoClipSource = {
 };
 const FRAME: MoFraming = { focusX: 0.5, focusY: 0.5, scale: 1 };
 
-export function AdminHero({ dept, title, line }: { dept: "tow" | "parts" | "mechanics"; title: string; line?: string }) {
+export function AdminHero({ dept, title, line }: { dept: "tow" | "parts"; title: string; line?: string }) {
   const { t } = useL();
   const tab: HeroTab = dept;
-  const label = { tow: t("Tow admin", "إدارة السحب"), parts: t("Parts admin", "إدارة القطع"), mechanics: t("Mechanics admin", "إدارة الميكانيكيين") }[dept];
+  const label = { tow: t("Tow admin", "إدارة السحب"), parts: t("Parts admin", "إدارة القطع") }[dept];
   const mo = t("Mo, the MOTEXA mascot", "مو، تميمة موتيكسا");
-  const media = dept === "tow" ? { clip: TOW_ADMIN, framing: FRAME, label: mo } : dept === "parts" ? { clip: PARTS_ADMIN, framing: FRAME, label: mo } : moHeroMedia("admin", mo) ?? moHeroMedia("mechanic", mo);
+  const media = { clip: dept === "tow" ? TOW_ADMIN : PARTS_ADMIN, framing: FRAME, label: mo };
   return <HeroLayout config={{ tab, title, line, top: { label, actions: [] }, media }} />;
 }

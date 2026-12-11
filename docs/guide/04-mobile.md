@@ -24,7 +24,6 @@ mobile/
    │  ├─ tow/                  tow services, driver card, live jobs map, tow chat, provider pages
    │  ├─ fleet/                truck and driver wizards
    │  ├─ parts/                product form, parts services, provider pages
-   │  ├─ mechanics/            mechanic request form, services, admin service, inbox menus
    │  ├─ provider/             application wizard (Onboarding), location picker, review chat, approved gate, portal
    │  ├─ providerhub/          the provider home, tabs and profile hub
    │  ├─ department/           every department-admin screen and its config (departments.ts)
@@ -55,15 +54,14 @@ parameter. Each area's layout wraps it in a `RoleGate` (or its own check), which
 |---|---|---|
 | `app/index.tsx` | everyone | 4-slide welcome story, then the sign-in screen |
 | `app/auth/` | signed out | `login.tsx` (one sign-in for all roles), `signup.tsx` (customers), `verify-email.tsx` (6-digit code), `forgot-password.tsx`, `admin-activation.tsx` (invited admins) |
-| `app/work-with-motexa.tsx` | customer (and signed-out explanation) | apply as mechanic / tow company / parts shop |
-| `app/customer/(tabs)/` | `CUSTOMER` | `index` Home, `parts` shop, `mechanics`, `tow`, `profile` |
-| `app/customer/*` | `CUSTOMER` | `garage`, `car3d` (my car in 3D), `parts/[id]` product, `shops/[id]`, `cart`, `checkout`, `order/[id]` (+ `chat`, `track`), `inquiry/*`, `towrequest/new` + `[id]` + `chat`, `tow/[id]` company, `tow/drivers`, `mechanic/[id]`, `mechanicrequest/new` + `[id]`, `requests` (all my requests), maps, `vehicle-requests/*`, `vehicle3d/[carId]` |
-| `app/mechanic/` | `MECHANIC`, or a customer with a mechanic application | `index` (application or home), `requests/index` (inbox), `requests/[id]` |
+| `app/work-with-motexa.tsx` | customer (and signed-out explanation) | apply as a tow company or parts shop |
+| `app/customer/(tabs)/` | `CUSTOMER` | `index` Home, `parts` shop, `tow`, `profile` |
+| `app/customer/*` | `CUSTOMER` | `garage`, `car3d` (my car in 3D), `parts/[id]` product, `shops/[id]`, `cart`, `checkout`, `order/[id]` (+ `chat`, `track`), `inquiry/*`, `towrequest/new` + `[id]` + `chat`, `tow/[id]` company, `tow/drivers`, `requests` (all my requests), maps, `vehicle-requests/*`, `vehicle3d/[carId]` |
 | `app/provider/onboarding/` | tow / parts owner before approval, or a customer applicant | `index` (the application wizard), `location`, `messages` (thread with admins) |
 | `app/provider/parts/` | `PARTS_PROVIDER` (approved) | tabs `index`, `products`, `orders`, `messages`, `profile`; `products/[id]`, `products/edit/[id]`, `orders/[id]` (+ chat, map), `inquiries/*`, `delivery`, `inventory`, `categories`, `analytics`, `media`, `settings`, `preview` (as customers see it), `accessory-3d/[productId]` (3D wizard), `3d/*` |
 | `app/provider/tow/` | `TOW_PROVIDER` (approved) | tabs `index`, `jobs`, `fleet`, `messages`, `profile`; `requests/*`, `dispatch/*`, `drivers`, `trucks`, `live` (map of active jobs), `history`, `stats`, `availability`, `service-area`, `company`, `media`, `settings`, `preview` |
 | `app/driver/` | `TOW_DRIVER` or an owner who drives | `index` (my status + jobs), `job/[id]` (steps, sends GPS while open), `job/chat` |
-| `app/dept/` | `ADMIN` with a permission (also the super admin) | tabs `index` Home, `requests`, `directory`, `messages`, `profile` — the same five tabs for every department, filled from `features/department/departments.ts`; plus `review/[kind]/[id]`, `thread/[kind]/[id]`, `tows/*`, `orders/*`, `mechanic-requests/[id]`, `accessory3d/*`, `accessory-fits`, `accessory-zones`, `vehicles/*`, `3d/*`, `3d-submissions/*`, `vehicle3d/*`, `edit/*` (admin edits of a company / shop / truck / product), maps |
+| `app/dept/` | `ADMIN` with a permission (also the super admin) | tabs `index` Home, `requests`, `directory`, `messages`, `profile` — the same five tabs for every department, filled from `features/department/departments.ts`; plus `review/[kind]/[id]`, `thread/[kind]/[id]`, `tows/*`, `orders/*`, `accessory3d/*`, `accessory-fits`, `accessory-zones`, `vehicles/*`, `3d/*`, `3d-submissions/*`, `vehicle3d/*`, `edit/*` (admin edits of a company / shop / truck / product), maps |
 | `app/admin/` | `SUPER_ADMIN` | tabs `index` (dashboard), `providers`, `requests` (what waits in every department), `more`; `admin-management` (invite / suspend admins), `departments` (jump into a department), `profile`, `shops/*`, `tow/*` |
 | `app/dev/` | developers only | `garage-lab`, `motion-lab`; both redirect away unless `__DEV__` |
 
@@ -97,7 +95,7 @@ every role's home is a real route.
 `core/session/session.tsx`: `useSession()` calls `GET /api/auth/me` (refreshing once on 401) and returns
 `loading | none | ready(user)`. `RoleGate` (`components/layout/RoleGate.tsx`) shows a skeleton while loading, sends `none` to the
 sign-in screen, shows "Access denied" for a wrong role, and otherwise provides the user to the area through `SessionProvider`.
-The file also has small helpers: `isApplicant`, `canManageParts`, `canManageTow`, `canManageMechanics` — all marked as UX-only.
+The file also has small helpers: `isApplicant`, `canManageParts`, `canManageTow` — all marked as UX-only.
 
 ### 3.4 Loading data
 `core/hooks/useLoad.ts`: loads on screen focus and when its inputs change; only the newest answer may update the screen; with

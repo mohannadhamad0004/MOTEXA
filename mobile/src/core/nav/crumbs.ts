@@ -4,7 +4,7 @@
 export type Crumb = { href: string; en: string; ar: string };
 
 const LABELS: Record<string, [string, string]> = {
-  // department admins (/dept: parts, tow, mechanics)
+  // department admins (/dept: parts and tow)
   "/dept/requests": ["Requests", "الطلبات"], "/dept/directory": ["Directory", "الدليل"], "/dept/messages": ["Messages", "الرسائل"], "/dept/profile": ["Profile", "الملف الشخصي"],
   "/dept/3d": ["3D models", "النماذج ثلاثية الأبعاد"], "/dept/3d/vehicles": ["Car 3D models", "نماذج السيارات"], "/dept/3d/accessories": ["Accessory 3D models", "نماذج الإكسسوارات"],
   "/dept/3d/requests": ["3D requests", "طلبات ثلاثية الأبعاد"], "/dept/3d/add": ["Add 3D model", "إضافة نموذج"],
@@ -20,10 +20,7 @@ const LABELS: Record<string, [string, string]> = {
   // tow company
   "/provider/tow/jobs": ["Jobs", "المهام"], "/provider/tow/fleet": ["Fleet", "الأسطول"], "/provider/tow/messages": ["Messages", "الرسائل"], "/provider/tow/profile": ["Profile", "الملف"],
   "/provider/tow/dispatch": ["Dispatch", "التوزيع"],
-  // garage owner
-  "/garage/requests": ["Requests", "الطلبات"], "/garage/mechanics": ["Mechanics", "الميكانيكيون"], "/garage/messages": ["Messages", "الرسائل"], "/garage/profile": ["Profile", "الملف"],
-  // mechanic, super admin
-  "/mechanic/requests": ["Requests", "الطلبات"],
+  // super admin
   "/admin/providers": ["Providers", "مقدمو الخدمة"], "/admin/requests": ["Requests", "الطلبات"], "/admin/more": ["More", "المزيد"],
   "/admin/shops": ["Parts shops", "متاجر القطع"], "/admin/tow": ["Tow companies", "شركات السحب"],
 };
@@ -34,7 +31,7 @@ const OVERRIDES: [RegExp, string][] = [
   [/^\/dept\/vehicles$/, "/dept/3d"], [/^\/dept\/vehicles\/requests$/, "/dept/3d"],
   [/^\/dept\/(accessory-zones|accessory3d|3d-submissions|vehicle3d)$/, "/dept/3d"],
   [/^\/dept\/accessory-fits$/, "/dept/accessory-zones"],
-  [/^\/dept\/review\//, "/dept/requests"], [/^\/dept\/mechanic-requests\//, "/dept/requests"],
+  [/^\/dept\/review\//, "/dept/requests"],
   [/^\/dept\/thread\//, "/dept/messages"],
   [/^\/dept\/edit\/(shop|product)\//, "/dept/directory"], [/^\/dept\/edit\/(company|truck)\//, "/dept/directory"],
   [/^\/dept\/(map|directory-map)$/, "/dept/directory"],
@@ -46,8 +43,6 @@ const OVERRIDES: [RegExp, string][] = [
   [/^\/provider\/tow\/(drivers|trucks)$/, "/provider/tow/fleet"], [/^\/provider\/tow\/(live|active|history)$/, "/provider/tow/dispatch"],
   [/^\/provider\/tow\/(availability|service-area|company|media|settings|stats|preview)$/, "/provider/tow/profile"],
   [/^\/provider\/tow\/[0-9a-f]{8}-[0-9a-f-]{27}$/, "/provider/tow/fleet"], // a truck (/provider/tow/<uuid>)
-  [/^\/garage\/motexa$/, "/garage/messages"], [/^\/garage\/(info|live)$/, "/garage/profile"],
-  [/^\/dept\/garage-mechanics$/, "/dept/directory"], [/^\/dept\/mechanics-live$/, "/dept/requests"],
 ];
 
 export function parentOf(path: string): string | null {
@@ -75,8 +70,6 @@ export function areaRoot(path: string): Crumb {
   if (path.startsWith("/provider/tow")) return { href: "/provider/tow", en: "Tow company", ar: "شركة السحب" };
   if (path.startsWith("/provider/onboarding")) return { href: "/provider/onboarding", en: "Application", ar: "الطلب" };
   if (path.startsWith("/driver")) return { href: "/driver", en: "Driver", ar: "السائق" };
-  if (path.startsWith("/mechanic")) return { href: "/mechanic", en: "Mechanic", ar: "الميكانيكي" };
-  if (path.startsWith("/garage")) return { href: "/garage", en: "Garage", ar: "الكراج" };
   if (path.startsWith("/admin")) return { href: "/admin", en: "Super admin", ar: "المشرف العام" };
   return { href: "/dept", en: "Department", ar: "القسم" };
 }

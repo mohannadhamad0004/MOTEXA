@@ -6,7 +6,6 @@ import { cityCentre } from "../../../core/constants/cities";
 import { useL } from "../../../core/hooks/useL";
 import { useLoad } from "../../../core/hooks/useLoad";
 import { catalogService } from "../../../features/catalog/catalogService";
-import { REFRESH_MS } from "../../../features/mechanics/mechanicsService";
 import { shortId } from "../../../features/requests/activeRequest";
 import { towTone } from "../../../features/requests/garageBits";
 import { fmtDateTime, useProblemLabels, useTowStatusLabels } from "../../../features/requests/requestBits";
@@ -36,7 +35,7 @@ export default function TowRequestStatus() {
   const statusLabel = useTowStatusLabels();
   // The server is re-read every 10 s while this screen is focused (the truck's live point); same keys, so the status and the map
   // change in place (no remount).
-  const state = useLoad(() => customerTowRequests.get(id), [id], Math.min(REFRESH_MS, 5_000));
+  const state = useLoad(() => customerTowRequests.get(id), [id], 5_000);
   const stageLabel: Record<string, string> = {
     REQUESTED: t("Requested", "تم الطلب"), ACCEPTED: t("Accepted", "تم القبول"), ON_THE_WAY: t("Driver on the way", "السائق في الطريق"), ARRIVED: t("Arrived", "وصل"),
     LOADING: t("Loading", "التحميل"), TOWING: t("Towing", "جارٍ السحب"), DELIVERED: t("Delivered", "تم التسليم"), COMPLETED: t("Completed", "مكتمل"),
@@ -141,7 +140,7 @@ export default function TowRequestStatus() {
               <ListRow icon="map-outline" title={mapOpen ? t("Hide map", "إخفاء الخريطة") : t("View on map", "عرض على الخريطة")} onPress={() => setMapOpen(!mapOpen)} />
               {mapOpen ? (
                 <View style={{ marginTop: 8, borderRadius: gShape.small, overflow: "hidden" }}>
-                  <RequestRouteMap reqId={r.id} kind="tow" height={280} provider={{ ...provider!, name: r.driver ? r.driver.name : r.company.name }} providerStale={delayed || !!live?.stale} pickup={goal!} route={route} fitRevision={fitRevision} />
+                  <RequestRouteMap reqId={r.id} height={280} provider={{ ...provider!, name: r.driver ? r.driver.name : r.company.name }} providerStale={delayed || !!live?.stale} pickup={goal!} route={route} fitRevision={fitRevision} />
                   <ListRow icon="locate-outline" title={t("Fit truck and destination on map", "عرض الشاحنة والوجهة على الخريطة")} onPress={() => refit(value => value + 1)} />
                 </View>
               ) : null}

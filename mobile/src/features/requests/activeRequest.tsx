@@ -7,7 +7,6 @@ import { Text } from "../../components/ui/Text";
 import { useL } from "../../core/hooks/useL";
 import { useLoad } from "../../core/hooks/useLoad";
 import { useTheme } from "../../theme/useTheme";
-import { customerMechanicRequests } from "../mechanics/mechanicsService";
 import { customerInquiries, customerTowRequests } from "./requestsService";
 import { useTowStatusLabels } from "./requestBits";
 import { towHeadline, towStageLabel } from "./towPresentation";
@@ -17,12 +16,11 @@ export const shortId = (id: string) => id.replace(/-/g, "").slice(0, 8).toUpperC
 
 export type Active = { key: string; at: string; tag: string; id: string; title: string; labels?: string[]; index?: number; href: string; /** provider / shop name */ who: string; /** current stage label, e.g. "Accepted" */ stage: string };
 
-/** The customer's most recently updated OPEN tow / mechanic request or ANSWERED question. Null when there is none. */
+/** The customer's most recently updated OPEN tow request or ANSWERED question. Null when there is none. */
 export function useActiveRequest() {
   const { t } = useL();
   const towStatus = useTowStatusLabels();
   const tows = useLoad(() => customerTowRequests.list(), []);
-  const mechs = useLoad(() => customerMechanicRequests.list(), []);
   const asks = useLoad(() => customerInquiries.list(), []);
   const all: Active[] = [];
   for (const r of tows.data ?? []) {
@@ -39,30 +37,12 @@ export function useActiveRequest() {
       stage,
     });
   }
-  for (const r of mechs.data ?? []) {
-    const i = { REQUESTED: 0, ACCEPTED: 1, EN_ROUTE: 2, ARRIVED: 2, IN_PROGRESS: 2 }[r.status as string];
-    if (i === undefined) continue;
-    const name = (r.mechanic?.name ?? r.garage?.name ?? "");
-    // the third stage is whatever is happening now: on the way, arrived or working
-    const third = r.status === "EN_ROUTE" ? t("On the way", "في الطريق") : r.status === "ARRIVED" ? t("Arrived", "وصل") : t("In progress", "قيد التنفيذ");
-    const title = [
-      t(`Waiting for ${name} to answer`, `بانتظار رد ${name}`),
-      t(`${name} accepted your request`, `${name} قبل طلبك`),
-      r.status === "EN_ROUTE" ? t(`${name} is on the way`, `${name} في الطريق إليك`) : r.status === "ARRIVED" ? t(`${name} has arrived`, `وصل ${name}`) : t(`${name} is working on your car`, `${name} يعمل على سيارتك`),
-    ][i];
-    all.push({
-      key: "mech" + r.id, at: r.updatedAt, tag: t("Active mechanic request", "طلب ميكانيكي نشط"), id: r.id, title, index: i, href: `/customer/mechanicrequest/${r.id}`,
-      labels: [t("Requested", "تم الطلب"), t("Accepted", "مقبول"), third, t("Completed", "مكتمل")],
-      who: name,
-      stage: [t("Requested", "تم الطلب"), t("Accepted", "مقبول"), third][i],
-    });
-  }
   for (const q of asks.data ?? []) {
     if (q.status !== "ANSWERED") continue;
     all.push({ key: "ask" + q.id, at: q.updatedAt, tag: t("Answered question", "سؤال تم الرد عليه"), id: q.id, title: t(`${q.shop.name} answered your question about ${q.product.name}`, `${q.shop.name} ردّ على سؤالك عن ${q.product.name}`), href: `/customer/inquiry/${q.id}`, who: q.shop.name, stage: t("Answered", "تم الرد") });
   }
   all.sort((a, b) => b.at.localeCompare(a.at));
-  return { active: all[0] ?? null, reload: () => Promise.allSettled([tows.reload(), mechs.reload(), asks.reload()]) };
+  return { active: all[0] ?? null, reload: () => Promise.allSettled([tows.reload(), asks.reload()]) };
 }
 
 /** Bronze-bordered card on Home: tag + id, one sentence, progress steps, "View request". */

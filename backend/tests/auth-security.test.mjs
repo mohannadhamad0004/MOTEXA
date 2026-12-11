@@ -5,7 +5,7 @@ import { TEST_API_URL } from "./test-api.mjs";
 //    writes CUSTOMER; a provider role comes only from the department admin's approval.
 //    ponytail: reads object literals only; a role hidden in a spread (`data: { ...input }`) is not seen. No such write exists today.
 // 2. The removed registration endpoints answer 404 on the real server.
-// Signup / apply / approval behaviour: customer-signup.test.mjs, apply.test.mjs, mechanic-onboarding.test.mjs.
+// Signup / apply / approval behaviour: customer-signup.test.mjs, apply.test.mjs.
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -16,9 +16,6 @@ const ALLOWED = {
   'src/routes/auth.routes.ts': ['"ADMIN"'], // administrator activation: super admin's invitation + emailed OTP
   'src/services/applications.ts': ['role'], // promoteApplicant, inside the department admin's approval transaction
   'src/services/tow-dispatch.ts': ['"TOW_DRIVER"'], // a tow company adds its drivers
-  // an exception like tow drivers: an APPROVED garage owner adds his mechanics (new MECHANIC logins of his own garage, PENDING until a
-  // mechanics admin approves them; tested in garages.test.mjs)
-  'src/services/garage-staff.ts': ['"MECHANIC"'],
   'src/seed/': ['*'], // dev seed, refuses to run without ALLOW_DEV_SEED
 };
 
@@ -56,7 +53,7 @@ function privilegedRoleWrites(src) {
 test('source scan: the scanner itself finds role writes and ignores where-filters and CUSTOMER', () => {
   assert.deepEqual(privilegedRoleWrites('await prisma.user.create({ data: { email, role: "ADMIN", status: "ACTIVE" } })').map((w) => w.value), ['"ADMIN"']);
   assert.deepEqual(privilegedRoleWrites('tx.user\n  .updateMany({ where: { id, role: "CUSTOMER" }, data: { role, sessionVersion: 1 } })').map((w) => w.value), ['role']);
-  assert.deepEqual(privilegedRoleWrites('db.user.upsert({ where: { email }, update: { role: x.role }, create: { role: "MECHANIC" } })').map((w) => w.value), ['x.role', '"MECHANIC"']);
+  assert.deepEqual(privilegedRoleWrites('db.user.upsert({ where: { email }, update: { role: x.role }, create: { role: "PARTS_PROVIDER" } })').map((w) => w.value), ['x.role', '"PARTS_PROVIDER"']);
   assert.deepEqual(privilegedRoleWrites('prisma.towCompanyProfile.create({ data: { user: { create: { email, role: "TOW_PROVIDER" } } } })').map((w) => w.value), ['"TOW_PROVIDER"']);
   assert.deepEqual(privilegedRoleWrites('prisma.user.create({ data: { fullName, role: "CUSTOMER", status: "PENDING" } })'), []);
   assert.deepEqual(privilegedRoleWrites('prisma.user.updateMany({ where: { role: "ADMIN" }, data: { status: "SUSPENDED" } })'), []);

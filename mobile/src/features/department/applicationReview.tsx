@@ -1,4 +1,4 @@
-// Provider application review (/dept/review/shop|company|garage/:id) on the Detail template: header (name, kind · owner, ⋮), status, messages,
+// Provider application review (/dept/review/shop|company/:id) on the Detail template: header (name, kind · owner, ⋮), status, messages,
 // facts, location, documents (accept / reject each), the approval checklist, trucks or products, history. ONE primary action at the
 // bottom (Approve, enabled when the checklist passes; the server checks it again) with Request changes beside it; Reject is in ⋮.
 import { Image } from "expo-image";
@@ -25,7 +25,6 @@ import { useDocViewer } from "../provider/ui";
 import { api, privateImageSource } from "../shared/api";
 import { towAdminService } from "../tow/towService";
 import { productActions } from "./itemActions";
-import { useSkillLabel } from "../mechanics/mechanicBits";
 import { LocationRow } from "./LocationRow";
 import { truckActions } from "./towActions";
 
@@ -36,9 +35,8 @@ const CATALOG_FLAT = new Map(CATALOG_GROUPS.flatMap(g => g.categories).map(c => 
 const FIELDS: Record<Kind, string[]> = {
   TOW: ["name", "ownerName", "phone", "city", "address", "location", "workingHours", "serviceCities", "truckTypes", "truck"],
   PARTS: ["name", "ownerName", "phone", "city", "address", "location", "workingHours", "categories", "brands"],
-  GARAGE: ["name", "ownerName", "phone", "city", "address", "location", "workingHours", "services", "description"],
 };
-const KIND_LABEL: Record<Kind, [string, string]> = { TOW: ["Tow company", "شركة سحب"], PARTS: ["Parts shop", "متجر قطع غيار"], GARAGE: ["Garage", "كراج"] };
+const KIND_LABEL: Record<Kind, [string, string]> = { TOW: ["Tow company", "شركة سحب"], PARTS: ["Parts shop", "متجر قطع غيار"] };
 type Decision = { status: "ACCEPTED" } | { status: "REJECTED"; reason: string };
 
 function usePrivate(uri: string, on = true) {
@@ -132,7 +130,6 @@ export function ApplicationReview({ kind, id }: { kind: Kind; id: string }) {
   const { t, isArabic } = useL();
   const { g, row, align } = useGarageTheme();
   const state = useLoad(() => review.get(kind, id), [kind, id], 15000);
-  const skill = useSkillLabel();
   const products = useLoad(async () => (kind === "PARTS" ? (await partsAdminService.getShop(NOACTOR, id)).products : []), [kind, id, state.data?.status]);
   // out-of-service state of the company's trucks (the review payload does not carry it)
   const fleet = useLoad(async () => (kind === "TOW" ? (await towAdminService.listTrucks(NOACTOR)).filter(x => x.companyId === id) : []), [kind, id, state.data?.status]);
@@ -151,11 +148,11 @@ export function ApplicationReview({ kind, id }: { kind: Kind; id: string }) {
   const reviewing = a?.status === "PENDING";
   const items = a?.checklist ?? [];
   const allOk = items.length > 0 && items.every(c => c.ok);
-  const front = a?.documents.find(x => (kind === "PARTS" ? x.kind === "STOREFRONT_PHOTO" : kind === "GARAGE" && x.kind === "WORKSHOP_PHOTO") && x.mimeType.startsWith("image/"));
+  const front = a?.documents.find(x => kind === "PARTS" && x.kind === "STOREFRONT_PHOTO" && x.mimeType.startsWith("image/"));
   const frontSrc = usePrivate(front?.uri ?? "", !!front);
   const decide = (docId: string) => (x: Decision) => review.decideDoc(kind, id, docId, x).then(() => state.reload()).then(() => undefined);
   const actions: ItemAction[] = a ? [
-    ...(kind !== "GARAGE" && a.status === "APPROVED" ? [{
+    ...(a.status === "APPROVED" ? [{
       key: "suspension",
       label: suspended ? t("Restore provider", "إعادة تفعيل مقدّم الخدمة") : t("Suspend provider", "إيقاف مقدّم الخدمة"),
       icon: suspended ? "checkmark-circle-outline" as const : "pause-circle-outline" as const,
@@ -183,7 +180,7 @@ export function ApplicationReview({ kind, id }: { kind: Kind; id: string }) {
       },
       success: suspended ? t("Provider restored.", "تمت إعادة تفعيل مقدّم الخدمة.") : t("Provider suspended.", "تم إيقاف مقدّم الخدمة."),
     }] : []),
-    ...(kind !== "GARAGE" ? [{ key: "edit", label: kind === "PARTS" ? t("Edit shop details", "تعديل بيانات المتجر") : t("Edit company details", "تعديل بيانات الشركة"), icon: "create-outline" as const, run: () => go(kind === "PARTS" ? `/dept/edit/shop/${id}` : `/dept/edit/company/${id}`) }] : []),
+    { key: "edit", label: kind === "PARTS" ? t("Edit shop details", "تعديل بيانات المتجر") : t("Edit company details", "تعديل بيانات الشركة"), icon: "create-outline" as const, run: () => go(kind === "PARTS" ? `/dept/edit/shop/${id}` : `/dept/edit/company/${id}`) },
     { key: "messages", label: t("Messages with the owner", "الرسائل مع المالك"), icon: "chatbubbles-outline", run: () => go(`/dept/thread/${kind}/${id}`) },
     ...(reviewing ? [{ key: "reject", label: t("Reject application", "رفض الطلب"), icon: "close-circle-outline" as const, run: () => setMode("reject") }] : []),
   ] : [];
@@ -233,9 +230,6 @@ export function ApplicationReview({ kind, id }: { kind: Kind; id: string }) {
               [t("Coverage", "التغطية"), (i.serviceCities ?? []).map((c: string) => cityLabel(c, isArabic)).join(isArabic ? "، " : ", ")] as [string, string],
               [t("Truck types", "أنواع الشاحنات"), (i.truckTypes ?? []).map((k: string) => truckTypeLabel(t, k)).join(isArabic ? "، " : ", ")] as [string, string],
               [t("Trucks claimed", "عدد الشاحنات المعلن"), i.truckCountClaimed != null ? String(i.truckCountClaimed) : ""] as [string, string],
-            ] : kind === "GARAGE" ? [
-              [t("Services", "الخدمات"), (i.services ?? []).map((k: string) => skill(k)).join(isArabic ? "، " : ", ")] as [string, string],
-              [t("Description", "الوصف"), i.description] as [string, string],
             ] : [
               [t("Categories", "الفئات"), (i.categories ?? []).map((k: string) => { const c = CATALOG_FLAT.get(k); return c ? (isArabic ? c.ar : c.en) : ""; }).filter(Boolean).join(isArabic ? "، " : ", ")] as [string, string],
               [t("Main brands", "العلامات التجارية"), (i.brands ?? []).join(", ")] as [string, string],

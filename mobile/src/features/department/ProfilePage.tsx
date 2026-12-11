@@ -7,7 +7,7 @@ import { gType, useGarageTheme } from "../../theme/garage";
 import { AppearanceSection } from "../providerhub/AppearanceSection";
 import { useDepartment } from "./DepartmentContext";
 
-/** Profile of the department admins (parts, tow, mechanics): the account, its departments, appearance & language, Log out (asks first). */
+/** Profile of the department admins (Parts and Tow): the account, its departments, appearance & language, Log out (asks first). */
 export function DeptProfile() {
   const { t } = useL();
   const { g, row, align } = useGarageTheme();

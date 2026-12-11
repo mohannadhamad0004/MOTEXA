@@ -1,4 +1,4 @@
-// On-duty location (tow drivers and garage mechanics): while the person is Online, the phone sends its position about every 60 s so
+// On-duty location (tow drivers): while the person is Online, the phone sends its position about every 60 s so
 // his company / garage and that department's admins see him on their map (only the latest point is stored on the server; Offline
 // clears it). Mounted once in the role's layout, so it keeps going on every screen of that area. FOREGROUND ONLY: Expo Go cannot
 // track in the background; that needs a development build with a background location task (docs/guide/05-features.md).

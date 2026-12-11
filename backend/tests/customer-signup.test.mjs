@@ -189,7 +189,7 @@ test('squatting: "Forgot password" works on an unconfirmed signup, confirms the 
   assert.equal(ok.status, 200); assert.equal(ok.data.user.role, 'CUSTOMER');
 
   // recovery stays closed for other non-active accounts
-  for (const [n, role, status, emailVerifiedAt] of [['susp', 'CUSTOMER', 'SUSPENDED', null], ['mpend', 'MECHANIC', 'PENDING', null], ['cpend', 'CUSTOMER', 'PENDING', new Date()]]) {
+  for (const [n, role, status, emailVerifiedAt] of [['susp', 'CUSTOMER', 'SUSPENDED', null], ['tpend', 'TOW_PROVIDER', 'PENDING', null], ['cpend', 'CUSTOMER', 'PENDING', new Date()]]) {
     await prisma.user.create({ data: { fullName: 'Closed ' + n, email: mail(n), passwordHash: 'x', role, status, emailVerifiedAt } });
     let sent = false; await requestPasswordReset(mail(n), createPasswordResetStore(prisma), async () => { sent = true; });
     assert.equal(sent, false, `${role} ${status} gets no recovery code`);

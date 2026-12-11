@@ -15,5 +15,4 @@ export * from "./CompactHero";
 export * from "./OptionSheet";
 export * from "./TowHero";
 export * from "./BottomSheet";
-export * from "./MechanicScene";
 export * from "./mascot/MoHero";

@@ -12,7 +12,6 @@ const ICONS = {
       <Circle cx="12" cy="12" r="3" />
     </>
   ),
-  mech: P("M14 6 a4 4 0 0 0 5 5 L11 19 a2 2 0 0 1 -3 -3 Z"),
   tow: (
     <>
       <Path d="M2 16 V11 H8 L10 7 H14 V16 M14 13 H22 V16" />

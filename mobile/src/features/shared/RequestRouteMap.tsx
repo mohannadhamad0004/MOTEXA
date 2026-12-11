@@ -7,7 +7,6 @@ import type { RouteResult } from "./routing";
 /** The map of a request status screen: provider pin, pickup pin and the route between them (same helper as the map page). */
 export function RequestRouteMap({
   reqId,
-  kind,
   provider,
   providerStale = false,
   pickup,
@@ -16,7 +15,6 @@ export function RequestRouteMap({
   fitRevision = 0,
 }: {
   reqId: string;
-  kind: "tow" | "mech";
   provider: Point & { name: string };
   providerStale?: boolean;
   pickup: Point;
@@ -31,7 +29,7 @@ export function RequestRouteMap({
     <ServiceMap
       height={height}
       bottomInset={36}
-      pins={[{ id: "p", name: provider.name, lat: provider.lat, lng: provider.lng, kind, dim: providerStale }]}
+      pins={[{ id: "p", name: provider.name, lat: provider.lat, lng: provider.lng, kind: "tow", dim: providerStale }]}
       selectedId="p"
       me={null}
       pickup={pickup}

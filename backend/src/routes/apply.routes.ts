@@ -1,8 +1,4 @@
 import { limits } from "../middleware/rate-limit.js";
-// POST /api/apply/:kind (mechanic | tow | parts | garage): a signed-in CUSTOMER starts a provider application = the DRAFT profile on their own
-// account, then fills it in with the existing wizards (/mechanics/me, /provider/onboarding). Never changes the role: only the approval
-// by that department's admin does (services/applications.ts promoteApplicant).
-// Body: acknowledgeProviderAccount: true + acceptTerms: true; tow / parts / garage also businessName, phone, city (required by the profile).
 import express, { Router } from "express";
 import { prisma } from "../prisma.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
@@ -18,8 +14,9 @@ router.post("/apply/:kind", requireAuth, limits.apply, express.json(), async (re
   const bad = (status: number, code: string, message: string) => ({ status, body: { success: false, code, message } });
   const respond = ({ status, body }: { status: number; body: object }) => res.status(status).json(body);
   try {
-    const kind = APPLY_KINDS[String(req.params.kind) as keyof typeof APPLY_KINDS];
-    if (!kind) return respond(bad(404, "UNKNOWN_KIND", "Choose mechanic, garage, tow company or parts shop."));
+    const path = req.params.kind;
+    const kind = path === "tow" || path === "parts" ? APPLY_KINDS[path] : undefined;
+    if (!kind) return respond(bad(404, "UNKNOWN_KIND", "Choose a tow company or parts shop."));
     const me = res.locals.authUser as { id: string; role: string };
     if (me.role !== "CUSTOMER") return respond(bad(403, "CUSTOMERS_ONLY", CUSTOMERS_ONLY));
     const b = req.body ?? {};
@@ -39,24 +36,16 @@ router.post("/apply/:kind", requireAuth, limits.apply, express.json(), async (re
       if (existing.some((a) => a.status !== "REJECTED")) return bad(409, "ALREADY_APPLIED", ALREADY_APPLIED);
       if (await activeCustomerWork(me.id, tx)) return bad(409, "ACTIVE_WORK", ACTIVE_WORK_APPLY);
 
-      let targetId: string;
-      if (kind === "MECHANIC") {
-        targetId = (await tx.mechanicProfile.create({ data: { userId: me.id, specializations: [], verificationStatus: "DRAFT", termsAcceptedAt: new Date() }, select: { id: true } })).id;
-      } else {
-        const businessName = typeof b.businessName === "string" ? b.businessName.trim().slice(0, 120) : "";
-        const phone = typeof b.phone === "string" ? b.phone.trim().slice(0, 24) : "";
-        const city = canonicalCity(b.city);
-        if (businessName.length < 2) return bad(400, "BUSINESS_NAME_INVALID", "Enter the business name.");
-        if (!PHONE.test(phone)) return bad(400, "PHONE_INVALID", "Enter a valid phone number.");
-        if (!city) return bad(400, "CITY_NOT_IN_LIST", "Choose your city from the list.");
-        const common = { userId: me.id, ownerName: account.fullName, phone, city, verificationStatus: "DRAFT" as const };
-        targetId =
-          kind === "TOW"
-            ? (await tx.towCompanyProfile.create({ data: { ...common, companyName: businessName }, select: { id: true } })).id
-            : kind === "GARAGE"
-              ? (await tx.garageProfile.create({ data: { ...common, garageName: businessName }, select: { id: true } })).id
-              : (await tx.partsShopProfile.create({ data: { ...common, shopName: businessName }, select: { id: true } })).id;
-      }
+      const businessName = typeof b.businessName === "string" ? b.businessName.trim().slice(0, 120) : "";
+      const phone = typeof b.phone === "string" ? b.phone.trim().slice(0, 24) : "";
+      const city = canonicalCity(b.city);
+      if (businessName.length < 2) return bad(400, "BUSINESS_NAME_INVALID", "Enter the business name.");
+      if (!PHONE.test(phone)) return bad(400, "PHONE_INVALID", "Enter a valid phone number.");
+      if (!city) return bad(400, "CITY_NOT_IN_LIST", "Choose your city from the list.");
+      const common = { userId: me.id, ownerName: account.fullName, phone, city, verificationStatus: "DRAFT" as const };
+      const { id: targetId } = kind === "TOW"
+        ? await tx.towCompanyProfile.create({ data: { ...common, companyName: businessName }, select: { id: true } })
+        : await tx.partsShopProfile.create({ data: { ...common, shopName: businessName }, select: { id: true } });
       await tx.auditLog.create({ data: { actorId: me.id, action: "APPLICATION_STARTED", targetId, details: { kind } } });
       return { status: 201, body: { success: true, application: { kind, status: "DRAFT" }, created: true } };
     });

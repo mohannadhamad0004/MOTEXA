@@ -20,25 +20,22 @@ const DEV_PASSWORD = "Motexa-Dev-1234!";
 type Persona = {
   email: string;
   fullName: string;
-  role: "SUPER_ADMIN" | "ADMIN" | "CUSTOMER" | "MECHANIC" | "PARTS_PROVIDER" | "TOW_PROVIDER";
+  role: "SUPER_ADMIN" | "ADMIN" | "CUSTOMER" | "PARTS_PROVIDER" | "TOW_PROVIDER";
   status: "ACTIVE" | "PENDING";
   permissions?: string[];
 };
 
 const personas: Persona[] = [
   { email: "customer@motexa.test", fullName: "Test Customer", role: "CUSTOMER", status: "ACTIVE" },
-  { email: "mechanic@motexa.test", fullName: "Test Mechanic (Approved)", role: "MECHANIC", status: "ACTIVE" },
-  { email: "mechanic.pending@motexa.test", fullName: "Test Mechanic (Pending)", role: "MECHANIC", status: "PENDING" },
   { email: "shop@motexa.test", fullName: "Test Parts Shop", role: "PARTS_PROVIDER", status: "ACTIVE" },
   { email: "shop.pending@motexa.test", fullName: "Test Parts Shop (Pending)", role: "PARTS_PROVIDER", status: "ACTIVE" },
   { email: "shop.ramallah@motexa.test", fullName: "Test Parts Shop (Ramallah)", role: "PARTS_PROVIDER", status: "ACTIVE" },
   { email: "shop.hebron@motexa.test", fullName: "Test Parts Shop (Hebron)", role: "PARTS_PROVIDER", status: "ACTIVE" },
   { email: "tow@motexa.test", fullName: "Test Tow Company", role: "TOW_PROVIDER", status: "ACTIVE" },
   { email: "tow.pending@motexa.test", fullName: "Test Tow Company (Pending)", role: "TOW_PROVIDER", status: "ACTIVE" },
-  { email: "admin.mechanics@motexa.test", fullName: "Test Admin Mechanics", role: "ADMIN", status: "ACTIVE", permissions: ["MANAGE_MECHANICS"] },
   { email: "admin.tow@motexa.test", fullName: "Test Admin Towing", role: "ADMIN", status: "ACTIVE", permissions: ["MANAGE_TOWING"] },
   { email: "admin.parts@motexa.test", fullName: "Test Admin Parts", role: "ADMIN", status: "ACTIVE", permissions: ["MANAGE_SPARE_PARTS"] },
-  { email: "admin.multi@motexa.test", fullName: "Test Admin Multi", role: "ADMIN", status: "ACTIVE", permissions: ["MANAGE_MECHANICS", "MANAGE_TOWING"] },
+  { email: "admin.multi@motexa.test", fullName: "Test Admin Multi", role: "ADMIN", status: "ACTIVE", permissions: ["MANAGE_SPARE_PARTS", "MANAGE_TOWING"] },
   { email: "superadmin@motexa.test", fullName: "Test Super Admin", role: "SUPER_ADMIN", status: "ACTIVE" },
 ];
 

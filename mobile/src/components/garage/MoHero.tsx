@@ -1,11 +1,11 @@
 // Mo header video for a screen. Drop `<name>-hero.mp4` + `<name>-hero.jpg` (the last frame) into assets/mo/ and that screen's
-// header shows it: names are mechanic, admin, signin. Missing files = nothing is drawn (the plain header stays).
+// header shows it: names are admin and signin. Missing files = nothing is drawn (the plain header stays).
 // Plays once, muted, then rests on the poster; reduced motion or a load failure = the poster only (see MoClip `once`).
 import { Asset } from "expo-asset";
 import { ImageSourcePropType } from "react-native";
 import { MoClip, MoClipSource } from "./MoClip";
 
-export type MoHeroName = "mechanic" | "admin" | "signin";
+export type MoHeroName = "admin" | "signin";
 // Metro bundles whatever matches; an unknown file name here is simply never asked for.
 const files = require.context("../../../assets/mo", false, /-hero\.(mp4|jpg)$/);
 const keys = files.keys() as string[];

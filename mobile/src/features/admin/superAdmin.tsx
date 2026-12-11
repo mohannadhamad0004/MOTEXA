@@ -20,7 +20,7 @@ import { AppearanceSection } from "../providerhub/AppearanceSection";
 
 type T = (en: string, ar: string) => string;
 const go = (path: string) => router.push(path as Href);
-type Dashboard = { administrators: number; mechanics: number; pendingMechanics: number; activeMechanicRequests?: number; pendingInvitations: number; towCompanies?: { pending: number; approved: number }; partsShops?: { pending: number; approved: number } };
+type Dashboard = { administrators: number; pendingInvitations: number; towCompanies?: { pending: number; approved: number }; partsShops?: { pending: number; approved: number } };
 const useDashboard = () => useLoad(() => api<{ stats: Dashboard }>("GET", "/admin-management/dashboard").then((r) => r.stats), [], 30000);
 
 // ---------------- what waits in each department (Requests tab + Home) ----------------
@@ -41,7 +41,6 @@ const ITEMS: Item[] = [
   { key: "drivers", dept: "MANAGE_TOWING", path: "/dept/tows/drivers", icon: "id-card-outline", en: "Driver licences", ar: "رخص السائقين", deptEn: "Towing", deptAr: "السحب", count: (c) => c.tow?.pendingDrivers },
   { key: "shops", dept: "MANAGE_SPARE_PARTS", path: "/dept/requests", icon: "storefront-outline", en: "Parts shop applications", ar: "طلبات متاجر القطع", deptEn: "Spare parts", deptAr: "قطع الغيار", count: (c) => c.dash?.partsShops?.pending },
   { key: "3d", dept: "MANAGE_SPARE_PARTS", path: "/dept/requests?seg=3d", icon: "cube-outline", en: "3D requests", ar: "طلبات ثلاثية الأبعاد", deptEn: "Spare parts", deptAr: "قطع الغيار", count: (c) => c.threeD },
-  { key: "mechanics", dept: "MANAGE_MECHANICS", path: "/dept/requests?seg=apps", icon: "construct-outline", en: "Mechanic applications", ar: "طلبات الميكانيكيين", deptEn: "Mechanics", deptAr: "الميكانيك", count: (c) => c.dash?.pendingMechanics },
 ];
 const openItem = (i: Item) => { rememberDepartment(i.dept); go(i.path); };
 const waitingTotal = (c: Counts) => { const known = ITEMS.map((i) => i.count(c)).filter((n): n is number => n !== undefined); return known.length ? known.reduce((a, b) => a + b, 0) : undefined; };
@@ -61,7 +60,7 @@ export function SuperAdminHome() {
         action: { kind: "button", icon: "person-add-outline", label: t("Invite administrator", "دعوة أدمن"), onPress: () => go("/admin/admin-management?invite=1") } }} />}>
       <Section title={t("Needs you now", "بحاجة إليك الآن")} style={{ marginTop: 0 }}>
         <View style={{ gap: 8 }}>
-          {waiting ? <NeedsRow icon="clipboard-outline" title={t("Waiting for review", "بانتظار المراجعة")} sub={t("Across the three departments", "في الأقسام الثلاثة")} count={waiting} onPress={() => go("/admin/requests")} /> : null}
+          {waiting ? <NeedsRow icon="clipboard-outline" title={t("Waiting for review", "بانتظار المراجعة")} sub={t("Spare parts and towing", "قطع الغيار والسحب")} count={waiting} onPress={() => go("/admin/requests")} /> : null}
           {d?.pendingInvitations ? <NeedsRow icon="mail-unread-outline" title={t("Invitations not activated yet", "دعوات لم تُفعَّل بعد")} count={d.pendingInvitations} onPress={() => go("/admin/admin-management?filter=invited")} /> : null}
           {counts.data && d && !waiting && !d.pendingInvitations ? <Note tone="success" icon="checkmark-circle-outline">{t("Nothing is waiting for you.", "لا شيء بانتظارك.")}</Note> : null}
           {dash.error && !d ? <Note tone="danger" icon="alert-circle-outline">{t("Statistics could not load. Pull down to try again.", "تعذّر تحميل الإحصاءات. اسحب للأسفل للمحاولة مجددًا.")}</Note> : null}
@@ -70,8 +69,6 @@ export function SuperAdminHome() {
       <Kpis items={[
         { label: t("Administrators", "المسؤولون"), value: d?.administrators, icon: "shield-outline", onPress: () => go("/admin/admin-management") },
         { label: t("Pending invitations", "دعوات معلّقة"), value: d?.pendingInvitations, icon: "mail-outline", onPress: () => go("/admin/admin-management?filter=invited") },
-        { label: t("Mechanics", "الميكانيكيون"), value: d?.mechanics, icon: "construct-outline", onPress: () => go("/admin/providers?category=MECHANIC") },
-        { label: t("Active mechanic requests", "طلبات ميكانيكي نشطة"), value: d ? (d.activeMechanicRequests ?? 0) : null, icon: "build-outline" },
         { label: t("Approved parts shops", "متاجر قطع معتمدة"), value: d?.partsShops?.approved, icon: "storefront-outline", onPress: () => go("/admin/shops") },
         { label: t("Approved tow companies", "شركات سحب معتمدة"), value: d?.towCompanies?.approved, icon: "car-outline", onPress: () => go("/admin/tow") },
       ]} />
@@ -87,16 +84,15 @@ export function SuperAdminHome() {
 }
 
 // ---------------- Providers ----------------
-type Provider = { id: string; fullName: string; email: string; role: string; status: string; mechanicProfile: { verificationStatus: string } | null };
+type Provider = { id: string; fullName: string; email: string; role: string; status: string; };
 const CATEGORIES = [
-  { key: "ALL", en: "All", ar: "الكل" }, { key: "MECHANIC", en: "Mechanics", ar: "الميكانيكيون" },
+  { key: "ALL", en: "All", ar: "الكل" },
   { key: "PARTS_PROVIDER", en: "Parts", ar: "القطع" }, { key: "TOW_PROVIDER", en: "Towing", ar: "السحب" },
 ] as const;
 type Category = (typeof CATEGORIES)[number]["key"];
-const ROLE: Record<string, [string, string]> = { MECHANIC: ["Mechanic", "ميكانيكي"], PARTS_PROVIDER: ["Parts shop", "متجر قطع"], TOW_PROVIDER: ["Tow company", "شركة سحب"] };
+const ROLE: Record<string, [string, string]> = { PARTS_PROVIDER: ["Parts shop", "متجر قطع"], TOW_PROVIDER: ["Tow company", "شركة سحب"] };
 const accountStatus = (t: T, s: string): { label: string; tone: Tone } =>
   ({ ACTIVE: { label: t("Active", "مفعّل"), tone: "success" as Tone }, PENDING: { label: t("Pending", "بانتظار المراجعة"), tone: "accent" as Tone }, SUSPENDED: { label: t("Suspended", "معلّق"), tone: "warning" as Tone }, REJECTED: { label: t("Rejected", "مرفوض"), tone: "danger" as Tone } })[s] ?? { label: s, tone: "neutral" };
-const VERIFY: Record<string, [string, string]> = { PENDING: ["Pending", "بانتظار المراجعة"], VERIFIED: ["Verified", "معتمد"], NEEDS_COMPLETION: ["Needs completion", "يحتاج استكمال"], REJECTED: ["Rejected", "مرفوض"], SUSPENDED: ["Suspended", "معلّق"], DRAFT: ["Draft", "مسودة"] };
 
 /** Every provider account (read only): search by name or email, ONE chip row by kind with counts, `?category=` deep link. */
 export function ProvidersPage() {
@@ -118,9 +114,8 @@ export function ProvidersPage() {
       items={rows} keyOf={(p) => p.id}
       renderItem={(p) => {
         const role = ROLE[p.role];
-        const v = p.mechanicProfile ? VERIFY[p.mechanicProfile.verificationStatus] : null;
         return <ManageRow title={p.fullName} status={accountStatus(t, p.status)}
-          sub={[role ? t(role[0], role[1]) : p.role, `⁦${p.email}⁩`, v ? `${t("verification", "الاعتماد")}: ${t(v[0], v[1])}` : null].filter(Boolean).join(" · ")} />;
+          sub={[role ? t(role[0], role[1]) : p.role, `⁦${p.email}⁩`].join(" · ")} />;
       }}
       loading={!state.data && !state.error} error={state.error} onRetry={() => void state.reload()}
       empty={{ text: q || cat !== "ALL" ? t("Nothing matches.", "لا توجد نتائج مطابقة.") : t("Accounts will appear here when registered in MOTEXA.", "تظهر الحسابات هنا بعد تسجيلها في MOTEXA."), action: q ? { label: t("Clear search", "مسح البحث"), onPress: () => setQ("") } : undefined }}
@@ -195,7 +190,7 @@ function HelpSheet({ visible, onClose }: { visible: boolean; onClose: () => void
 
 // ---------------- Profile ----------------
 type Account = { fullName: string; email: string; role: string; status: string; adminPermissions?: ({ permission: string } | string)[] };
-const PERMISSION: Record<string, [string, string]> = { MANAGE_MECHANICS: ["Mechanics management", "إدارة الميكانيكيين"], MANAGE_SPARE_PARTS: ["Spare parts management", "إدارة قطع الغيار"], MANAGE_TOWING: ["Towing management", "إدارة السحب"] };
+const PERMISSION: Record<string, [string, string]> = { MANAGE_SPARE_PARTS: ["Spare parts management", "إدارة قطع الغيار"], MANAGE_TOWING: ["Towing management", "إدارة السحب"] };
 /** The signed-in admin's account (read only: there is no endpoint to edit it), access, and Log out. */
 export function AdminProfilePage() {
   const { t } = useL();
@@ -204,7 +199,7 @@ export function AdminProfilePage() {
   return (
     <Page title={t("My profile", "ملفي الشخصي")} line={a?.fullName} onRefresh={() => void state.reload()} refreshing={false}>
       <Loaded state={state}>{(a) => {
-        const perms = (a.adminPermissions ?? []).map((x) => (typeof x === "string" ? x : x.permission));
+        const perms = (a.adminPermissions ?? []).map((x) => (typeof x === "string" ? x : x.permission)).filter(p => Object.hasOwn(PERMISSION, p));
         return (
           <>
             <View style={{ alignSelf: "flex-start" }}><StatusChip {...accountStatus(t, a.status)} /></View>
@@ -213,7 +208,7 @@ export function AdminProfilePage() {
             </Block>
             <Block title={t("Access & permissions", "الوصول والصلاحيات")}>
               {a.role === "SUPER_ADMIN" ? <Facts rows={[[t("Workspace access", "صلاحيات مساحة العمل"), t("Administrator accounts, invitations and platform oversight.", "إدارة حسابات أدمن الأقسام والدعوات والإشراف على المنصة.")]]} />
-                : <Facts rows={perms.length ? perms.map((p) => [t("Department", "القسم"), PERMISSION[p] ? t(PERMISSION[p]![0], PERMISSION[p]![1]) : p] as [string, string]) : [[t("Department", "القسم"), t("No department permissions assigned.", "لم تُسند صلاحيات قسم لهذا الحساب.")]]} />}
+                : <Facts rows={perms.length ? perms.map((p) => [t("Department", "القسم"), t(...PERMISSION[p]!)] as [string, string]) : [[t("Department", "القسم"), t("No department permissions assigned.", "لم تُسند صلاحيات قسم لهذا الحساب.")]]} />}
             </Block>
           </>
         );

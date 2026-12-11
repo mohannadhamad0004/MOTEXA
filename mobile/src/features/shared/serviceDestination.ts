@@ -1,7 +1,5 @@
 import type { Point } from "../../core/constants/geo";
 
-/** Backend contract: only verified, public-rounded workshop coordinates belong here. */
-export type PublicWorkshopLocation = { publicLocation?: Point | null };
 export function servicePosition(publicLocation: unknown, fallback: Point | null) {
   const p = publicLocation as Partial<Point> | null | undefined;
   const routeDestination: Point | null = p && typeof p.lat === "number" && typeof p.lng === "number" &&

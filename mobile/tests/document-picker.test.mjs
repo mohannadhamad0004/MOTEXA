@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import ts from "typescript";
 
-const source = readFileSync(new URL("../src/features/mechanics/documents.tsx", import.meta.url), "utf8");
+const source = readFileSync(new URL("../src/features/provider/documentPicker.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 });
@@ -34,7 +34,7 @@ test("Android company document uploads read the selected content URI directly", 
   const exports = {};
   new Function("exports", "require", outputText)(exports, (name) => modules[name] ?? {});
 
-  assert.deepEqual(await exports.pickMechanicDocument("OWNER_ID"), {
+  assert.deepEqual(await exports.pickProviderDocument("OWNER_ID"), {
     kind: "OWNER_ID",
     fileName: document.name,
     mimeType: document.mimeType,

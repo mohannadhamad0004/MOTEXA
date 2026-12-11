@@ -4,7 +4,7 @@ import { TEST_API_URL } from "./test-api.mjs";
 // Mutating endpoints are called with a bogus id / empty body, so a wrong role must be stopped BEFORE anything is looked up or changed.
 import { test, before } from 'node:test'; import assert from 'node:assert/strict';
 const API = TEST_API_URL, PASS = 'Motexa-Dev-1234!', BOGUS = '00000000-0000-4000-8000-000000000000';
-const WHO = { customer: 'customer@motexa.test', towOwner: 'tow@motexa.test', towPending: 'tow.apply@motexa.test', partsOwner: 'demo.parts@motexa.test', towAdmin: 'admin.tow@motexa.test', partsAdmin: 'admin.parts@motexa.test', mechanic: 'mechanic@motexa.test' };
+const WHO = { customer: 'customer@motexa.test', towOwner: 'tow@motexa.test', towPending: 'tow.apply@motexa.test', partsOwner: 'demo.parts@motexa.test', towAdmin: 'admin.tow@motexa.test', partsAdmin: 'admin.parts@motexa.test' };
 const tok = {}; let up = false;
 before(async () => {
   try { up = (await fetch(API + '/health')).ok; } catch { up = false; }

@@ -54,7 +54,7 @@ const STATUSES = ["Requested", "Accepted", "On the way", "Completed"];
 
 function TabIndicatorDemo() {
   const [i, setI] = useState(0);
-  const names = ["home", "parts", "mechanics", "tow"];
+  const names = ["home", "parts", "tow"];
   const items = names.map((name) => ({ name, label: name, icon: "tow" as const }));
   const state = { index: i, routes: names.map((name) => ({ key: name, name })) };
   const navigation = {

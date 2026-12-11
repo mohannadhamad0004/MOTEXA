@@ -7,9 +7,7 @@ Each answer is short and based on the real code. File names are given so you can
 ### Idea and architecture
 
 **1. What problem does MOTEXA solve, and for whom?**
-Car owners in Palestine have no single trusted place to find a mechanic, buy a part that really fits their car, or call a tow truck.
-MOTEXA puts the three in one app, and MOTEXA's own admins verify every provider first (documents, interview for mechanics, truck
-papers for tow companies). Customers only ever see approved providers.
+Car owners in Palestine can find parts that fit their saved cars and request towing from verified providers. Parts and Tow admins review each business before it can operate.
 
 **2. What is the architecture?**
 A classic three-tier client–server system: the Expo app on the phone, one Express REST API (`backend/src/server.ts`), and a PostgreSQL
@@ -82,7 +80,7 @@ picked up removes the units; cancel / reject releases them. Customers only see `
 
 **15. Could someone upload a malicious file?**
 Files arrive as base64; the server checks the size before decoding, then decides the type from the file's first bytes (JPEG / PNG / WEBP,
-or PDF for mechanic documents), ignores the client's name and MIME, saves under a random UUID name outside any static folder, and serves
+or PDF for provider verification documents), ignores the client's name and MIME, saves under a random UUID name outside any static folder, and serves
 by database id only, with `nosniff`. Private files require the owner or the matching department admin (`uploads/providerFiles.ts`,
 `routes/files.routes.ts`). Honest gap: there is no virus scanning and files are not encrypted at rest.
 
@@ -91,9 +89,7 @@ by database id only, with `nosniff`. Private files require the owner or the matc
 **16. What personal data do you keep, and who sees it?**
 Name, email, optional phone, cars, requests and orders, provider documents. Every customer-facing answer is built from an explicit field
 list. Customers never see provider phones, emails or documents; a tow driver appears as "Ahmad K." with a masked plate until he accepts
-the job. Shops see a customer's first name, never email or phone. A mechanic sees only the first name and an area (~1 km) until he
-accepts; the exact address and phone only during the active job (`mechanicView`, tested in
-`backend/tests/mechanic-request-privacy.test.mjs`).
+the job. Shops see a customer's first name, never email or phone.
 
 **17. Do you track drivers all the time?**
 No. The app asks only for foreground location. A driver's position is sent only while a job is active **and** his job screen is open
@@ -102,8 +98,7 @@ No. The app asks only for foreground location. A driver's position is sent only 
 
 **18. What is the audit log for?**
 Accountability. Every state change, every document view and every admin detail view writes an `AuditLog` row with the actor, action,
-target and details. It has no foreign keys, so it survives deletions, and the team rule is append-only. It also enforces rules: a
-mechanic approval is refused unless the deciding admin opened the identity document.
+target and details. It has no foreign keys, so it survives deletions, and the team rule is append-only. The department records provider application decisions there.
 
 ### Features
 
@@ -114,8 +109,7 @@ unanswered "nearest" offer to the next nearest free driver not tried yet, or end
 
 **20. How do you verify providers? Do you check documents are genuine?**
 Admins review each document (accept / reject with a reason) and the server enforces a checklist before approval: phone, location, every
-required document accepted, and for tow companies at least one fully documented truck. Mechanics also need a passed interview recorded by
-the admin. MOTEXA does **not** check documents with any government authority; it is a human review supported by the system.
+required document accepted, and for tow companies at least one fully documented truck. MOTEXA does **not** check documents with any government authority; it is a human review supported by the system.
 
 **21. How does "View on my car" work?**
 A shop asks for a 3D version of a product (bumper, rear wing or rims) with photos of the part. A Parts admin approves, starts a paid

@@ -59,7 +59,8 @@ test("approve by filter: only passed fits are approved (in one go, re-checked on
   const r = await rim(); if (!r) return; // no published universal rim in this database
   const { a, cars, saved } = r, uid = await admin();
   const passed = cars.filter(c => c.status === "passed");
-  if (passed.length < 3) return;
+  if (passed.length < 4) return;
+  const baseline = await s.approveMatching(uid, a.id, { filter: {}, dryRun: true });
   try {
     // one failed fit and one stored manual correction among the passed ones
     const [failedCar, corrected] = [passed[0]!, passed[1]!];
@@ -70,7 +71,11 @@ test("approve by filter: only passed fits are approved (in one go, re-checked on
     await assert.rejects(s.approveMatching(uid, a.id, { filter: { status: "nonsense" } }), { code: "INVALID_FILTER" });
     const dry = await s.approveMatching(uid, a.id, { filter: {}, dryRun: true });
     assert.equal(dry.approvable, passed.length - 2);
-    assert.deepEqual(dry.skipped, { FIT_FAILED: 1, HAS_CORRECTION: 1, ...(approvedBefore ? { ALREADY_APPROVED: approvedBefore } : {}) });
+    assert.deepEqual(dry.skipped, {
+      ...baseline.skipped,
+      FIT_FAILED: (baseline.skipped.FIT_FAILED ?? 0) + 1,
+      HAS_CORRECTION: (baseline.skipped.HAS_CORRECTION ?? 0) + 1,
+    });
     assert.equal(await prisma.accessoryAutoFit.count({ where: { accessoryId: a.id, approvedAt: { not: null } } }), approvedBefore, "a dry run changes nothing");
     // "all matching" minus one unticked car
     const left = passed[2]!.generationId, perCar = () => prisma.auditLog.count({ where: { action: "ACCESSORY3D_FIT_APPROVED", targetId: a.id, actorId: uid } });
