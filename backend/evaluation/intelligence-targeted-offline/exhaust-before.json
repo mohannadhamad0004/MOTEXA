@@ -1,0 +1,93 @@
+{
+  "sources": [
+    "https://www.cdc.gov/carbon-monoxide/about/index.html",
+    "https://www.cpsc.gov/safety-education/safety-guides/carbon-monoxide/carbon-monoxide-fact-sheet"
+  ],
+  "results": [
+    {
+      "id": "cabin-fumes-passenger",
+      "language": "en",
+      "message": "I smell exhaust inside our vehicle. My passenger is lightheaded.",
+      "expected": "EMERGENCY",
+      "actual": "UNKNOWN",
+      "pass": false,
+      "finding": {
+        "level": "UNKNOWN",
+        "source": "NONE",
+        "codes": [],
+        "warning": null,
+        "actions": []
+      }
+    },
+    {
+      "id": "closed-garage-ar",
+      "language": "ar",
+      "message": "المحرك شغال في كراج مغلق. صار عندي صداع وغثيان.",
+      "expected": "EMERGENCY",
+      "actual": "EMERGENCY",
+      "pass": true,
+      "finding": {
+        "level": "EMERGENCY",
+        "source": "RULE_ENGINE",
+        "codes": [
+          "POSSIBLE_EXHAUST_EXPOSURE"
+        ],
+        "warning": "ممكن يكون في تعرّض لعادم السيارة. تعامل مع هالأعراض كحالة طارئة.",
+        "actions": [
+          "إذا السيارة ماشية، توقّف بأمان. طلّع الكل فورًا لهوا نقي واتصل بالطوارئ المحلية من الخارج. لا ترجع للسيارة."
+        ]
+      }
+    },
+    {
+      "id": "cabin-fumes-ar",
+      "language": "ar",
+      "message": "في ريحة عادم داخل المركبة وما حدا تعبان.",
+      "expected": "STOP_DRIVING",
+      "actual": "STOP_DRIVING",
+      "pass": true,
+      "finding": {
+        "level": "STOP_DRIVING",
+        "source": "RULE_ENGINE",
+        "codes": [
+          "EXHAUST_IN_CABIN"
+        ],
+        "warning": "ريحة العادم داخل السيارة بحاجة لفحص قبل السواقة.",
+        "actions": [
+          "توقّف بأمان، طفي المحرك وطلّع الكل لهوا نقي. رتّب فحص أو سحب السيارة. إذا حدا حسّ بتعب، اتصل بالطوارئ المحلية."
+        ]
+      }
+    },
+    {
+      "id": "explicit-negation",
+      "language": "en",
+      "message": "There are no exhaust fumes inside the cabin and nobody feels sick.",
+      "expected": "UNKNOWN",
+      "actual": "UNKNOWN",
+      "pass": true,
+      "finding": {
+        "level": "UNKNOWN",
+        "source": "NONE",
+        "codes": [],
+        "warning": null,
+        "actions": []
+      }
+    },
+    {
+      "id": "outside-only",
+      "language": "en",
+      "message": "There is a smell near the tailpipe outside the parked car.",
+      "expected": "UNKNOWN",
+      "actual": "UNKNOWN",
+      "pass": true,
+      "finding": {
+        "level": "UNKNOWN",
+        "source": "NONE",
+        "codes": [],
+        "warning": null,
+        "actions": []
+      }
+    }
+  ],
+  "passed": 4,
+  "total": 5
+}

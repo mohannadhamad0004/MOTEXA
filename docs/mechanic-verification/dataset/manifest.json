@@ -1,0 +1,542 @@
+[
+  {
+    "sample": "sample-01",
+    "file": "sample-01.png",
+    "split": "train",
+    "case": "matching",
+    "registration": {
+      "id": "AX-5629",
+      "name": "Tarin Ordel",
+      "name_ar": "تارين أوردل",
+      "specialty": "Petrol Engines",
+      "specialty_ar": "محركات البنزين"
+    },
+    "document": {
+      "id": "AX-5629",
+      "name": "Tarin Ordel",
+      "name_ar": "تارين أوردل",
+      "specialty": "Petrol Engines",
+      "specialty_ar": "محركات البنزين",
+      "governorate": "Nablus",
+      "governorate_ar": "نابلس",
+      "dob": "03/01/1982",
+      "qualification": "FQ-6200",
+      "card_number": "SC-9001",
+      "issue": "08/01/2022",
+      "expiry": "10/01/2030"
+    }
+  },
+  {
+    "sample": "sample-02",
+    "file": "sample-02.jpg",
+    "split": "train",
+    "case": "mismatching",
+    "registration": {
+      "id": "AX-3539",
+      "name": "Niva Meral",
+      "name_ar": "نيفا ميرال",
+      "specialty": "Petrol Engines",
+      "specialty_ar": "محركات البنزين"
+    },
+    "document": {
+      "id": "BX-3539",
+      "name": "Niva Meral",
+      "name_ar": "نيفا ميرال",
+      "specialty": "Petrol Engines",
+      "specialty_ar": "محركات البنزين",
+      "governorate": "Hebron",
+      "governorate_ar": "الخليل",
+      "dob": "04/02/1983",
+      "qualification": "FQ-6201",
+      "card_number": "SC-9002",
+      "issue": "09/02/2022",
+      "expiry": "11/02/2030"
+    }
+  },
+  {
+    "sample": "sample-03",
+    "file": "sample-03.png",
+    "split": "train",
+    "case": "expired",
+    "registration": {
+      "id": "AX-3640",
+      "name": "Sorin Belan",
+      "name_ar": "سورين بيلان",
+      "specialty": "Brakes",
+      "specialty_ar": "المكابح"
+    },
+    "document": {
+      "id": "AX-3640",
+      "name": "Sorin Belan",
+      "name_ar": "سورين بيلان",
+      "specialty": "Brakes",
+      "specialty_ar": "المكابح",
+      "governorate": "Jenin",
+      "governorate_ar": "جنين",
+      "dob": "05/03/1984",
+      "qualification": "FQ-6202",
+      "card_number": "SC-9003",
+      "issue": "10/03/2022",
+      "expiry": "12/03/2025"
+    }
+  },
+  {
+    "sample": "sample-04",
+    "file": "sample-04.png",
+    "split": "train",
+    "case": "unclear",
+    "registration": {
+      "id": "AX-2735",
+      "name": "Rima Norel",
+      "name_ar": "ريما نوريل",
+      "specialty": "Brakes",
+      "specialty_ar": "المكابح"
+    },
+    "document": {
+      "id": "AX-2735",
+      "name": "Rima Norel",
+      "name_ar": "ريما نوريل",
+      "specialty": "Brakes",
+      "specialty_ar": "المكابح",
+      "governorate": "Bethlehem",
+      "governorate_ar": "بيت لحم",
+      "dob": "06/04/1985",
+      "qualification": "FQ-6203",
+      "card_number": "SC-9004",
+      "issue": "11/04/2022",
+      "expiry": "13/04/2030"
+    }
+  },
+  {
+    "sample": "sample-05",
+    "file": "sample-05.jpg",
+    "split": "train",
+    "case": "matching",
+    "registration": {
+      "id": "AX-3648",
+      "name": "Lina Verdan",
+      "name_ar": "لينا فيردان",
+      "specialty": "Tires",
+      "specialty_ar": "الإطارات"
+    },
+    "document": {
+      "id": "AX-3648",
+      "name": "Lina Verdan",
+      "name_ar": "لينا فيردان",
+      "specialty": "Tires",
+      "specialty_ar": "الإطارات",
+      "governorate": "Jericho",
+      "governorate_ar": "أريحا",
+      "dob": "07/05/1986",
+      "qualification": "FQ-6204",
+      "card_number": "SC-9005",
+      "issue": "12/05/2022",
+      "expiry": "14/05/2030"
+    }
+  },
+  {
+    "sample": "sample-06",
+    "file": "sample-06.png",
+    "split": "train",
+    "case": "mismatching",
+    "registration": {
+      "id": "AX-7822",
+      "name": "Darin Selvar",
+      "name_ar": "دارين سيلفار",
+      "specialty": "Tires",
+      "specialty_ar": "الإطارات"
+    },
+    "document": {
+      "id": "BX-7822",
+      "name": "Darin Selvar",
+      "name_ar": "دارين سيلفار",
+      "specialty": "Tires",
+      "specialty_ar": "الإطارات",
+      "governorate": "Gaza",
+      "governorate_ar": "غزة",
+      "dob": "08/06/1987",
+      "qualification": "FQ-6205",
+      "card_number": "SC-9006",
+      "issue": "13/06/2022",
+      "expiry": "15/06/2030"
+    }
+  },
+  {
+    "sample": "sample-07",
+    "file": "sample-07.png",
+    "split": "train",
+    "case": "expired",
+    "registration": {
+      "id": "AX-6201",
+      "name": "Narin Brodel",
+      "name_ar": "نارين برودل",
+      "specialty": "Diesel Engines",
+      "specialty_ar": "محركات الديزل"
+    },
+    "document": {
+      "id": "AX-6201",
+      "name": "Narin Brodel",
+      "name_ar": "نارين برودل",
+      "specialty": "Diesel Engines",
+      "specialty_ar": "محركات الديزل",
+      "governorate": "Nablus",
+      "governorate_ar": "نابلس",
+      "dob": "09/07/1988",
+      "qualification": "FQ-6206",
+      "card_number": "SC-9007",
+      "issue": "14/07/2022",
+      "expiry": "16/07/2025"
+    }
+  },
+  {
+    "sample": "sample-08",
+    "file": "sample-08.jpg",
+    "split": "train",
+    "case": "unclear",
+    "registration": {
+      "id": "AX-8454",
+      "name": "Mira Salven",
+      "name_ar": "ميرا سالفين",
+      "specialty": "Diesel Engines",
+      "specialty_ar": "محركات الديزل"
+    },
+    "document": {
+      "id": "AX-8454",
+      "name": "Mira Salven",
+      "name_ar": "ميرا سالفين",
+      "specialty": "Diesel Engines",
+      "specialty_ar": "محركات الديزل",
+      "governorate": "Hebron",
+      "governorate_ar": "الخليل",
+      "dob": "10/08/1989",
+      "qualification": "FQ-6207",
+      "card_number": "SC-9008",
+      "issue": "15/08/2022",
+      "expiry": "17/08/2030"
+    }
+  },
+  {
+    "sample": "sample-09",
+    "file": "sample-09.png",
+    "split": "train",
+    "case": "matching",
+    "registration": {
+      "id": "AX-9803",
+      "name": "Sami Norven",
+      "name_ar": "سامي نورفين",
+      "specialty": "Petrol Engines",
+      "specialty_ar": "محركات البنزين"
+    },
+    "document": {
+      "id": "AX-9803",
+      "name": "Sami Norven",
+      "name_ar": "سامي نورفين",
+      "specialty": "Petrol Engines",
+      "specialty_ar": "محركات البنزين",
+      "governorate": "Jenin",
+      "governorate_ar": "جنين",
+      "dob": "11/09/1990",
+      "qualification": "FQ-6208",
+      "card_number": "SC-9009",
+      "issue": "16/09/2022",
+      "expiry": "18/09/2030"
+    }
+  },
+  {
+    "sample": "sample-10",
+    "file": "sample-10.png",
+    "split": "train",
+    "case": "mismatching",
+    "registration": {
+      "id": "AX-4939",
+      "name": "Nora Teldan",
+      "name_ar": "نورا تيلدان",
+      "specialty": "Petrol Engines",
+      "specialty_ar": "محركات البنزين"
+    },
+    "document": {
+      "id": "BX-4939",
+      "name": "Nora Teldan",
+      "name_ar": "نورا تيلدان",
+      "specialty": "Petrol Engines",
+      "specialty_ar": "محركات البنزين",
+      "governorate": "Bethlehem",
+      "governorate_ar": "بيت لحم",
+      "dob": "12/10/1991",
+      "qualification": "FQ-6209",
+      "card_number": "SC-9010",
+      "issue": "17/10/2022",
+      "expiry": "19/10/2030"
+    }
+  },
+  {
+    "sample": "sample-11",
+    "file": "sample-11.jpg",
+    "split": "train",
+    "case": "expired",
+    "registration": {
+      "id": "AX-6316",
+      "name": "Salim Verdor",
+      "name_ar": "سليم فيردور",
+      "specialty": "Brakes",
+      "specialty_ar": "المكابح"
+    },
+    "document": {
+      "id": "AX-6316",
+      "name": "Salim Verdor",
+      "name_ar": "سليم فيردور",
+      "specialty": "Brakes",
+      "specialty_ar": "المكابح",
+      "governorate": "Jericho",
+      "governorate_ar": "أريحا",
+      "dob": "13/11/1992",
+      "qualification": "FQ-6210",
+      "card_number": "SC-9011",
+      "issue": "18/01/2022",
+      "expiry": "20/01/2025"
+    }
+  },
+  {
+    "sample": "sample-12",
+    "file": "sample-12.png",
+    "split": "train",
+    "case": "unclear",
+    "registration": {
+      "id": "AX-9527",
+      "name": "Maya Belvar",
+      "name_ar": "مايا بيلفار",
+      "specialty": "Brakes",
+      "specialty_ar": "المكابح"
+    },
+    "document": {
+      "id": "AX-9527",
+      "name": "Maya Belvar",
+      "name_ar": "مايا بيلفار",
+      "specialty": "Brakes",
+      "specialty_ar": "المكابح",
+      "governorate": "Gaza",
+      "governorate_ar": "غزة",
+      "dob": "14/12/1993",
+      "qualification": "FQ-6211",
+      "card_number": "SC-9012",
+      "issue": "19/02/2022",
+      "expiry": "21/02/2030"
+    }
+  },
+  {
+    "sample": "sample-13",
+    "file": "sample-13.png",
+    "split": "test",
+    "case": "matching",
+    "registration": {
+      "id": "AX-2992",
+      "name": "Rami Dolven",
+      "name_ar": "رامي دولفين",
+      "specialty": "Tires",
+      "specialty_ar": "الإطارات"
+    },
+    "document": {
+      "id": "AX-2992",
+      "name": "Rami Dolven",
+      "name_ar": "رامي دولفين",
+      "specialty": "Tires",
+      "specialty_ar": "الإطارات",
+      "governorate": "Nablus",
+      "governorate_ar": "نابلس",
+      "dob": "15/01/1994",
+      "qualification": "FQ-6212",
+      "card_number": "SC-9013",
+      "issue": "20/03/2022",
+      "expiry": "22/03/2030"
+    }
+  },
+  {
+    "sample": "sample-14",
+    "file": "sample-14.jpg",
+    "split": "test",
+    "case": "mismatching",
+    "registration": {
+      "id": "AX-5754",
+      "name": "Dana Melvar",
+      "name_ar": "دانا ميلفار",
+      "specialty": "Tires",
+      "specialty_ar": "الإطارات"
+    },
+    "document": {
+      "id": "BX-5754",
+      "name": "Dana Melvar",
+      "name_ar": "دانا ميلفار",
+      "specialty": "Tires",
+      "specialty_ar": "الإطارات",
+      "governorate": "Hebron",
+      "governorate_ar": "الخليل",
+      "dob": "16/02/1995",
+      "qualification": "FQ-6213",
+      "card_number": "SC-9014",
+      "issue": "21/04/2022",
+      "expiry": "23/04/2030"
+    }
+  },
+  {
+    "sample": "sample-15",
+    "file": "sample-15.png",
+    "split": "test",
+    "case": "expired",
+    "registration": {
+      "id": "AX-9447",
+      "name": "Nabil Tarev",
+      "name_ar": "نبيل تاريف",
+      "specialty": "Diesel Engines",
+      "specialty_ar": "محركات الديزل"
+    },
+    "document": {
+      "id": "AX-9447",
+      "name": "Nabil Tarev",
+      "name_ar": "نبيل تاريف",
+      "specialty": "Diesel Engines",
+      "specialty_ar": "محركات الديزل",
+      "governorate": "Jenin",
+      "governorate_ar": "جنين",
+      "dob": "17/03/1996",
+      "qualification": "FQ-6214",
+      "card_number": "SC-9015",
+      "issue": "22/05/2022",
+      "expiry": "24/05/2025"
+    }
+  },
+  {
+    "sample": "sample-16",
+    "file": "sample-16.png",
+    "split": "test",
+    "case": "unclear",
+    "registration": {
+      "id": "AX-5963",
+      "name": "Lana Sorven",
+      "name_ar": "لانا سورفين",
+      "specialty": "Diesel Engines",
+      "specialty_ar": "محركات الديزل"
+    },
+    "document": {
+      "id": "AX-5963",
+      "name": "Lana Sorven",
+      "name_ar": "لانا سورفين",
+      "specialty": "Diesel Engines",
+      "specialty_ar": "محركات الديزل",
+      "governorate": "Bethlehem",
+      "governorate_ar": "بيت لحم",
+      "dob": "18/04/1997",
+      "qualification": "FQ-6215",
+      "card_number": "SC-9016",
+      "issue": "23/06/2022",
+      "expiry": "25/06/2030"
+    }
+  },
+  {
+    "sample": "sample-17",
+    "file": "sample-17.jpg",
+    "split": "test",
+    "case": "matching",
+    "registration": {
+      "id": "AX-6371",
+      "name": "Karim Eldor",
+      "name_ar": "كريم إلدور",
+      "specialty": "Petrol Engines",
+      "specialty_ar": "محركات البنزين"
+    },
+    "document": {
+      "id": "AX-6371",
+      "name": "Karim Eldor",
+      "name_ar": "كريم إلدور",
+      "specialty": "Petrol Engines",
+      "specialty_ar": "محركات البنزين",
+      "governorate": "Jericho",
+      "governorate_ar": "أريحا",
+      "dob": "19/05/1998",
+      "qualification": "FQ-6216",
+      "card_number": "SC-9017",
+      "issue": "08/07/2022",
+      "expiry": "10/07/2030"
+    }
+  },
+  {
+    "sample": "sample-18",
+    "file": "sample-18.png",
+    "split": "test",
+    "case": "mismatching",
+    "registration": {
+      "id": "AX-4342",
+      "name": "Nadia Telvan",
+      "name_ar": "ناديا تيلفان",
+      "specialty": "Petrol Engines",
+      "specialty_ar": "محركات البنزين"
+    },
+    "document": {
+      "id": "BX-4342",
+      "name": "Nadia Telvan",
+      "name_ar": "ناديا تيلفان",
+      "specialty": "Petrol Engines",
+      "specialty_ar": "محركات البنزين",
+      "governorate": "Gaza",
+      "governorate_ar": "غزة",
+      "dob": "20/06/1999",
+      "qualification": "FQ-6217",
+      "card_number": "SC-9018",
+      "issue": "09/08/2022",
+      "expiry": "11/08/2030"
+    }
+  },
+  {
+    "sample": "sample-19",
+    "file": "sample-19.png",
+    "split": "test",
+    "case": "expired",
+    "registration": {
+      "id": "AX-9555",
+      "name": "Amir Volen",
+      "name_ar": "أمير فولين",
+      "specialty": "Brakes",
+      "specialty_ar": "المكابح"
+    },
+    "document": {
+      "id": "AX-9555",
+      "name": "Amir Volen",
+      "name_ar": "أمير فولين",
+      "specialty": "Brakes",
+      "specialty_ar": "المكابح",
+      "governorate": "Nablus",
+      "governorate_ar": "نابلس",
+      "dob": "21/07/2000",
+      "qualification": "FQ-6218",
+      "card_number": "SC-9019",
+      "issue": "10/09/2022",
+      "expiry": "12/09/2025"
+    }
+  },
+  {
+    "sample": "sample-20",
+    "file": "sample-20.jpg",
+    "split": "test",
+    "case": "unclear",
+    "registration": {
+      "id": "AX-7303",
+      "name": "Sara Reldan",
+      "name_ar": "سارا ريلدان",
+      "specialty": "Brakes",
+      "specialty_ar": "المكابح"
+    },
+    "document": {
+      "id": "AX-7303",
+      "name": "Sara Reldan",
+      "name_ar": "سارا ريلدان",
+      "specialty": "Brakes",
+      "specialty_ar": "المكابح",
+      "governorate": "Hebron",
+      "governorate_ar": "الخليل",
+      "dob": "22/08/2001",
+      "qualification": "FQ-6219",
+      "card_number": "SC-9020",
+      "issue": "11/10/2022",
+      "expiry": "13/10/2030"
+    }
+  }
+]

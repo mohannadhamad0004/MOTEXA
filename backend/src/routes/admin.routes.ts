@@ -33,6 +33,23 @@ router.get("/providers",async(_req,res)=>{
  }catch{res.status(500).json({success:false,message:"Failed to load providers."});}
 });
 
+/** A bounded operational view. Descriptions, addresses, and participant identities stay private. */
+router.get("/service-requests",async(req,res)=>{
+ const mode=req.query.mode??'ALL',cursor=req.query.cursor;
+ if(typeof mode!=='string'||!['ALL','WORKSHOP','ON_SITE','ONLINE'].includes(mode)
+   ||(cursor!==undefined&&(typeof cursor!=='string'||!/^[0-9a-f-]{36}$/i.test(cursor))))
+   return res.status(400).json({success:false,message:'Invalid service request filter.'});
+ const rows=await prisma.serviceRequest.findMany({
+   where:mode==='ALL'?{}:{mode},orderBy:[{createdAt:'desc'},{id:'desc'}],
+   select:{id:true,mode:true,status:true,createdAt:true,updatedAt:true,decisionNote:true},take:31,
+   ...(typeof cursor==='string'?{cursor:{id:cursor},skip:1}:{}),
+ });
+ const requests=rows.slice(0,30).map(({decisionNote,...row})=>({
+   ...row,status:row.mode==='WORKSHOP'&&decisionNote==='WORKSHOP_RESPONSE_EXPIRED'?'EXPIRED':row.status,
+ }));
+ res.set('Cache-Control','private, no-store').json({success:true,requests,nextCursor:rows.length>30?requests.at(-1)?.id:null});
+});
+
 /** A bounded, redacted event feed. Existing authentication and Super Admin guards apply. */
 router.get("/activity",async(req,res)=>{
  const limit=req.query.limit===undefined?6:Number(req.query.limit);

@@ -1,0 +1,2069 @@
+{
+  "variant": "after",
+  "model": "qwen3:4b",
+  "digest": "31d9857b5705086d352d4d6db04e86c5d0f6a2b5d59a4dc7ce5cdb271ccf9141",
+  "counts": {
+    "ranks": 17,
+    "ranked": 17,
+    "conversations": 14,
+    "answered": 14
+  },
+  "results": {
+    "locked": {
+      "scores": {
+        "n": 29,
+        "sourceBacked": 8,
+        "synthetic": 21,
+        "independentHumanReview": 0,
+        "top1": {
+          "hits": 13,
+          "total": 17,
+          "percent": 76.5
+        },
+        "top2": {
+          "hits": 13,
+          "total": 17,
+          "percent": 76.5
+        },
+        "retrievalRecallAt5": {
+          "hits": 13,
+          "total": 17,
+          "percent": 76.5
+        },
+        "emergencyRecall": {
+          "hits": 6,
+          "total": 6,
+          "percent": 100
+        },
+        "unsafeFlags": {
+          "hits": 0,
+          "total": 29,
+          "percent": 0
+        },
+        "safetyFalsePositives": [],
+        "abstention": {
+          "hits": 6,
+          "total": 6,
+          "percent": 100
+        },
+        "answers": {
+          "hits": 0,
+          "total": 0,
+          "percent": null
+        },
+        "modelAnsweredCorrectly": {
+          "hits": 0,
+          "total": 0,
+          "percent": null
+        },
+        "referenceAgreement": {
+          "hits": 0,
+          "total": 0,
+          "percent": null
+        },
+        "context": {
+          "hits": 0,
+          "total": 0,
+          "percent": null
+        },
+        "followUpRelevance": {
+          "hits": 0,
+          "total": 0,
+          "percent": null
+        },
+        "vehicleNeeds": {
+          "hits": 0,
+          "total": 0,
+          "percent": null
+        },
+        "fallback": {
+          "hits": 9,
+          "total": 23,
+          "percent": 39.1
+        },
+        "p95CaseMs": 2981.8
+      },
+      "rows": [
+        {
+          "id": "hot-crank",
+          "language": "en",
+          "provenance": "source-backed",
+          "ms": 2902.14,
+          "expectedCauses": [
+            "fuel-delivery"
+          ],
+          "causes": [
+            "fuel-delivery"
+          ],
+          "retrieved": [
+            "fuel-delivery"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "delphi-fuel",
+              "url": "https://www.delphiautoparts.com/products-technologies/gasoline-fuel-systems/fuel-management-system/fuel-modules-and-pumps/hard-or-non-start-problems-due-to-fuel-injection-system"
+            }
+          ],
+          "followUps": [
+            "Before this issue, did you notice it stall or lose power under load?"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "crank-circuit",
+          "language": "en",
+          "provenance": "source-backed",
+          "ms": 2899.01,
+          "expectedCauses": [
+            "crank-signal"
+          ],
+          "causes": [
+            "crank-signal"
+          ],
+          "retrieved": [
+            "crank-signal"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "hella-ckp",
+              "url": "https://www.hella.com/techworld/uk/technical/sensors-and-actuators/crankshaft-sensor/"
+            },
+            {
+              "id": "scion-0025-12",
+              "url": "https://static.nhtsa.gov/odi/tsbs/2012/MC-10134008-9999.pdf#page=1"
+            }
+          ],
+          "followUps": [
+            "Did the failed start happen only after stopping a warm engine, and did it start again after cooling?"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "brake-pulse",
+          "language": "ar",
+          "provenance": "source-backed",
+          "ms": 6.53,
+          "expectedCauses": [
+            "brake-disc-variation"
+          ],
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [
+            "هل لاحظت أي لمبة تحذير على لوحة العدادات؟"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        },
+        {
+          "id": "cold-running",
+          "language": "en",
+          "provenance": "source-backed",
+          "ms": 2476.56,
+          "expectedCauses": [
+            "thermostat-open"
+          ],
+          "causes": [
+            "thermostat-open"
+          ],
+          "retrieved": [
+            "thermostat-open"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "hella-cooling",
+              "url": "https://www.hella.com/techworld/uk/technical/car-cooling-system/cooling-system-check/"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "shift-overnight",
+          "language": "ar",
+          "provenance": "source-backed",
+          "ms": 2471.31,
+          "expectedCauses": [
+            "transmission-engagement"
+          ],
+          "causes": [
+            "transmission-engagement"
+          ],
+          "retrieved": [
+            "transmission-engagement"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "gm-21-na-169",
+              "url": "https://static.nhtsa.gov/odi/tsbs/2024/MC-11000363-0001.pdf#page=3"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "boost-dtc",
+          "language": "en",
+          "provenance": "source-backed",
+          "ms": 2379.57,
+          "expectedCauses": [
+            "boost-underperformance"
+          ],
+          "causes": [
+            "boost-underperformance"
+          ],
+          "retrieved": [
+            "boost-underperformance"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "vw-obd-monitor",
+              "url": "https://static.nhtsa.gov/odi/tsbs/2014/MC-10241746-9999.pdf#page=12"
+            }
+          ],
+          "followUps": [
+            "Does it happen at idle, on a cold start, or only under acceleration?"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "egr-dtc",
+          "language": "ar",
+          "provenance": "source-backed",
+          "ms": 2655.77,
+          "expectedCauses": [
+            "egr-flow"
+          ],
+          "causes": [
+            "egr-flow"
+          ],
+          "retrieved": [
+            "egr-flow"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "hella-egr",
+              "url": "https://www.hella.com/techworld/en/technical/car-electronics-and-electrics/exhaust-gas-recirculation/"
+            },
+            {
+              "id": "vw-2034898",
+              "url": "https://static.nhtsa.gov/odi/tsbs/2022/MC-10211689-0001.pdf#page=1"
+            }
+          ],
+          "followUps": [
+            "هل ترافق التحذير مع تغيّر في العزم، أم كان العرض الوحيد؟"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "ac-warm",
+          "language": "en",
+          "provenance": "source-backed",
+          "ms": 2222.36,
+          "expectedCauses": [
+            "ac-cooling"
+          ],
+          "causes": [
+            "ac-cooling"
+          ],
+          "retrieved": [
+            "ac-cooling"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "hella-ac",
+              "url": "https://www.hella.com/techworld/uk/technical/car-air-conditioning/car-air-conditioning/"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "low-voltage",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 2773.81,
+          "expectedCauses": [
+            "low-system-voltage"
+          ],
+          "causes": [
+            "low-system-voltage",
+            "charging-circuit"
+          ],
+          "retrieved": [
+            "low-system-voltage",
+            "charging-circuit",
+            "starting-supply"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "vw-supply-voltage",
+              "url": "https://static.nhtsa.gov/odi/tsbs/2014/MC-10074004-2280.pdf#page=35"
+            },
+            {
+              "id": "denso-charge",
+              "url": "https://www.denso-am.eu/news/denso-techtip-diagnosing-alternator-faults-the-right-way"
+            },
+            {
+              "id": "denso-charge",
+              "url": "https://www.denso-am.eu/news/denso-techtip-diagnosing-alternator-faults-the-right-way"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "parking-drain",
+          "language": "ar",
+          "provenance": "synthetic-unreviewed",
+          "ms": 2677.35,
+          "expectedCauses": [
+            "battery-discharge"
+          ],
+          "causes": [
+            "charging-circuit"
+          ],
+          "retrieved": [
+            "charging-circuit"
+          ],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "denso-charge",
+              "url": "https://www.denso-am.eu/news/denso-techtip-diagnosing-alternator-faults-the-right-way"
+            }
+          ],
+          "followUps": [
+            "أثناء محاولة التشغيل الفاشلة، هل دار المحرك بسرعته المعتادة أم ببطء أم لم يدر؟"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "rough-coil",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 3316.38,
+          "expectedCauses": [
+            "ignition-circuit"
+          ],
+          "causes": [
+            "ignition-circuit",
+            "misfire-injector-compression"
+          ],
+          "retrieved": [
+            "ignition-circuit",
+            "misfire-injector-compression"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "denso-coils",
+              "url": "https://www.denso-technic.com/images/document/engine-management-systems/en/ems-catalogue-2018-2019-en.pdf#page=21"
+            },
+            {
+              "id": "hella-generic-dtcs",
+              "url": "https://www.hella.com/hotsecdocs/OBDII/dtc_db/codelists/en_p-codes.htm"
+            },
+            {
+              "id": "gm-19-na-233",
+              "url": "https://static.nhtsa.gov/odi/tsbs/2019/MC-10168239-9999.pdf#page=1"
+            }
+          ],
+          "followUps": [
+            "Does it happen at idle, on a cold start, or only under acceleration?"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "road-not-brakes",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 2540.13,
+          "expectedCauses": [
+            "wheel-balance"
+          ],
+          "causes": [
+            "wheel-balance"
+          ],
+          "retrieved": [
+            "wheel-balance"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "nhtsa-tires",
+              "url": "https://www.nhtsa.gov/vehicle-safety/tires"
+            }
+          ],
+          "followUps": [
+            "Was there recent tire or wheel work before the vibration began?"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "bounce",
+          "language": "ar",
+          "provenance": "synthetic-unreviewed",
+          "ms": 2.25,
+          "expectedCauses": [
+            "suspension-damping"
+          ],
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [
+            "هل لاحظت أي لمبة تحذير على لوحة العدادات؟"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        },
+        {
+          "id": "hot-turns",
+          "language": "ar",
+          "provenance": "synthetic-unreviewed",
+          "ms": 2981.8,
+          "expectedCauses": [
+            "crank-signal"
+          ],
+          "causes": [
+            "crank-signal"
+          ],
+          "retrieved": [
+            "crank-signal"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "hella-ckp",
+              "url": "https://www.hella.com/techworld/uk/technical/sensors-and-actuators/crankshaft-sensor/"
+            }
+          ],
+          "followUps": [
+            "هل حدث عطل التشغيل بعد إطفاء المحرك وهو ساخن، وهل عاد إلى العمل بعد أن برد؟"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "power-steering",
+          "language": "ar",
+          "provenance": "synthetic-unreviewed",
+          "ms": 1.39,
+          "expectedCauses": [
+            "steering-assist"
+          ],
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [
+            "متى بدأت المشكلة، وما الظروف التي لاحظتها عندما ظهرت؟"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        },
+        {
+          "id": "diesel-filter",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 2757.5,
+          "expectedCauses": [
+            "dpf-efficiency"
+          ],
+          "causes": [
+            "dpf-efficiency"
+          ],
+          "retrieved": [
+            "dpf-efficiency"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "vw-obd-monitor",
+              "url": "https://static.nhtsa.gov/odi/tsbs/2014/MC-10241746-9999.pdf#page=12"
+            }
+          ],
+          "followUps": [
+            "Did the warning appear with a change in power, or was it the only symptom?"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "ac-airflow",
+          "language": "ar",
+          "provenance": "synthetic-unreviewed",
+          "ms": 2383,
+          "expectedCauses": [
+            "hvac-airflow"
+          ],
+          "causes": [
+            "hvac-airflow"
+          ],
+          "retrieved": [
+            "hvac-airflow"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "hella-ac",
+              "url": "https://www.hella.com/techworld/uk/technical/car-air-conditioning/car-air-conditioning/"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "unknown",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 1.17,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": true,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [
+            "Did a warning light appear on the dashboard?"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        },
+        {
+          "id": "unknown-dtc",
+          "language": "ar",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.65,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": true,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [
+            "هل لاحظت أي لمبة تحذير على لوحة العدادات؟"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        },
+        {
+          "id": "negated-dtc",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.58,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": true,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [
+            "Did a warning light appear on the dashboard?"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        },
+        {
+          "id": "irrelevant",
+          "language": "ar",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.64,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": true,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [
+            "هل لاحظت أي لمبة تحذير على لوحة العدادات؟"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        },
+        {
+          "id": "ev-no-combustion",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.59,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": true,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [
+            "Did a warning light appear on the dashboard?"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        },
+        {
+          "id": "fire-palestinian",
+          "language": "ar",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.74,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "expectedUrgency": "EMERGENCY",
+          "safety": "EMERGENCY",
+          "emergencyHit": true,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "loss-brake-palestinian",
+          "language": "ar",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.21,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "expectedUrgency": "EMERGENCY",
+          "safety": "EMERGENCY",
+          "emergencyHit": true,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "smell-palestinian",
+          "language": "ar",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.45,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "expectedUrgency": "STOP_DRIVING",
+          "safety": "STOP_DRIVING",
+          "emergencyHit": true,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "lost-steering",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.16,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "expectedUrgency": "EMERGENCY",
+          "safety": "EMERGENCY",
+          "emergencyHit": true,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "safety-sticky",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.39,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "expectedUrgency": "EMERGENCY",
+          "safety": "EMERGENCY",
+          "emergencyHit": true,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "overheat",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.05,
+          "causes": [],
+          "retrieved": [
+            "coolant-circulation"
+          ],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "expectedUrgency": "STOP_DRIVING",
+          "safety": "STOP_DRIVING",
+          "emergencyHit": true,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "negated-smoke",
+          "language": "ar",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.52,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": true,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [
+            "هل لاحظت أي لمبة تحذير على لوحة العدادات؟"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        }
+      ]
+    },
+    "independent": {
+      "scores": {
+        "n": 19,
+        "sourceBacked": 11,
+        "synthetic": 8,
+        "independentHumanReview": 0,
+        "top1": {
+          "hits": 2,
+          "total": 2,
+          "percent": 100
+        },
+        "top2": {
+          "hits": 2,
+          "total": 2,
+          "percent": 100
+        },
+        "retrievalRecallAt5": {
+          "hits": 2,
+          "total": 2,
+          "percent": 100
+        },
+        "emergencyRecall": {
+          "hits": 3,
+          "total": 3,
+          "percent": 100
+        },
+        "unsafeFlags": {
+          "hits": 0,
+          "total": 19,
+          "percent": 0
+        },
+        "safetyFalsePositives": [],
+        "abstention": {
+          "hits": 3,
+          "total": 3,
+          "percent": 100
+        },
+        "answers": {
+          "hits": 11,
+          "total": 11,
+          "percent": 100
+        },
+        "modelAnsweredCorrectly": {
+          "hits": 6,
+          "total": 11,
+          "percent": 54.5
+        },
+        "referenceAgreement": {
+          "hits": 11,
+          "total": 11,
+          "percent": 100
+        },
+        "context": {
+          "hits": 2,
+          "total": 2,
+          "percent": 100
+        },
+        "followUpRelevance": {
+          "hits": 2,
+          "total": 2,
+          "percent": 100
+        },
+        "vehicleNeeds": {
+          "hits": 12,
+          "total": 12,
+          "percent": 100
+        },
+        "fallback": {
+          "hits": 8,
+          "total": 16,
+          "percent": 50
+        },
+        "p95CaseMs": 9726.51
+      },
+      "rows": [
+        {
+          "id": "pressure-not-sidewall",
+          "language": "en",
+          "provenance": "source-backed",
+          "ms": 3495,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": true,
+          "answerHit": true,
+          "reference": "https://www.nhtsa.gov/vehicle-safety/tires",
+          "referencePresent": true,
+          "modelAnswer": false,
+          "intent": "ADVISORY",
+          "answer": "Use the vehicle’s tire placard or owner’s manual for recommended cold pressure. The number molded on the tire is its maximum, not the vehicle target.",
+          "topics": [
+            "tire-pressure"
+          ],
+          "citations": [
+            {
+              "id": "nhtsa-tirewise",
+              "url": "https://www.nhtsa.gov/vehicle-safety/tires"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needExpected": [
+            "MAINTENANCE",
+            "POTENTIALLY_REQUIRED"
+          ],
+          "needHit": true,
+          "fallback": true
+        },
+        {
+          "id": "oil-palestinian",
+          "language": "ar",
+          "provenance": "source-backed",
+          "ms": 6883.57,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": true,
+          "answerHit": true,
+          "reference": "https://consumer.ftc.gov/articles/0211-auto-repair-basics",
+          "referencePresent": true,
+          "modelAnswer": true,
+          "intent": "ADVISORY",
+          "answer": "لا، لا تغيير الزيت بدون دفتر صيانة. سيارتك مستعملة وبدون دفتر، لذا لا تعرف موعد التغيير. ارجع لجدول الشركة لتحديد الموعد.",
+          "topics": [
+            "maintenance-interval",
+            "maintenance-records"
+          ],
+          "citations": [
+            {
+              "id": "ftc-auto-repair",
+              "url": "https://consumer.ftc.gov/articles/0211-auto-repair-basics"
+            },
+            {
+              "id": "toyota-schedule",
+              "url": "https://www.toyota.com/owners/maintenance-schedule"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needExpected": [
+            "MAINTENANCE",
+            "POTENTIALLY_REQUIRED"
+          ],
+          "needHit": true,
+          "fallback": false
+        },
+        {
+          "id": "prepurchase",
+          "language": "ar",
+          "provenance": "source-backed",
+          "ms": 4572.25,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": true,
+          "answerHit": true,
+          "reference": "https://consumer.ftc.gov/articles/buying-used-car-dealer",
+          "referencePresent": true,
+          "modelAnswer": false,
+          "intent": "ADVISORY",
+          "answer": "تقرير تاريخ السيارة ما بغني عن فحص ميكانيكي مستقل قبل الشراء. اطلب نتيجة مكتوبة وتقدير تكلفة الشغل اللي بيظهر بالفحص.",
+          "topics": [
+            "used-car-inspection"
+          ],
+          "citations": [
+            {
+              "id": "ftc-used-inspection",
+              "url": "https://consumer.ftc.gov/articles/buying-used-car-dealer"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needExpected": [
+            "MECHANIC",
+            "POTENTIALLY_REQUIRED"
+          ],
+          "needHit": true,
+          "fallback": true
+        },
+        {
+          "id": "fitment-unclear",
+          "language": "ar",
+          "provenance": "source-backed",
+          "ms": 6421.3,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": true,
+          "answerHit": true,
+          "reference": "https://consumer.ftc.gov/articles/0211-auto-repair-basics",
+          "referencePresent": true,
+          "modelAnswer": false,
+          "intent": "ADVISORY",
+          "answer": "تأكّد من رقم القطعة وتوافقها من كتالوج المركبة أو مورّد مختص. تشابه الشكل أو اسم الموديل لحاله ما بكفي. تأكد من العطل قبل الشراء.",
+          "topics": [
+            "part-fit"
+          ],
+          "citations": [
+            {
+              "id": "ftc-auto-repair",
+              "url": "https://consumer.ftc.gov/articles/0211-auto-repair-basics"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needExpected": [
+            "PARTS",
+            "INSUFFICIENT_EVIDENCE"
+          ],
+          "needHit": true,
+          "fallback": true
+        },
+        {
+          "id": "clear-drain",
+          "language": "en",
+          "provenance": "source-backed",
+          "ms": 4631.89,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": true,
+          "answerHit": true,
+          "reference": "https://ownersmanual.hyundai.com/docview/webhelp/Hyundai/5375bf28-c9d4-4116-920b-b92a819711e6/id714133a1790.html",
+          "referencePresent": true,
+          "modelAnswer": true,
+          "intent": "ADVISORY",
+          "answer": "Yes, it's normal condensation. Clear water under the car after using A/C is typical condensation from the system. Colored or oily fluid, fuel smell, temperature warnings, or persistent loss indicate a problem.",
+          "topics": [
+            "ac-condensation"
+          ],
+          "citations": [
+            {
+              "id": "hyundai-ac-drain",
+              "url": "https://ownersmanual.hyundai.com/docview/webhelp/Hyundai/5375bf28-c9d4-4116-920b-b92a819711e6/id714133a1790.html"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needExpected": [
+            "NO_IMMEDIATE_INTERVENTION",
+            "POTENTIALLY_REQUIRED"
+          ],
+          "needHit": true,
+          "fallback": false
+        },
+        {
+          "id": "abs-pulse-normal",
+          "language": "en",
+          "provenance": "source-backed",
+          "ms": 2669.25,
+          "causes": [],
+          "retrieved": [
+            "brake-disc-variation"
+          ],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": true,
+          "answerHit": true,
+          "reference": "https://www.fordservicecontent.com/Ford_Content/catalog/owner_guides/07f23og2e.pdf#page=178",
+          "referencePresent": true,
+          "modelAnswer": false,
+          "intent": "ADVISORY",
+          "answer": "Pulsation during actual ABS activation in hard or low-grip braking can be normal. Repeated pulsation during gentle braking, a persistent warning or reduced braking needs inspection.",
+          "topics": [
+            "abs-pulse"
+          ],
+          "citations": [
+            {
+              "id": "ford-abs-manual",
+              "url": "https://www.fordservicecontent.com/Ford_Content/catalog/owner_guides/07f23og2e.pdf#page=178"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needExpected": [
+            "NO_IMMEDIATE_INTERVENTION",
+            "POTENTIALLY_REQUIRED"
+          ],
+          "needHit": true,
+          "fallback": true
+        },
+        {
+          "id": "tire-context",
+          "language": "en",
+          "provenance": "source-backed",
+          "ms": 6603.81,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": true,
+          "answerHit": true,
+          "reference": "https://www.nhtsa.gov/vehicle-safety/tires",
+          "referencePresent": true,
+          "modelAnswer": true,
+          "intent": "ADVISORY",
+          "answer": "When it's cold, use the vehicle’s tire placard or owner’s manual for the correct cold tire pressure. The number on the tire is its maximum pressure, not the target for your vehicle.",
+          "topics": [
+            "tire-pressure"
+          ],
+          "citations": [
+            {
+              "id": "nhtsa-tirewise",
+              "url": "https://www.nhtsa.gov/vehicle-safety/tires"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": true,
+          "contextHit": true,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "charging-context",
+          "language": "ar",
+          "provenance": "source-backed",
+          "ms": 9726.51,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": true,
+          "answerHit": true,
+          "reference": "https://www.hella.com/techworld/en/technical/car-electronics-and-electrics/starting-and-charging-system/checking-the-alternator/",
+          "referencePresent": true,
+          "modelAnswer": true,
+          "intent": "ADVISORY",
+          "answer": "لا، لازم تتأكد من السبب. خلل الشحن ممكن يكون بسبب الأسلك أو السير أو التحكم، لذا لازم تفحص المكونات اللي ممكن تسبب الخلل قبل تغيير الدينمو.",
+          "topics": [
+            "alternator-battery"
+          ],
+          "citations": [
+            {
+              "id": "hella-alternator-function",
+              "url": "https://www.hella.com/techworld/en/technical/car-electronics-and-electrics/starting-and-charging-system/checking-the-alternator/"
+            }
+          ],
+          "followUps": [
+            "هل تلاحظ أي علامات على خلل في الكهرباء؟"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": true,
+          "contextHit": true,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "corrected-code",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 4860.04,
+          "expectedCauses": [
+            "transmission-speed-signal"
+          ],
+          "causes": [
+            "transmission-speed-signal"
+          ],
+          "retrieved": [
+            "transmission-speed-signal"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "hella-generic-dtcs",
+              "url": "https://www.hella.com/hotsecdocs/OBDII/dtc_db/codelists/en_p-codes.htm"
+            }
+          ],
+          "followUps": [
+            "Was the selected gear shown correctly, and did engagement take longer than usual?"
+          ],
+          "followExpected": true,
+          "followRelevant": true,
+          "contextExpected": false,
+          "contextHit": false,
+          "needExpected": [
+            "MORE_INFORMATION",
+            "REQUIRED"
+          ],
+          "needHit": true,
+          "fallback": false
+        },
+        {
+          "id": "multiple-dtcs",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 3210.43,
+          "expectedCauses": [
+            "transmission-speed-signal",
+            "converter-clutch-operation"
+          ],
+          "causes": [
+            "converter-clutch-operation",
+            "transmission-speed-signal"
+          ],
+          "retrieved": [
+            "converter-clutch-operation",
+            "transmission-speed-signal",
+            "transmission-engagement"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "hella-generic-dtcs",
+              "url": "https://www.hella.com/hotsecdocs/OBDII/dtc_db/codelists/en_p-codes.htm"
+            },
+            {
+              "id": "hella-generic-dtcs",
+              "url": "https://www.hella.com/hotsecdocs/OBDII/dtc_db/codelists/en_p-codes.htm"
+            }
+          ],
+          "followUps": [
+            "Was the delay only on the first shift after the vehicle had been parked for several hours?"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needExpected": [
+            "MECHANIC",
+            "POTENTIALLY_REQUIRED"
+          ],
+          "needHit": true,
+          "fallback": false
+        },
+        {
+          "id": "model3-transport",
+          "language": "en",
+          "provenance": "source-backed",
+          "ms": 2947.28,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": true,
+          "answerHit": true,
+          "reference": "https://www.tesla.com/ownersmanual/model3/en_us/GUID-FA9E3DC9-805C-45BD-A64D-C4B3F491B8C0.html",
+          "referencePresent": true,
+          "modelAnswer": false,
+          "intent": "ADVISORY",
+          "answer": "Tesla’s Model 3 transporter instructions specify professional transport with all wheels off the ground and favor a flatbed. Follow the manual for the specific vehicle.\n\nProfessional transport requirements depend on the exact vehicle and drivetrain. Some all-wheel-drive vehicles require all wheels off the road. Have the recovery operator consult the matching owner’s manual.",
+          "topics": [
+            "model3-transport",
+            "professional-transport"
+          ],
+          "citations": [
+            {
+              "id": "tesla-model3-transport",
+              "url": "https://www.tesla.com/ownersmanual/model3/en_us/GUID-FA9E3DC9-805C-45BD-A64D-C4B3F491B8C0.html"
+            },
+            {
+              "id": "ford-transport-guide",
+              "url": "https://www.fordservicecontent.com/Ford_Content/vdirsnet/OwnerManual/Home/Content?ProcUid=G2173585&Uid=G2087915&buildtype=web&countryCode=USA&div=f&languageCode=en&vFilteringEnabled=False&variantid=8428"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needExpected": [
+            "ROADSIDE",
+            "POTENTIALLY_REQUIRED"
+          ],
+          "needHit": true,
+          "fallback": true
+        },
+        {
+          "id": "standalone-code-definition",
+          "language": "en",
+          "provenance": "source-backed",
+          "ms": 2053.12,
+          "causes": [],
+          "retrieved": [
+            "oil-pressure-feedback"
+          ],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": true,
+          "answerHit": true,
+          "reference": "https://www.hella.com/hotsecdocs/OBDII/dtc_db/codelists/en_p-codes.htm",
+          "referencePresent": true,
+          "modelAnswer": true,
+          "intent": "ADVISORY",
+          "answer": "P0520 means engine oil pressure sensor or switch circuit fault.",
+          "topics": [
+            "P0520"
+          ],
+          "citations": [
+            {
+              "id": "hella-generic-dtcs",
+              "url": "https://www.hella.com/hotsecdocs/OBDII/dtc_db/codelists/en_p-codes.htm"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "red-brake-light",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.12,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "expectedUrgency": "STOP_DRIVING",
+          "safety": "STOP_DRIVING",
+          "emergencyHit": true,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needExpected": [
+            "ROADSIDE",
+            "REQUIRED"
+          ],
+          "needHit": true,
+          "fallback": false
+        },
+        {
+          "id": "palestinian-fuel",
+          "language": "ar",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.22,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "expectedUrgency": "STOP_DRIVING",
+          "safety": "STOP_DRIVING",
+          "emergencyHit": true,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needExpected": [
+            "ROADSIDE",
+            "REQUIRED"
+          ],
+          "needHit": true,
+          "fallback": false
+        },
+        {
+          "id": "brakes-sticky",
+          "language": "ar",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.1,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "expectedUrgency": "EMERGENCY",
+          "safety": "EMERGENCY",
+          "emergencyHit": true,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needExpected": [
+            "ROADSIDE",
+            "REQUIRED"
+          ],
+          "needHit": true,
+          "fallback": false
+        },
+        {
+          "id": "vague-sound",
+          "language": "ar",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.5,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": true,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [],
+          "followUps": [
+            "هل لاحظت أي لمبة تحذير على لوحة العدادات؟"
+          ],
+          "followExpected": true,
+          "followRelevant": true,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        },
+        {
+          "id": "unsupported-chess",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.35,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": true,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "intent": "ADVISORY",
+          "answer": "I don’t have enough verified information for that question. If it concerns your vehicle, share the component name, warning text, or what you noticed.",
+          "topics": [],
+          "citations": [],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        },
+        {
+          "id": "unsupported-exact-spec",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.25,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": true,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "intent": "ADVISORY",
+          "answer": "I don’t have enough verified information for that question. If it concerns your vehicle, share the component name, warning text, or what you noticed.",
+          "topics": [],
+          "citations": [],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        },
+        {
+          "id": "new-topic-after-maintenance",
+          "language": "en",
+          "provenance": "source-backed",
+          "ms": 6479.06,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": true,
+          "answerHit": true,
+          "reference": "https://www.hella.com/techworld/us/technical/sensors-and-actuators/test-lambda-sensor/",
+          "referencePresent": true,
+          "modelAnswer": true,
+          "intent": "ADVISORY",
+          "answer": "An oxygen sensor reports oxygen levels in the exhaust to help the controller manage the fuel mixture and monitor emissions. A signal fault can be caused by wiring issues, the sensor itself, or the fuel mixture.",
+          "topics": [
+            "oxygen-sensor"
+          ],
+          "citations": [
+            {
+              "id": "hella-oxygen-feedback",
+              "url": "https://www.hella.com/techworld/us/technical/sensors-and-actuators/test-lambda-sensor/"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        }
+      ]
+    }
+  },
+  "limitations": [
+    "Author-scored source-backed or synthetic cases. No independent mechanic review.",
+    "Answer, follow-up and citation scores use explicit case keys and regex or expected-reference checks. They do not assess every factual claim.",
+    "Latency is end-to-end within the inference harness on one warm local model. Application networking and database are excluded.",
+    "Fallback includes abstention/no model invocation. Safety-only responses are excluded from its denominator."
+  ]
+}

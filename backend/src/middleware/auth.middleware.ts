@@ -74,6 +74,17 @@ export async function requireAuth(
       return;
     }
 
+    if (payload.sid !== undefined) {
+      const session = typeof payload.sid === 'string' && await prisma.authSession.findFirst({
+        where: {id: payload.sid, userId: user.id, sessionVersion: user.sessionVersion, expiresAt: {gt: new Date()}},
+        select: {id: true},
+      });
+      if (!session) {
+        res.status(401).json({success: false, message: 'Session expired. Sign in again.'});
+        return;
+      }
+    }
+
     // نخزن المستخدم الذي تم التحقق منه داخل الطلب
     res.locals.authUser = user;
 

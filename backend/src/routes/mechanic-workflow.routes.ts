@@ -4,6 +4,7 @@ import { Router, type Response } from "express";
 import { prisma } from "../prisma.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
+import { advanceAcademicApproval } from "../services/mechanic-academic-verification.js";
 import {
   fail,
   MechanicError,
@@ -564,6 +565,7 @@ router.post("/tests/:id/review", async (req, res) => {
       "TEST_REVIEWED",
       `${assessment}: ${notes}`,
     );
+    await advanceAcademicApproval(tx, p.id);
   });
   res.json({ success: true });
 });
@@ -620,6 +622,7 @@ router.post("/applications/:userId/reviews", async (req, res) => {
       "DOCUMENT_REVIEWED",
       `${d.kind}: ${req.body.reviewed === true ? "reviewed" : "pending review"}`,
     );
+    if (req.body.reviewed === true) await advanceAcademicApproval(tx, p.id);
   });
   res.json({ success: true });
 });
@@ -631,12 +634,12 @@ router.get("/applications/:userId/messages", async (req, res) => {
   if (
     before &&
     !(await prisma.mechanicMessage.findFirst({
-      where: { id: before, profileId: p.id },
+      where: { id: before, profileId: p.id, serviceRequestId: null },
     }))
   )
     fail(400, "Invalid conversation cursor.");
   const rows = await prisma.mechanicMessage.findMany({
-    where: { profileId: p.id },
+    where: { profileId: p.id, serviceRequestId: null },
     include: { sender: { select: { id: true, fullName: true, role: true } } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 101,
@@ -657,6 +660,7 @@ router.post("/applications/:userId/messages", async (req, res) => {
     const recent = await tx.mechanicMessage.count({
       where: {
         profileId: p.id,
+        serviceRequestId: null,
         senderId: res.locals.authUser.id,
         createdAt: { gte: new Date(Date.now() - 60000) },
       },

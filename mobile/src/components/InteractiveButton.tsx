@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Animated,
   Platform,
@@ -20,8 +20,8 @@ export default function InteractiveButton({
   ...props
 }: TouchableOpacityProps) {
   const [focused, setFocused] = useState(false),
-    reduced = useReducedMotion(),
-    highlight = useRef(new Animated.Value(0)).current;
+    reduced = useReducedMotion();
+  const [highlight] = useState(() => new Animated.Value(0));
   useEffect(() => () => highlight.stopAnimation(), [highlight]);
   const feedback = (pressed: boolean) => {
     highlight.stopAnimation();

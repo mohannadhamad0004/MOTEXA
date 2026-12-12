@@ -45,15 +45,51 @@ const roles: Record<string, [string, string]> = {
 const subscribeToHydration = () => () => {};
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
-const REMEMBER_EMAIL_KEY='motexa_remembered_email';
-async function readRememberedEmail(){
- try{return Platform.OS==='web'?(typeof localStorage==='undefined'?null:localStorage.getItem(REMEMBER_EMAIL_KEY)):await SecureStore.getItemAsync(REMEMBER_EMAIL_KEY);}catch{return null;}
+const LEGACY_EMAIL_KEY = 'motexa_remembered_email';
+const SAVED_EMAIL_LIMIT = 5;
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const savedEmailKey = (role: string) => 'motexa_remembered_emails.' + (role || 'default');
+
+async function readEmailPreference(key: string) {
+  if (Platform.OS !== 'web') return SecureStore.getItemAsync(key);
+  return typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
 }
-async function rememberEmail(value:string|null){
- if(Platform.OS==='web'){if(typeof localStorage!=='undefined'){if(value)localStorage.setItem(REMEMBER_EMAIL_KEY,value);else localStorage.removeItem(REMEMBER_EMAIL_KEY);}return;}
- if(value)await SecureStore.setItemAsync(REMEMBER_EMAIL_KEY,value);else await SecureStore.deleteItemAsync(REMEMBER_EMAIL_KEY);
+
+async function readRememberedEmails(role: string): Promise<string[]> {
+  try {
+    const stored = await readEmailPreference(savedEmailKey(role));
+    if (stored) {
+      const emails: unknown = JSON.parse(stored);
+      return Array.isArray(emails)
+        ? emails.filter((value): value is string => typeof value === 'string' && emailPattern.test(value)).slice(0, SAVED_EMAIL_LIMIT)
+        : [];
+    }
+    const legacy = !role ? await readEmailPreference(LEGACY_EMAIL_KEY) : null;
+    return legacy && emailPattern.test(legacy) ? [legacy] : [];
+  } catch {
+    return [];
+  }
 }
-export default function LoginScreen() {
+
+async function saveEmailPreference(role: string, email: string | null) {
+  const key = savedEmailKey(role);
+  const previous = email ? await readRememberedEmails(role) : [];
+  const emails = email ? [email, ...previous.filter(value => value !== email)].slice(0, SAVED_EMAIL_LIMIT) : [];
+  const value = JSON.stringify(emails);
+  if (Platform.OS === 'web') {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
+  } else {
+    await SecureStore.setItemAsync(key, value);
+  }
+}
+
+export default function LoginRoute() {
+  const {selectedRole, registered} = useLocalSearchParams<{selectedRole?: string; registered?: string}>();
+  const role = typeof selectedRole === 'string' && Object.hasOwn(roles, selectedRole) ? selectedRole : '';
+  return <LoginScreen key={role} role={role} registered={registered}/>;
+}
+
+function LoginScreen({role, registered}: {role: string; registered?: string}) {
 
   const [greetingFontsReady] = useFonts({MotexaGreeting:require('../../../assets/fonts/GreatVibes-Regular.ttf'),MotexaGreetingArabic:require('../../../assets/fonts/Tajawal-Medium.ttf')});
   const s = useAppearanceStyles(baseStyles);
@@ -61,18 +97,46 @@ export default function LoginScreen() {
 
   const [focusedField,setFocusedField]=useState<"email"|"password"|null>(null);
   const { dark } = useAppearance();
-  const { selectedRole,registered } = useLocalSearchParams<{
-    selectedRole?: string;
-    registered?: string;
-  }>();
-
   const { isArabic: ar } = useLanguage();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [remember,setRemember]=useState(false);
-  const emailTouched=useRef(false),rememberTouched=useRef(false),passwordInput=useRef<NativeTextInput>(null);
-  useEffect(()=>{let active=true;void readRememberedEmail().then(saved=>{if(active&&saved&&!emailTouched.current&&!rememberTouched.current){setEmail(saved);setRemember(true);}});return()=>{active=false;};},[]);
+  const [remember, setRemember] = useState(false);
+  const [savedEmails, setSavedEmails] = useState<string[]>([]);
+  const [showSaved, setShowSaved] = useState(false);
+  const emailTouched = useRef(false), rememberTouched = useRef(false), passwordInput = useRef<NativeTextInput>(null);
+
+  useEffect(() => {
+    let active = true;
+    void readRememberedEmails(role).then(saved => {
+      if (!active || rememberTouched.current) return;
+      setSavedEmails(saved);
+      if (saved.length) {
+        setRemember(true);
+        if (!emailTouched.current) setEmail(saved[0]);
+      }
+    });
+    return () => { active = false; };
+  }, [role]);
+
+  function selectSavedEmail(saved: string) {
+    emailTouched.current = true;
+    setEmail(saved);
+    setPassword('');
+    setShowPassword(false);
+    setShowSaved(false);
+    passwordInput.current?.focus();
+  }
+
+  function toggleRemember() {
+    rememberTouched.current = true;
+    setRemember(!remember);
+    if (remember) {
+      setSavedEmails([]);
+      setShowSaved(false);
+      void saveEmailPreference(role, null).catch(() => {});
+    }
+  }
   const [loading, setLoading] = useState(false);
   const [dialog, setDialog] = useState({
     visible: false,
@@ -81,9 +145,6 @@ export default function LoginScreen() {
   });
 
   const t = (en: string, arabic: string) => ar ? arabic : en;
-  const role = typeof selectedRole === "string"
-    ? selectedRole
-    : "";
   const canCreateAccount=role===''||['customer','mechanic','parts','towing'].includes(role);
   const displayReady = useSyncExternalStore(subscribeToHydration, clientSnapshot, serverSnapshot);
   const roleTitle = roles[displayReady ? role : ""] || ["Welcome Back", "مرحبًا بعودتك"];
@@ -99,7 +160,7 @@ export default function LoginScreen() {
   const signIn = async () => {
     const normalizedEmail = email.trim().toLowerCase();
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    if (!emailPattern.test(normalizedEmail)) {
       error(t("Enter a valid email address.", "أدخل بريدًا إلكترونيًا صحيحًا."));
       return;
     }
@@ -125,6 +186,7 @@ const response = await fetch(
     body: JSON.stringify({
       email: normalizedEmail,
       password,
+      renewableSession: Platform.OS !== 'web' && (__DEV__ || API_BASE.startsWith('https://')),
     }),
   }
 );
@@ -196,12 +258,15 @@ if(user.role==="CUSTOMER"){destination="/customer";} else if(user.role==="MECHAN
 
           console.log("LOGIN SUCCESS:", user.role, destination);
 
-      await SecureStore.setItemAsync("motexa_access_token", token);
-      try{await rememberEmail(remember?normalizedEmail:null);}catch{console.warn('Sign-in preference could not be saved.');}
+      await SecureStore.saveSignIn(token, data);
+      try { await saveEmailPreference(role, remember ? normalizedEmail : null); }
+      catch { console.warn('Sign-in preference could not be saved.'); }
 
       console.log("TOKEN SAVED - NAVIGATING TO:", destination);
 
-      router.replace(destination as Href);
+      router.replace(destination === "/customer"
+        ? { pathname: "/customer", params: { ownerEntry: "home" } }
+        : destination as Href);
     } catch (err) {
       console.error("MOTEXA LOGIN ERROR:", err);
 
@@ -238,14 +303,26 @@ if(user.role==="CUSTOMER"){destination="/customer";} else if(user.role==="MECHAN
        <View style={{flexDirection:ar?'row-reverse':'row',alignItems:'flex-start',justifyContent:'space-between',gap:16}}><EditorialTitle accent={false} accessibilityRole="header" style={[s.formTitle,{fontFamily:greetingFontsReady?(ar?'MotexaGreetingArabic':'MotexaGreeting'):undefined,fontSize:ar?25:34,lineHeight:ar?38:46,fontWeight:'400',textAlign:ar?'right':'left',flex:1}]}>{roles[displayReady?role:'']?t('Welcome, '+roleTitle[0]+'.','مرحبًا بك، '+roleTitle[1]):t('Welcome back.','مرحبًا بعودتك.')}</EditorialTitle><Text style={{color:dark?'#C6A27A':'#97704D',fontSize:10,letterSpacing:1,lineHeight:20,paddingTop:13}}>{t('SIGN IN','تسجيل الدخول')}</Text></View>
        <Text style={[s.formSubtitle,{textAlign:ar?'right':'left',marginTop:9}]}>{t('Your place in the automotive community.','مكانك في مجتمع العناية بالسيارات.')}</Text>
        <Text style={[s.label,{textAlign:ar?'right':'left',marginTop:22}]}>{t('Email address','البريد الإلكتروني')}</Text>
-       <View style={[s.inputRow,focusedField==='email'&&{borderColor:dark?'#E2BA80':'#9D6530',backgroundColor:dark?'#3C2E22':'#FFFEFB'}]}><Ionicons name="mail-outline" size={20} color={dark?'#D1AD80':'#966B43'}/><TextInput accessibilityLabel={t('Email address','البريد الإلكتروني')} style={s.input} placeholder={t('Enter your email address','أدخل بريدك الإلكتروني')} placeholderTextColor={dark?'#BBA68C':'#95806A'} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoFocus={false} autoComplete={remember?"username":"off"} textContentType={remember?"username":"none"} importantForAutofill={remember?"yes":"no"} returnKeyType="next" blurOnSubmit={false} onSubmitEditing={()=>passwordInput.current?.focus()} value={email} onChangeText={value=>{emailTouched.current=true;setEmail(value);}} onFocus={()=>setFocusedField('email')} onBlur={()=>setFocusedField(null)}/></View>
+       {savedEmails.length>1&&<View style={{gap:4,marginBottom:8}}>
+        <Pressable accessibilityRole="button" accessibilityState={{expanded:showSaved}} disabled={loading}
+          onPress={()=>setShowSaved(value=>!value)} style={{minHeight:44,justifyContent:'center'}}>
+         <Text style={[s.forgot,{textAlign:ar?'right':'left'}]}>{t('Choose a saved account','اختَر حساب محفوظ')}</Text>
+        </Pressable>
+        {showSaved&&savedEmails.map(saved=><Pressable key={saved} accessibilityRole="button" disabled={loading}
+          accessibilityState={{selected:email===saved}} onPress={()=>selectSavedEmail(saved)}
+          style={{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:12,
+            backgroundColor:email===saved?(dark?'#3C2E22':'#F0DFC7'):'transparent'}}>
+         <Text style={{color:dark?'#F3DEC0':'#66482F',textAlign:ar?'right':'left'}}>{saved}</Text>
+        </Pressable>)}
+       </View>}
+       <View style={[s.inputRow,focusedField==='email'&&{borderColor:dark?'#E2BA80':'#9D6530',backgroundColor:dark?'#3C2E22':'#FFFEFB'}]}><Ionicons name="mail-outline" size={20} color={dark?'#D1AD80':'#966B43'}/><TextInput accessibilityLabel={t('Email address','البريد الإلكتروني')} style={s.input} placeholder={t('Enter your email address','أدخل بريدك الإلكتروني')} placeholderTextColor={dark?'#BBA68C':'#95806A'} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoFocus={false} autoComplete={Platform.OS==='ios'?undefined:'username'} textContentType={Platform.OS==='ios'?'username':undefined} importantForAutofill="yes" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={()=>passwordInput.current?.focus()} value={email} onChangeText={value=>{emailTouched.current=true;setEmail(value);}} onFocus={()=>setFocusedField('email')} onBlur={()=>setFocusedField(null)}/></View>
        <View style={[s.passwordHeading,{flexDirection:ar?'row-reverse':'row'}]}><Text style={[s.label,{marginBottom:0}]}>{t('Password','كلمة المرور')}</Text><Pressable accessibilityRole="button" onPress={()=>router.push('/auth/forgot-password')} style={({pressed})=>({minHeight:44,justifyContent:'center',opacity:pressed?.7:1})}><Text style={s.forgot}>{t('Forgot password?','نسيت كلمة المرور؟')}</Text></Pressable></View>
-       <View style={[s.inputRow,focusedField==='password'&&{borderColor:dark?'#DFB77E':'#A56E3B',backgroundColor:dark?'#3C2E22':'#FFFEFB'}]}><Ionicons name="lock-closed-outline" size={20} color={dark?'#D1AD80':'#966B43'}/><TextInput accessibilityLabel={t('Password','كلمة المرور')} style={s.input} placeholder={t('Enter your password','أدخل كلمة المرور')} placeholderTextColor={dark?'#BBA68C':'#95806A'} secureTextEntry={!showPassword} autoFocus={false} autoCapitalize="none" autoCorrect={false} autoComplete={remember?"current-password":"off"} textContentType={remember?"password":"none"} importantForAutofill={remember?"yes":"no"} ref={passwordInput} returnKeyType="go" onSubmitEditing={()=>{if(!loading)void signIn();}} value={password} onChangeText={setPassword} onFocus={()=>setFocusedField('password')} onBlur={()=>setFocusedField(null)}/><Pressable accessibilityRole="button" accessibilityLabel={showPassword?t('Hide password','إخفاء كلمة المرور'):t('Show password','إظهار كلمة المرور')} onPress={()=>setShowPassword(!showPassword)} style={s.eye}><Ionicons name={showPassword?'eye-off-outline':'eye-outline'} size={21} color={dark?'#D1AD80':'#966B43'}/></Pressable></View>
-       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:remember}} aria-checked={remember} accessibilityLabel={t('Save sign-in details','حفظ بيانات الدخول')} disabled={loading} onPress={()=>{rememberTouched.current=true;const next=!remember;setRemember(next);if(!next)void rememberEmail(null).catch(()=>{});}} style={({pressed})=>({minHeight:45,marginTop:12,flexDirection:ar?'row-reverse':'row',alignItems:'center',gap:10,opacity:pressed?.75:1})}>
+       <View style={[s.inputRow,focusedField==='password'&&{borderColor:dark?'#DFB77E':'#A56E3B',backgroundColor:dark?'#3C2E22':'#FFFEFB'}]}><Ionicons name="lock-closed-outline" size={20} color={dark?'#D1AD80':'#966B43'}/><TextInput accessibilityLabel={t('Password','كلمة المرور')} style={s.input} placeholder={t('Enter your password','أدخل كلمة المرور')} placeholderTextColor={dark?'#BBA68C':'#95806A'} secureTextEntry={!showPassword} autoFocus={false} autoCapitalize="none" autoCorrect={false} autoComplete={Platform.OS==='ios'?undefined:'current-password'} textContentType={Platform.OS==='ios'?'password':undefined} importantForAutofill="yes" ref={passwordInput} returnKeyType="go" onSubmitEditing={()=>{if(!loading)void signIn();}} value={password} onChangeText={setPassword} onFocus={()=>setFocusedField('password')} onBlur={()=>setFocusedField(null)}/><Pressable accessibilityRole="button" accessibilityLabel={showPassword?t('Hide password','إخفاء كلمة المرور'):t('Show password','إظهار كلمة المرور')} onPress={()=>setShowPassword(!showPassword)} style={s.eye}><Ionicons name={showPassword?'eye-off-outline':'eye-outline'} size={21} color={dark?'#D1AD80':'#966B43'}/></Pressable></View>
+       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:remember}} aria-checked={remember} accessibilityLabel={t('Remember emails on this device','تذكّر الإيميلات على هالجهاز')} disabled={loading} onPress={toggleRemember} style={({pressed})=>({minHeight:45,marginTop:12,flexDirection:ar?'row-reverse':'row',alignItems:'center',gap:10,opacity:pressed?.75:1})}>
         <View style={{width:22,height:22,borderRadius:7,borderWidth:1,borderColor:dark?'#CBA16E':'#A77946',backgroundColor:remember?'#80522E':'transparent',alignItems:'center',justifyContent:'center'}}>{remember&&<Ionicons name="checkmark" size={16} color="#FFF3DE"/>}</View>
-        <Text style={{color:dark?'#F3DEC0':'#66482F',fontSize:12,lineHeight:21}}>{t('Save sign-in details','حفظ بيانات الدخول')}</Text>
+        <Text style={{color:dark?'#F3DEC0':'#66482F',fontSize:12,lineHeight:21}}>{t('Remember emails on this device','تذكّر الإيميلات على هالجهاز')}</Text>
        </Pressable>
-       <Text style={{fontSize:10,lineHeight:17,color:dark?'#C8B18F':'#897056',textAlign:ar?'right':'left'}}>{t('Remembers your email. Your device password manager can save and fill your password.','يحفظ بريدك. يمكن لمدير كلمات المرور في جهازك حفظ كلمة السر وتعبئتها.')}</Text>
+       <Text style={{fontSize:10,lineHeight:17,color:dark?'#C8B18F':'#897056',textAlign:ar?'right':'left'}}>{t('Saved emails are grouped by role. Use your device password manager to save and fill passwords.','الإيميلات بتنحفظ حسب الدور. استخدم مدير كلمات المرور بالجهاز لحفظ وتعبئة كلمة السر.')}</Text>
        <Pressable accessibilityRole="button" accessibilityLabel={t("Enter workspace","إلى مساحة عملك")} disabled={loading} onPress={signIn} style={({pressed,hovered})=>[s.submit,{flexDirection:ar?'row-reverse':'row',opacity:loading?.65:pressed?.82:hovered?.94:1}]}>{loading?<ActivityIndicator color={dark?'#302319':'#FFF8EE'}/>:<><Text style={s.submitText}>{t('Enter workspace','إلى مساحة عملك')}</Text><View style={s.submitArrow}><Ionicons name={ar?'arrow-back':'arrow-forward'} size={22} color="#3B281B"/></View></>}</Pressable>
        {displayReady&&canCreateAccount&&<View style={{marginTop:20,paddingTop:15,borderTopWidth:1,borderTopColor:dark?'#654C34':'#E6D3B9',alignItems:'center',gap:3}}><Text style={{fontSize:12,lineHeight:21,color:dark?'#D9C1A0':'#80664C'}}>{t('New to MOTEXA?','جديد في MOTEXA؟')}</Text><Pressable accessibilityRole="button" accessibilityLabel={t('Create a new account','إنشاء حساب جديد')} disabled={loading} onPress={()=>router.push({pathname:'/auth/signup',params:{selectedRole:role}})} style={({pressed})=>({minHeight:44,paddingHorizontal:16,justifyContent:'center',opacity:pressed?.7:1})}><Text style={{fontSize:14,lineHeight:23,fontWeight:'600',color:dark?'#EDC697':'#704620'}}>{t('Create a new account','إنشاء حساب جديد')}</Text></Pressable></View>}
        <View style={s.security}><View style={s.securityLine}/><Ionicons name="shield-checkmark-outline" size={14} color={dark?'#D1AD80':'#966B43'}/><Text style={s.securityText}>{t('YOUR AUTOMOTIVE COMMUNITY','مجتمعك للعناية بالسيارات')}</Text><View style={s.securityLine}/></View>

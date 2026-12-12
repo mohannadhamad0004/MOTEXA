@@ -1,0 +1,40 @@
+Home service grid photography — 2026-11-25
+
+CURRENT SELECTION — wider scenes requested by user:
+home-service-workshop-wide.jpg: Renee Razumov
+https://www.pexels.com/photo/car-repair-and-maintenance-workshop-interior-33814734/
+home-service-parts-shelves.jpg: Mike van Schoonderwalt
+https://www.pexels.com/photo/engine-parts-on-shelves-in-car-workshop-5506059/
+home-service-computer-inspection.jpg: Gustavo Fring
+https://www.pexels.com/photo/mechanic-checking-the-engine-of-a-car-6870313/
+License for all three: https://www.pexels.com/license/
+Real stock photographs, downloaded at 1200px width; display crop only.
+The parts photo shows stored automotive components in a workshop, not a participating MOTEXA shop.
+The diagnostic scene illustrates guidance; it does not claim that MOTEXA connects to the pictured tool.
+
+UNUSED CANDIDATES BELOW — retained to preserve local files, not displayed:
+
+home-service-mechanic-madrid.jpg
+Photographer: Eleázar José Madrid Súchite
+Source: https://www.pexels.com/photo/mechanic-bending-under-car-hood-20550054/
+License: https://www.pexels.com/license/
+
+home-service-parts-lex.jpg
+Photographer: Lex Ger
+Source: https://www.pexels.com/photo/close-up-photo-of-automotive-part-3642618/
+License: https://www.pexels.com/license/
+
+home-service-diagnostics-barraza.jpg
+Photographer: Jose Ricardo Barraza Morachis
+Source: https://www.pexels.com/photo/person-holding-blue-diagnostic-tool-4116193/
+License: https://www.pexels.com/license/
+
+The three files are real stock photographs, downloaded from Pexels at 1200px width.
+No AI generation or image editing. Native display crops only.
+Diagnostic equipment illustrates preliminary vehicle guidance, not a functioning AI diagnostic result.
+None of these photographs identifies a participating MOTEXA service provider or endorsement.
+
+towing-fr0ggy5.jpg is an existing project photograph by fr0ggy5.
+Source: https://unsplash.com/photos/a-blue-car-being-loaded-onto-a-flatbed-truck-UanilB8ZktA
+License: https://unsplash.com/license
+Existing file unchanged. See PHOTO-CREDITS.md for the original project attribution.

@@ -76,3 +76,28 @@ Current runtime selection supersedes earlier candidate selections above. Photogr
 - `owner-mobile-jumpstart-daniel-5572270.jpg`: Daniel / bestjumpstarterreview.com, [Close-up of Man Repairing Car](https://www.pexels.com/photo/close-up-of-man-repairing-car-5572270/). ON_SITE: outdoor assistance with battery leads beside the vehicle. Source 4317×2878; downloaded at 1600 px width.
 - `owner-online-phone-podrez-8986142.jpg`: Artem Podrez, [Mechanic Using a Phone](https://www.pexels.com/photo/woman-in-blue-coverall-using-a-phone-8986142/). ONLINE: a mechanic using a smartphone in a workshop. Source 4160×6240; downloaded at 1600 px width. Display focal position: 50% horizontally, 10% vertically, keeping face and device visible. This illustrates remote consultation, without implying a shipped voice/video-call function.
 - Each source identifies the photo as free under the [Pexels License](https://www.pexels.com/license/), checked 18 November 2026. Earlier candidates are inactive.
+## Interactive mechanic service routes — 24 November 2026
+
+The current mechanic-mode selector uses these existing photographs with their original image bytes and colors. Earlier candidate selections above are historical, not the current runtime selection. The images illustrate service contexts and are not photographs of participating MOTEXA providers or the customer's vehicle.
+
+- WORKSHOP: `department-workshop-mathias.jpg` — Mathias Reding, Unsplash; https://unsplash.com/photos/a-white-car-on-a-lift-in-a-garage-itJ8E4_bDW0. Source/license recorded in PHOTO-CREDITS.md. Vehicle on a workshop lift.
+- ON_SITE: `owner-mobile-meshkov.jpg` — Sergey Meshkov, Pexels; https://www.pexels.com/photo/a-man-working-on-a-car-8478254/. Vehicle repair scene, previously included in the project.
+- ONLINE: `owner-mode-online-call-fring.jpg` — Gustavo Fring, Pexels; https://www.pexels.com/photo/smiling-man-in-blue-coveralls-standing-beside-an-orange-car-having-conversation-over-the-phone-6870324/. An editorial remote-advice illustration; no instant in-app voice/video call is implied.
+
+The animated road, vehicle marker, connection dot and numbered stops are code-drawn interaction controls explaining a service route. They are not live GPS or actual request-progress data. No generated photos, upscaling, new libraries, database schema changes or external meeting calls were used for this update.
+
+
+## Mechanic care introduction — 25 November 2026
+
+- `mechanic-care-workshop-hyundai.jpg`: Hyundai Motor Group, [Hyundai Kona N in the repair shop](https://unsplash.com/photos/a-car-on-a-lift-in-a-garage-NjnftJ6_QCo), published 18 May 2022, free under the Unsplash License. Downloaded from the official image CDN at 2000 px width (453207 bytes). No generated pixels or background removal. Display-only crop and slow 2D scale. Editorial service scene, not a customer vehicle, verified MOTEXA workshop, endorsement or 3D asset.
+
+## Vehicle confirmation photography
+- `owner-service-porsche-911.webp` — Nejc Soklič, [Porsche 911 GT3 at a racetrack garage](https://unsplash.com/photos/JUiftQpriyo), [Unsplash License](https://unsplash.com/license). Re-encoded as WebP and cropped at display time. Editorial background for the vehicle confirmation screen.
+
+
+## Automotive service stories
+- `public/hero/workshop` — Jae Park, https://www.pexels.com/photo/cars-in-car-repair-shop-4756887/
+- `public/hero/at-my-car` — svetlana photographer, https://www.pexels.com/photo/auto-mechanic-repairing-car-with-tools-outdoors-33074473/
+- `public/hero/consultation` — Artem Podrez, https://www.pexels.com/photo/a-man-using-a-smartphone-8985721/
+- Local editorial photographs under the Pexels License (https://www.pexels.com/license/), encoded as WebP and accompanied by JPEG fallbacks.
+- `public/hero/mobile-mechanic.webp` — Jonathan Reynaga, [Man Fixing a Car](https://www.pexels.com/photo/man-fixing-a-car-17429096/), [Pexels License](https://www.pexels.com/license/). WebP export of the existing outdoor repair photograph.

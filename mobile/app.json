@@ -18,6 +18,7 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
+      "permissions": ["android.permission.CAMERA", "android.permission.RECORD_AUDIO"],
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -55,8 +56,8 @@
         "expo-image-picker",
         {
           "photosPermission": "MOTEXA lets you choose a photo of your car to save privately in your garage.",
-          "cameraPermission": false,
-          "microphonePermission": false
+          "cameraPermission": "MOTEXA uses your camera when you choose a consultation video call.",
+          "microphonePermission": "MOTEXA uses your microphone when you record a consultation message or join a call."
         }
       ]
     ],

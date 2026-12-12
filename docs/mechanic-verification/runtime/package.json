@@ -1,0 +1,7 @@
+{
+  "name": "motexa-academic-ocr",
+  "private": true,
+  "dependencies": {
+    "tesseract.js": "6.0.1"
+  }
+}

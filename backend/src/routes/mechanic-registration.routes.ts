@@ -7,6 +7,7 @@ import {
 import argon2 from "argon2";
 import { prisma } from "../prisma.js";
 import { fail, MechanicError, text } from "../services/mechanic-policy.js";
+import { academicRegistrationId } from "../services/mechanic-academic-verification.js";
 
 // Independent self-registration. Administrator invitation/email services are not used here.
 const attempts = new Map<string, { start: number; count: number }>();
@@ -58,6 +59,7 @@ export function createMechanicRegistrationRouter() {
     if (b.role && b.role !== "MECHANIC")
       fail(400, "This registration is for mechanics only.");
     const passwordHash = await argon2.hash(password);
+    const academicId = await academicRegistrationId(email);
     try {
       const user = await prisma.user.create({
         data: {
@@ -70,6 +72,7 @@ export function createMechanicRegistrationRouter() {
             create: {
               phoneNumber,
               city,
+              ...(academicId ? { nationalId: academicId } : {}),
               specializations: [],
               verificationStatus: "DRAFT",
               termsAcceptedAt: new Date(),

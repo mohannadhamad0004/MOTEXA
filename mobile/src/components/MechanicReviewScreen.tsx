@@ -44,6 +44,7 @@ import {
   mechanicApi,
   MechanicApiError,
   mechanicSpecializations,
+  type AcademicVerification,
   type MechanicProfile,
 } from "./mechanic-api";
 import {
@@ -56,6 +57,8 @@ import {
   type ConversationMessage,
 } from "./mechanic-workflow-api";
 import MechanicDocuments from "./MechanicDocuments";
+import MechanicVerificationSimulation from "./MechanicVerificationSimulation";
+import MechanicAcademicVerification from "./MechanicAcademicVerification";
 
 type Page =
   | "home"
@@ -189,6 +192,8 @@ export default function MechanicReviewScreen() {
       setBusy(false);
     }
   }, [m.ar]);
+  const [academicSelection, setAcademicSelection] = useState<string[]>([]);
+  const [academicResults, setAcademicResults] = useState<{ userId: string; name: string; verification: AcademicVerification }[]>([]);
   const refresh = useCallback(async () => {
     const [data, n] = await Promise.all([
       mechanicApi<{
@@ -205,6 +210,7 @@ export default function MechanicReviewScreen() {
       ),
     ]);
     setRows(data.profiles);
+    setAcademicSelection(previous => previous.filter(id => data.profiles.some(p => p.userId === id && p.academicBulkEligible)));
     loadedMore.current=false;
     setCursor(data.nextCursor);
     setServiceCounts(data.registeredServiceCounts??data.serviceCounts??{});
@@ -247,9 +253,12 @@ export default function MechanicReviewScreen() {
         if(!focused.current)return;
         if(!session){router.replace({pathname:'/auth/login',params:{selectedRole:'mechanics-admin'}});return;}
         const me = await mechanicApi<{
-          user: { id: string; fullName: string; role?:string };
+          user: { id: string; fullName: string; role: string; adminPermissions: {permission: string}[] };
         }>("/api/auth/me");
         if (!focused.current) return;
+        const canReview = me.user.role === "SUPER_ADMIN" || (me.user.role === "ADMIN" &&
+          me.user.adminPermissions.some(({permission}) => permission === "MANAGE_MECHANICS"));
+        if (!canReview) {router.replace("/choose-role");return;}
         setUser(me.user);
         await refresh();
       });
@@ -323,7 +332,9 @@ export default function MechanicReviewScreen() {
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
+  const academicTargets = matches.filter(p => p.academicBulkEligible && academicSelection.includes(p.userId));
   const actions: Record<string, [string, string]> = {
+    BULK_AI: ["Run academic license verification", "تشغيل التحقق الأكاديمي من الرخص"],
     APPROVE: ["Approve application", "اعتماد الطلب"],
     NEEDS_COMPLETION: ["Request completion", "طلب استكمال"],
     REJECT: ["Reject application", "رفض الطلب"],
@@ -339,6 +350,27 @@ export default function MechanicReviewScreen() {
       if (action === "LOGOUT") {
         await Store.deleteItemAsync("motexa_access_token");
         router.replace("/");
+        return;
+      }
+      if (action === "BULK_AI") {
+        if (!academicTargets.length) return;
+        const { results } = await mechanicApi<{ results: { userId: string; decision: string; verification?: AcademicVerification }[] }>(
+          "/api/mechanics/admin/academic-verification/bulk", "POST", {
+            targets: academicTargets.map(({ userId, submissionVersion }) => ({ userId, submissionVersion })),
+          }, false, 130_000,
+        );
+        const names = new Map(academicTargets.map(p => [p.userId, p.user.fullName]));
+        setAcademicResults(results.flatMap(({ userId, verification }) => verification
+          ? [{ userId, name: names.get(userId) ?? userId, verification }] : []));
+        setAcademicSelection([]);
+        await refresh();
+        const count = (decision: string) => results.filter(result => result.decision === decision).length;
+        const approved = count("APPROVED"), rejected = count("REJECTED"), reupload = count("REUPLOAD_REQUIRED");
+        const skipped = results.length - approved - rejected - reupload;
+        setNotice(m.t(
+          "Approved " + approved + " · Rejected " + rejected + " · Re-upload " + reupload + " · Skipped or unavailable " + skipped,
+          "اعتماد " + approved + " · رفض " + rejected + " · إعادة رفع " + reupload + " · لم تُعالج " + skipped,
+        ));
         return;
       }
       if (!detail) return;
@@ -462,6 +494,30 @@ export default function MechanicReviewScreen() {
       <View style={{gap:10}}>
         <ServiceModeOverview total={totalMechanics} counts={serviceCounts} selected={serviceMode} disabled={busy} onSelect={mode=>{if(mode!==serviceMode){setRows([]);setServiceMode(mode);}}}/>
         <ApplicationSearchTools query={query} onQuery={setQuery} statusLabel={label(filter)} onStatus={()=>setFilterOpen(true)} filtered={!!query||filter!=='ALL'||serviceMode!=='ALL'} onReset={()=>{setFilter('ALL');setQuery('');setServiceMode('ALL');}}/>
+        {page === "applications" && process.env.EXPO_PUBLIC_MOTEXA_ACADEMIC_VERIFICATION === "1" && <MechanicVerificationSimulation />}
+        {page === "applications" && (academicResults.length > 0 || matches.some(p => p.academicBulkEligible)) && (
+          <WorkspaceCard>
+            <WorkspaceHeading title={m.t("AI Bulk Approval", "الاعتماد الجماعي بالذكاء الاصطناعي")}/>
+            {matches.some(p => p.academicBulkEligible) && <MechanicNote>{m.t("Select up to four applications for license-only review.", "اختر حتى أربعة طلبات لمراجعة الرخص فقط.")}</MechanicNote>}
+            {matches.filter(p => p.academicBulkEligible).map(p => {
+              const checked = academicSelection.includes(p.userId);
+              return <MechanicChoice key={p.userId} label={p.user.fullName} selected={checked}
+                disabled={busy || (!checked && academicSelection.length >= 4)}
+                onPress={() => setAcademicSelection(previous => previous.includes(p.userId)
+                  ? previous.filter(id => id !== p.userId) : previous.length < 4 ? [...previous, p.userId] : previous)}/>;
+            })}
+            {matches.some(p => p.academicBulkEligible) && (
+              <WorkspaceButton label={m.t("Run AI Bulk Approval", "تشغيل الاعتماد الجماعي بالذكاء الاصطناعي")}
+                disabled={busy || !academicTargets.length} onPress={() => setConfirm("BULK_AI")}/>
+            )}
+            {academicResults.map(({ userId, name, verification }) => (
+              <View key={userId} style={{ gap: 6 }}>
+                <WorkspaceHeading title={name}/>
+                <MechanicAcademicVerification result={verification}/>
+              </View>
+            ))}
+          </WorkspaceCard>
+        )}
         <ApplicationQueueHeading hasResults={matches.length>0} onBank={()=>navigate('bank')}/>
         {!matches.length&&<ApplicationResultsState loading={busy} loaded={summaryLoaded} filtered={!!query||filter!=='ALL'||serviceMode!=='ALL'||page==='directory'} onRetry={()=>void run(refresh)} onClear={()=>{setFilter('ALL');setQuery('');setServiceMode('ALL');}}/>}
         {matches.map((p,index) => {
@@ -852,9 +908,12 @@ export default function MechanicReviewScreen() {
                         "POST",
                         { notes, assessment },
                       );
-                      await reloadDetail(detail!.userId);
+                      const { profile } = await reloadDetail(detail!.userId);
                       setNotice(
-                        m.t(
+                        profile.academicVerification?.decision === "APPROVED" ? m.t(
+                          "Assessment saved. The academic application was approved.",
+                          "تم حفظ التقييم واعتماد الطلب الأكاديمي.",
+                        ) : m.t(
                           "Assessment saved. Final approval remains your decision.",
                           "تم حفظ التقييم، والاعتماد النهائي يبقى بقرارك.",
                         ),
@@ -1072,7 +1131,7 @@ export default function MechanicReviewScreen() {
     const testState=latest?.reviewedAt?m.t('Assessment recorded','التقييم مسجّل'):latest?.submittedAt?m.t('Answers submitted','تم إرسال الإجابات'):latest?m.t('Awaiting answers','بانتظار الإجابات'):m.t('No test assigned','لا يوجد اختبار مُرسل');
     return <MechanicReviewStudio profile={p} statusLabel={label(p.verificationStatus)} specialties={p.specializations.map(spec)} section={tab} reviewedCount={reviewedCount} requiredCount={required.length} testState={testState} onSection={changeTab} onPosition={position}>
       {tab==='profile'&&<View style={{padding:18,gap:18}}><MechanicDossierContact profile={p} specialties={p.specializations.map(spec)}/><ServiceModeDossier compact profile={p} onDocuments={()=>changeTab('documents')}/></View>}
-      {tab==='documents'&&<WorkspaceCard flat><WorkspaceHeading title={m.t('A closer look.','نظرة أقرب.')} subtitle={m.t('Review the original files before recording your decision.','راجع الملفات الأصلية قبل تسجيل قرارك.')}/><MechanicDocuments documents={p.documents} includeWorkshopProof={p.offersWorkshop}/>{p.documents.map(d=><DocumentReviewChoice key={d.id} label={d.fileName+' · '+m.t('Reviewed and clear','تمت مراجعتها وواضحة')} selected={reviewed.includes(d.id)} disabled={busy} userId={p.userId} documentId={d.id} submissionVersion={p.submissionVersion} onReview={reviewDocument}/>)}<WorkspaceButton label={m.t('Continue to assessment','متابعة للتقييم')} onPress={()=>changeTab('test')}/></WorkspaceCard>}
+      {tab==='documents'&&<WorkspaceCard flat><WorkspaceHeading title={m.t('A closer look.','نظرة أقرب.')} subtitle={m.t('Review the original files before recording your decision.','راجع الملفات الأصلية قبل تسجيل قرارك.')}/>{p.academicVerification&&<MechanicAcademicVerification result={p.academicVerification}/>}<MechanicDocuments documents={p.documents} includeWorkshopProof={p.offersWorkshop}/>{p.documents.map(d=><DocumentReviewChoice key={d.id} label={d.fileName+' · '+m.t('Reviewed and clear','تمت مراجعتها وواضحة')} selected={reviewed.includes(d.id)} disabled={busy} userId={p.userId} documentId={d.id} submissionVersion={p.submissionVersion} onReview={reviewDocument}/>)}<WorkspaceButton label={m.t('Continue to assessment','متابعة للتقييم')} onPress={()=>changeTab('test')}/></WorkspaceCard>}
       {tab==='test'&&resultView()}
       {tab==='conversation'&&conversation()}
       {tab==='decision'&&decisionView()}
@@ -1437,6 +1496,11 @@ export default function MechanicReviewScreen() {
         message={
           confirm === "LOGOUT"
             ? m.t("Sign out of your current account? You can sign in again at any time.","هل تريد إنهاء جلستك الحالية؟ يمكنك تسجيل الدخول مجددًا في أي وقت.")
+            : confirm === "BULK_AI"
+            ? m.t(
+                "Confirm license-only decisions for the selected academic applications. A match activates the mechanic without an exam or interview.",
+                "أكّد اتخاذ القرار للطلبات الأكاديمية المحددة بناءً على الرخصة. المطابقة تفعّل الميكانيكي دون اختبار أو مقابلة.",
+              )
             : confirm === "SEND"
             ? selected
                 .map((id) => questions.find((q) => q.id === id)?.prompt)

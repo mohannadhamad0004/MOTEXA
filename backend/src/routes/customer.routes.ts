@@ -2,6 +2,8 @@ import customerVehicleRoutes from './customer-vehicles.routes.js';
 import {Router,type Request,type Response,type NextFunction} from 'express';
 import argon2 from 'argon2';
 import {prisma} from '../prisma.js';
+import {workshopRatings} from '../services/workshop-engagement.js';
+import {workshopCity} from '../services/workshop-city.js';
 import {requireAuth} from '../middleware/auth.middleware.js';
 import {fail,MechanicError} from '../services/mechanic-policy.js';
 
@@ -26,17 +28,35 @@ router.patch('/account',async(req,res)=>{
  const account=await prisma.$transaction(async tx=>{const customerId=res.locals.authUser.id as string;const changed=await tx.user.updateMany({where:{id:customerId,role:'CUSTOMER',status:'ACTIVE'},data:{fullName,phoneNumber}});if(!changed.count)fail(409,'Your account access changed. Sign in again.');await tx.auditLog.create({data:{actorId:customerId,targetId:customerId,action:'CUSTOMER_ACCOUNT_UPDATED',details:{fields:['fullName','phoneNumber']}}});return tx.user.findUnique({where:{id:customerId},select:{fullName:true,email:true,phoneNumber:true}});});
  res.json({success:true,account});
 });
+router.get('/notifications',async(_req,res)=>{
+ const userId=res.locals.authUser.id as string;
+ const [notifications,unread]=await Promise.all([
+  prisma.notification.findMany({where:{userId},take:50,orderBy:[{createdAt:'desc'},{id:'desc'}],
+   select:{id:true,kind:true,title:true,body:true,createdAt:true,readAt:true,serviceRequestId:true}}),
+  prisma.notification.count({where:{userId,readAt:null}}),
+ ]);
+ res.setHeader('Cache-Control','private, no-store');
+ res.json({success:true,notifications,unread});
+});
+router.post('/notifications/:id/read',async(req,res)=>{
+ const userId=res.locals.authUser.id as string;
+ await prisma.notification.updateMany({where:{userId,id:String(req.params.id),readAt:null},data:{readAt:new Date()}});
+ res.json({success:true});
+});
+router.get('/workshop-city',async(req,res)=>{res.json({success:true,point:await workshopCity(req.query.city)});});
 router.use('/vehicles',customerVehicleRoutes);
 router.get('/mechanics',async(req,res)=>{
  const mode=str(req.query.mode??'WORKSHOP',20),city=typeof req.query.city==='string'?req.query.city.trim().slice(0,80):'';
  if(!['WORKSHOP','ON_SITE','ONLINE'].includes(mode))fail(400,'Choose a service type.');
- const profiles=await prisma.mechanicProfile.findMany({where:{verificationStatus:'VERIFIED',user:{role:'MECHANIC',status:'ACTIVE'},...(mode==='WORKSHOP'?{offersWorkshop:true}:mode==='ON_SITE'?{offersOnSite:true}:{offersOnline:true}),...(city?mode==='ON_SITE'?{OR:[{city:{contains:city,mode:'insensitive'}},{coverageAreas:{has:city}}]}:{city:{contains:city,mode:'insensitive'}}:{})},select:{userId:true,city:true,workshopName:true,workshopAddress:true,workshopLatitude:true,workshopLongitude:true,coverageAreas:true,specializations:true,yearsOfExperience:true,offersWorkshop:true,offersOnSite:true,offersOnline:true,user:{select:{fullName:true}}},orderBy:{userId:'asc'},take:100});
- res.json({success:true,mechanics:profiles});
+ const profiles=await prisma.mechanicProfile.findMany({where:{verificationStatus:'VERIFIED',user:{role:'MECHANIC',status:'ACTIVE'},...(mode==='WORKSHOP'?{offersWorkshop:true}:mode==='ON_SITE'?{offersOnSite:true}:{offersOnline:true}),...(city?mode==='ON_SITE'?{OR:[{city:{contains:city,mode:'insensitive'}},{coverageAreas:{has:city}}]}:{city:{contains:city,mode:'insensitive'}}:{})},select:{userId:true,city:true,workshopName:true,workshopAddress:true,workshopLatitude:true,workshopLongitude:true,coverageAreas:true,specializations:true,yearsOfExperience:true,offersWorkshop:true,offersOnSite:true,offersOnline:true,user:{select:{fullName:true}}},orderBy:{userId:'asc'},...(mode==='WORKSHOP'?{}:{take:100})});
+ const ratings=mode==='WORKSHOP'?await workshopRatings(profiles.map(item=>item.userId)):null;
+ res.json({success:true,mechanics:profiles.map(profile=>ratings?{...profile,rating:ratings.get(profile.userId)?.rating??null,ratingCount:ratings.get(profile.userId)?.ratingCount??0}:profile)});
 });
 router.get('/mechanics/:id',async(req,res)=>{
  const mode=str(req.query.mode??'WORKSHOP',20);if(!['WORKSHOP','ON_SITE','ONLINE'].includes(mode))fail(400,'Choose a service type.');
  const mechanic=await prisma.mechanicProfile.findFirst({where:{userId:String(req.params.id),verificationStatus:'VERIFIED',user:{role:'MECHANIC',status:'ACTIVE'},...(mode==='WORKSHOP'?{offersWorkshop:true}:mode==='ON_SITE'?{offersOnSite:true}:{offersOnline:true})},select:{userId:true,city:true,workshopName:true,workshopAddress:true,workshopLatitude:true,workshopLongitude:true,coverageAreas:true,specializations:true,yearsOfExperience:true,experienceSummary:true,offersWorkshop:true,offersOnSite:true,offersOnline:true,user:{select:{fullName:true}}}});
- if(!mechanic)fail(404,'This mechanic is no longer available for the selected service.');res.json({success:true,mechanic});
+ if(!mechanic)fail(404,'This mechanic is no longer available for the selected service.');const rating=mode==='WORKSHOP'?(await workshopRatings([mechanic.userId])).get(mechanic.userId):null;
+ res.json({success:true,mechanic:mode==='WORKSHOP'?{...mechanic,rating:rating?.rating??null,ratingCount:rating?.ratingCount??0}:mechanic});
 });
 router.use((err:unknown,_req:Request,res:Response,_next:NextFunction)=>{if(err instanceof MechanicError){res.status(err.status).json({success:false,message:err.message});return;}if((err as {code?:string})?.code==='P2002'){res.status(409).json({success:false,message:'This email or save key is already in use.'});return;}console.error('Customer operation failed',{name:err instanceof Error?err.name:'unknown'});res.status(500).json({success:false,message:'Could not complete the operation.'});});
 export default router;

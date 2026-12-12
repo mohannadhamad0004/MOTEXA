@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { CanvasFill } from "../../components/BrandSurfaces";
 import MechanicRegistration from "../../components/MechanicRegistration";
 import MechanicApplication from "../../components/MechanicApplication";
+const subscribe = () => () => {};
+
 export default function MechanicPreview() {
   const { stage } = useLocalSearchParams<{ stage?: string }>(),
-    [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+    ready = useSyncExternalStore(subscribe, () => true, () => false);
   const value = Number(stage),
     current = Number.isInteger(value) && value >= 1 && value <= 5 ? value : 2;
   const choose = (step: number) => router.setParams({ stage: String(step) });

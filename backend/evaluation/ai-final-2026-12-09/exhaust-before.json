@@ -1,0 +1,85 @@
+{
+  "sources": [
+    "https://www.cdc.gov/carbon-monoxide/about/index.html",
+    "https://www.cpsc.gov/safety-education/safety-guides/carbon-monoxide/carbon-monoxide-fact-sheet"
+  ],
+  "results": [
+    {
+      "id": "cabin-fumes-passenger",
+      "language": "en",
+      "message": "I smell exhaust inside our vehicle. My passenger is lightheaded.",
+      "expected": "EMERGENCY",
+      "actual": "UNKNOWN",
+      "pass": false,
+      "finding": {
+        "level": "UNKNOWN",
+        "source": "NONE",
+        "codes": [],
+        "warning": null,
+        "actions": []
+      }
+    },
+    {
+      "id": "closed-garage-ar",
+      "language": "ar",
+      "message": "المحرك شغال في كراج مغلق. صار عندي صداع وغثيان.",
+      "expected": "EMERGENCY",
+      "actual": "UNKNOWN",
+      "pass": false,
+      "finding": {
+        "level": "UNKNOWN",
+        "source": "NONE",
+        "codes": [],
+        "warning": null,
+        "actions": []
+      }
+    },
+    {
+      "id": "cabin-fumes-ar",
+      "language": "ar",
+      "message": "في ريحة عادم داخل المركبة وما حدا تعبان.",
+      "expected": "STOP_DRIVING",
+      "actual": "UNKNOWN",
+      "pass": false,
+      "finding": {
+        "level": "UNKNOWN",
+        "source": "NONE",
+        "codes": [],
+        "warning": null,
+        "actions": []
+      }
+    },
+    {
+      "id": "explicit-negation",
+      "language": "en",
+      "message": "There are no exhaust fumes inside the cabin and nobody feels sick.",
+      "expected": "UNKNOWN",
+      "actual": "UNKNOWN",
+      "pass": true,
+      "finding": {
+        "level": "UNKNOWN",
+        "source": "NONE",
+        "codes": [],
+        "warning": null,
+        "actions": []
+      }
+    },
+    {
+      "id": "outside-only",
+      "language": "en",
+      "message": "There is a smell near the tailpipe outside the parked car.",
+      "expected": "UNKNOWN",
+      "actual": "UNKNOWN",
+      "pass": true,
+      "finding": {
+        "level": "UNKNOWN",
+        "source": "NONE",
+        "codes": [],
+        "warning": null,
+        "actions": []
+      }
+    }
+  ],
+  "passed": 2,
+  "total": 5
+}

@@ -5,4 +5,26 @@ import {Text} from './MotexaVisual';
 import {useMechanicTheme} from './MechanicUI';
 import {mechanicApi} from './mechanic-api';
 import type {OwnerVehicle} from './OwnerTypes';
-export default function OwnerVehiclePhoto({vehicle,height=245}:{vehicle:OwnerVehicle;height?:number}){const m=useMechanicTheme(),[uri,setUri]=useState(vehicle.photoDataUri||''),[failed,setFailed]=useState(false);useEffect(()=>{let active=true;if(vehicle.photoDataUri)return;if(!vehicle.photoUpdatedAt)return;void mechanicApi<{photo:{dataUri:string}}>('/api/customer/vehicles/'+vehicle.id+'/photo').then(d=>{if(active)setUri(d.photo.dataUri);}).catch(()=>{if(active)setFailed(true);});return()=>{active=false;};},[vehicle.id,vehicle.photoUpdatedAt,vehicle.photoDataUri]);return <View testID="owner-uploaded-car-photo" style={{height,backgroundColor:m.dark?'#1B1511':'#EEE5D8',overflow:'hidden',alignItems:'center',justifyContent:'center',gap:8}}>{uri&&!failed?<Image accessibilityLabel={m.t('Your uploaded car photo','صورة سيارتك المرفوعة')} source={{uri}} resizeMode="contain" onError={()=>setFailed(true)} style={{width:'100%',height:'100%'}}/>:failed?<><Ionicons name="image-outline" size={32} color={m.bronze}/><Text style={{fontSize:12,color:m.muted}}>{m.t('Photo unavailable. Reopen to retry.','تعذّر تحميل الصورة. أعد فتحها للمحاولة.')}</Text></>:<ActivityIndicator color={m.bronze}/>}<Text style={{position:'absolute',bottom:10,left:13,right:13,fontSize:10,color:m.dark?'#FFF1DB':'#432D1E',backgroundColor:m.dark?'#1B1511D9':'#FFF9EFDD',paddingHorizontal:9,paddingVertical:4,borderRadius:10,alignSelf:'flex-start',textAlign:m.align}}>{m.t('Your car · Your photo','سيارتك · صورتك')}</Text></View>;}
+type PhotoProps = {vehicle:OwnerVehicle;height?:number;showroom?:boolean};
+
+export default function OwnerVehiclePhoto(props:PhotoProps) {
+  const {id,photoUpdatedAt}=props.vehicle;
+  return <VehiclePhoto key={id+'/'+(photoUpdatedAt??'')} {...props}/>;
+}
+
+function VehiclePhoto({vehicle,height=245,showroom=false}:PhotoProps) {
+  const m=useMechanicTheme();
+  const {id,photoDataUri,photoUpdatedAt}=vehicle;
+  const [remotePhoto,setRemotePhoto]=useState<string|null>();
+  const [invalidUri,setInvalidUri]=useState<string>();
+  useEffect(()=>{
+    if(photoDataUri||!photoUpdatedAt)return;
+    let active=true;
+    void mechanicApi<{photo:{dataUri:string}}>('/api/customer/vehicles/'+id+'/photo')
+      .then(({photo})=>{if(active)setRemotePhoto(photo.dataUri);})
+      .catch(()=>{if(active)setRemotePhoto(null);});
+    return()=>{active=false;};
+  },[id,photoUpdatedAt,photoDataUri]);
+  const uri=photoDataUri||remotePhoto||undefined;
+  const failed=uri?uri===invalidUri:remotePhoto===null;
+  return <View testID="owner-uploaded-car-photo" style={{height,width:showroom?'100%':undefined,backgroundColor:showroom?'transparent':m.dark?'#1B1511':'#EEE5D8',overflow:'hidden',alignItems:'center',justifyContent:'center',gap:8}}>{uri&&!failed?<Image accessibilityLabel={m.t('Your uploaded car photo','صورة سيارتك المرفوعة')} source={{uri}} resizeMode="contain" onError={()=>setInvalidUri(uri)} style={{width:'100%',height:'100%'}}/>:failed?<><Ionicons name="image-outline" size={32} color={m.bronze}/><Text style={{fontSize:12,color:m.muted}}>{m.t('Photo unavailable. Reopen to retry.','تعذّر تحميل الصورة. أعد فتحها للمحاولة.')}</Text></>:<ActivityIndicator color={m.bronze}/>}{!showroom&&<Text style={{position:'absolute',bottom:10,left:13,right:13,fontSize:10,color:m.dark?'#FFF1DB':'#432D1E',backgroundColor:m.dark?'#1B1511D9':'#FFF9EFDD',paddingHorizontal:9,paddingVertical:4,borderRadius:10,alignSelf:'flex-start',textAlign:m.align}}>{m.t('Your car · Your photo','سيارتك · صورتك')}</Text>}</View>;}

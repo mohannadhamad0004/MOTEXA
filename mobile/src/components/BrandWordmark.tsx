@@ -16,11 +16,13 @@ export default function BrandWordmark({
   light = false,
   size = 21,
   rule = false,
+  mirrored = false,
 }: {
   style?: StyleProp<TextStyle>;
   light?: boolean;
   size?: number;
   rule?: boolean;
+  mirrored?: boolean;
 }) {
   const { dark } = useAppearance();
   const [ready] = useFonts({
@@ -33,7 +35,7 @@ export default function BrandWordmark({
       accessible
       accessibilityLabel="MOTEXA"
       style={{
-        flexDirection: "row",
+        flexDirection: mirrored ? "row-reverse" : "row",
         alignItems: "center",
         gap: 11,
         minWidth: 0,

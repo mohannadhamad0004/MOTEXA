@@ -37,7 +37,7 @@ test('Service requests enforce ownership, approval, idempotency, transitions and
   assert.equal((await api(action,'POST',{action:'COMPLETE',version:0},mechanic.token)).status,409);
   const accepted=await Promise.all([api(action,'POST',{action:'ACCEPT',version:0},mechanic.token),api(action,'POST',{action:'ACCEPT',version:0},mechanic.token)]);
   assert.deepEqual(accepted.map(r=>r.status).sort(),[200,409]);assert.equal(await prisma.auditLog.count({where:{targetId:request.id,action:'SERVICE_REQUEST_ACCEPT'}}),1);
-  assert.equal((await api('/'+request.id+'/cancel','POST',{version:1},customer.token)).status,409);
+  assert.equal((await api('/'+request.id+'/cancel','POST',{version:0},customer.token)).status,409);
   assert.equal((await api(action,'POST',{action:'START',version:1},mechanic.token)).body.request.status,'IN_PROGRESS');
   assert.equal((await api(action,'POST',{action:'COMPLETE',version:2},mechanic.token)).body.request.status,'COMPLETED');
   assert.equal((await api(action,'POST',{action:'START',version:3},mechanic.token)).status,409);

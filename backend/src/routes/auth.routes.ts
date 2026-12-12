@@ -1,24 +1,27 @@
 import accountProfileRouter from './account-profile.routes.js';
-import {isCurrentSession} from "../services/session-version.service.js";
+import {requireAuth} from '../middleware/auth.middleware.js';
+import {accessToken, startSession, renewSession, revokeSession, validRefreshToken} from '../services/auth-session.service.js';
+import {createLoginLimiter} from '../services/login-limit.service.js';
 
 import { Router } from "express";
 import argon2 from "argon2";
 import { createHash } from "node:crypto";
-import jwt from "jsonwebtoken";
 import { prisma } from "../prisma.js";
 
 const router = Router();
 router.use("/profile",accountProfileRouter);
+const limitLogin = createLoginLimiter();
 
 router.post("/login", async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
-    const { email, password } = req.body ?? {};
+    const { email, password, renewableSession } = req.body ?? {};
 
     if (
       typeof email !== "string" ||
       typeof password !== "string" ||
-      !email.trim() ||
-      !password
+      !email.trim() || email.length > 254 ||
+      !password || password.length > 1024
     ) {
       return res.status(400).json({
         success: false,
@@ -26,8 +29,15 @@ router.post("/login", async (req, res) => {
       });
     }
 
+    const account = email.trim().toLowerCase();
+    const retryAfter = limitLogin(req.ip ?? req.socket.remoteAddress ?? 'unknown', createHash('sha256').update(account).digest('hex'));
+    if (retryAfter) {
+      return res.set('Retry-After', String(retryAfter)).status(429)
+        .json({success: false, message: 'Too many sign-in attempts. Try again later.'});
+    }
+
    const user = await prisma.user.findUnique({
-  where: { email: email.trim().toLowerCase() },
+  where: { email: account },
   include: {
     adminPermissions: {
       select: {
@@ -69,20 +79,15 @@ router.post("/login", async (req, res) => {
       throw new Error("JWT_SECRET is missing or too short.");
     }
 
-    const token = jwt.sign(
-      { role: user.role, sessionVersion: user.sessionVersion },
-      secret,
-      {
-        subject: user.id,
-        expiresIn: "15m",
-        algorithm: "HS256",
-      }
-    );
+    const renewableRole = ['CUSTOMER','MECHANIC','ADMIN','SUPER_ADMIN'].includes(user.role);
+    const session = renewableSession === true && renewableRole && process.env.MOTEXA_SESSION_RENEWAL_ENABLED === 'true'
+      ? await startSession(user, secret)
+      : {accessToken: accessToken(user, secret)};
 
     return res.status(200).json({
       success: true,
       message: "Login successful.",
-      accessToken: token,
+      ...session,
      user: {
   id: user.id,
   fullName: user.fullName,
@@ -104,96 +109,39 @@ router.post("/login", async (req, res) => {
     });
   }
 });
-router.get("/me", async (req, res) => {
-  try {
-    const authorization = req.headers.authorization;
-
-    if (!authorization?.startsWith("Bearer ")) {
-      return res.status(401).json({
-        success: false,
-        message: "Authentication required.",
-      });
-    }
-
-    const token = authorization.slice(7);
-    const secret = process.env.JWT_SECRET;
-
-    if (!secret) {
-      throw new Error("JWT_SECRET is missing.");
-    }
-
-    let payload: jwt.JwtPayload | string;
-
-    try {
-      payload = jwt.verify(token, secret, {
-        algorithms: ["HS256"],
-      });
-    } catch {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid or expired token.",
-      });
-    }
-
-    if (
-      typeof payload === "string" ||
-      typeof payload.sub !== "string"
-    ) {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid token payload.",
-      });
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { id: payload.sub },
-      select: {
-        id: true,
-        fullName: true,
-        email: true,
-        role: true,
-        status: true,
-        sessionVersion: true,
-        adminPermissions: {
-          select: {
-            permission: true,
-          },
-        },
-      },
-    });
-
-    if (!user || user.status !== "ACTIVE") {
-      return res.status(403).json({
-        success: false,
-        message: "Account is not active.",
-      });
-    }
-
-    if (!isCurrentSession(payload, user.sessionVersion)) {
-      return res.status(401).json({success:false,message:"Session expired. Sign in again."});
-    }
-
-    if (
-      user.role !== "SUPER_ADMIN" && user.role !== "ADMIN" && user.role !== "MECHANIC" && user.role !== "CUSTOMER"
-    ) {
-      return res.status(403).json({
-        success: false,
-        message: "Administrator access required.",
-      });
-    }
-
-    return res.status(200).json({
-      success: true,
-      user,
-    });
-  } catch (error) {
-    console.error("Session verification error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error.",
-    });
+router.post('/session/refresh', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const token = req.body?.refreshToken;
+  const secret = process.env.JWT_SECRET;
+  if (process.env.MOTEXA_SESSION_RENEWAL_ENABLED !== 'true' || !validRefreshToken(token)) {
+    return res.status(401).json({success: false, message: 'Session expired. Sign in again.'});
   }
+  if (!secret || secret.length < 32) throw new Error('JWT_SECRET is missing or too short.');
+  const session = await renewSession(token, secret);
+  if (!session) return res.status(401).json({success: false, message: 'Session expired. Sign in again.'});
+  return res.json({success: true, ...session});
+});
+
+router.post('/session/revoke', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (validRefreshToken(req.body?.refreshToken)) await revokeSession(req.body.refreshToken);
+  return res.sendStatus(204);
+});
+
+router.get('/me', requireAuth, async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const {id, role} = res.locals.authUser;
+  if (!['SUPER_ADMIN', 'ADMIN', 'MECHANIC', 'CUSTOMER'].includes(role)) {
+    return res.status(403).json({success: false, message: 'Administrator access required.'});
+  }
+  const user = await prisma.user.findUnique({where: {id}, select: {
+    id: true, fullName: true, email: true, role: true, status: true, sessionVersion: true,
+    adminPermissions: {select: {permission: true}},
+  }});
+  if (!user || user.status !== 'ACTIVE') {
+    return res.status(403).json({success: false, message: 'Account is not active.'});
+  }
+  return res.json({success: true, user});
 });
 router.post("/admin/verify-invitation", async (req, res) => {
   try {

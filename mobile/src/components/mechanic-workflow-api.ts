@@ -57,6 +57,7 @@ export type WorkflowNotice = {
   createdAt: string;
 };
 export type ApplicationSummary = {
+  academicBulkEligible?: boolean;
   id: string;
   userId: string;
   city: string;

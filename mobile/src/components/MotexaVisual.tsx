@@ -9,6 +9,7 @@ const TypefaceContext=createContext<Typeface|null>(null);
 export const TypefaceProvider=TypefaceContext.Provider;
 export function VisualProvider({ children }: { children: React.ReactNode }) {
   const [loaded] = useFonts({
+    MotexaCormorant: require('../../assets/fonts/CormorantGaramond-Editorial.ttf'),
     MotexaDisplay: require('../../assets/fonts/Outfit-SemiBold.ttf'),
     MotexaDisplayBold: require('../../assets/fonts/Outfit-Bold.ttf'),
     MotexaRegular: require('../../assets/fonts/Outfit-Regular.ttf'),

@@ -1,0 +1,12 @@
+[
+  {
+    "model": "qwen3:4b",
+    "sha256": "31d9857b5705086d352d4d6db04e86c5d0f6a2b5d59a4dc7ce5cdb271ccf9141",
+    "manifest": "manifests/registry.ollama.ai/library/qwen3/4b"
+  },
+  {
+    "model": "qwen2.5:7b",
+    "sha256": "156bcbf71df68f7a6581fb4ab306ed921b8114d82b6eaeab5c0442785ea9b4c3",
+    "manifest": "manifests/registry.ollama.ai/library/qwen2.5/7b"
+  }
+]

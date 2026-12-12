@@ -98,6 +98,7 @@ export default function MechanicApplication({
     [editing, setEditing] = useState(previewOnly),
     [storedStep, setStep] = useState(initialStep),
     [privacy, setPrivacy] = useState(false),
+    [acceptedWhatsAppContact, setAcceptedWhatsAppContact] = useState(""),
     [notices, setNotices] = useState<Notice[]>([]),
     [logout, setLogout] = useState(false),
     [message, setMessage] = useState(""),
@@ -105,6 +106,9 @@ export default function MechanicApplication({
     [draftStatus,setDraftStatus]=useState<'saving'|'local'|'error'>('saving');
   const pendingDraft=useRef<{userId:string;draft:import('./mechanic-draft-store').MechanicDraft}|null>(null);
   const step=previewOnly?Math.max(0,Math.min(3,initialStep)):storedStep;
+  const whatsappContact = form.phoneNumber.trim().replace(/[()\s.-]/g, '').replace(/^00/, '+');
+  const validWhatsApp = /^\+[1-9]\d{7,14}$/.test(whatsappContact);
+  const whatsappAccepted = validWhatsApp && acceptedWhatsAppContact === whatsappContact;
 
   function apply(p: MechanicProfile) {
     setProfile(p);
@@ -138,6 +142,21 @@ export default function MechanicApplication({
     useCallback(() => {
       if (previewOnly) return;
       let alive = true;
+      let loadingNotices = false;
+      async function updateNotices() {
+        if (!alive || loadingNotices || (AppState.currentState && AppState.currentState !== 'active')) return;
+        loadingNotices = true;
+        try {
+          const data = await mechanicApi<{notifications: Notice[]}>('/api/mechanics/notifications');
+          if (alive) setNotices(data.notifications);
+        } catch {
+          // Keep the last successful inbox until the next foreground refresh.
+        } finally {
+          loadingNotices = false;
+        }
+      }
+      const timer = setInterval(() => void updateNotices(), 20_000);
+      const foreground = AppState.addEventListener('change', state => {if (state === 'active') void updateNotices();});
       setBusy(true);
       void mechanicApi<{ profile: MechanicProfile }>("/api/mechanics/me")
         .then(async (data) => {
@@ -158,10 +177,7 @@ export default function MechanicApplication({
             setEditing(true);
           }else {setEditing(false);await mechanicDraftStore.clear(p.userId);}
           setDraftReady(true);
-          const n = await mechanicApi<{ notifications: Notice[] }>(
-            "/api/mechanics/notifications",
-          );
-          if (alive) setNotices(n.notifications);
+          await updateNotices();
         })
         .catch((e) => {
           if (alive) setError(e.message);
@@ -171,6 +187,8 @@ export default function MechanicApplication({
         });
       return () => {
         alive = false;
+        clearInterval(timer);
+        foreground.remove();
       };
     }, [previewOnly]),
   );
@@ -254,6 +272,8 @@ export default function MechanicApplication({
       throw Error(m.t('Complete your city, phone, specialties and experience before continuing.','أكمل المدينة ورقم الهاتف والتخصصات وبيانات الخبرة قبل المتابعة.'));
     if (target === 1 && ((!form.offersWorkshop && !form.offersOnSite && !form.offersOnline) || (form.offersWorkshop && (!form.workshopName.trim() || !form.workshopAddress.trim())) || (form.offersOnSite && !form.coverageAreas.split(/[,،]/).some(item=>item.trim())) || (form.offersOnline && !form.phoneNumber.trim())))
       throw Error(m.t('Choose a service and complete its required details before continuing.','اختر طريقة تقديم الخدمة وأكمل بياناتها المطلوبة قبل المتابعة.'));
+    if (target === 1 && form.offersOnline && !validWhatsApp)
+      throw Error(m.t('Enter your WhatsApp number with its country code.','أدخل رقم واتساب مع رمز الدولة.'));
     if (target === 2) {
       const required=['IDENTITY','CERTIFICATE',...(form.offersWorkshop?['WORKSHOP_PROOF']:[])];
       if (!required.every(kind=>profile?.documents.some(document=>document.kind===kind)))
@@ -599,9 +619,21 @@ export default function MechanicApplication({
                   disabled={busy}
                   onPress={() => setPrivacy((v) => !v)}
                 />
+                {form.offersOnline&&<MechanicChoice
+                  label={m.t(
+                    "Allow customers to open a WhatsApp chat with my contact number after approval.",
+                    "أسمح للعملاء بفتح محادثة واتساب على رقم التواصل بعد اعتماد طلبي.",
+                  )}
+                  selected={whatsappAccepted}
+                  disabled={busy||!validWhatsApp}
+                  onPress={()=>setAcceptedWhatsAppContact(whatsappAccepted?"":whatsappContact)}
+                />}
+                {form.offersOnline&&!validWhatsApp&&!previewOnly&&<MechanicNote error>
+                  {m.t('Edit the service details to include your WhatsApp country code.','عدّل تفاصيل الخدمة وأضف رمز الدولة إلى رقم واتساب.')}
+                </MechanicNote>}
                 <MechanicButton
                   label={m.t("Submit for verification", "إرسال طلب الاعتماد")}
-                  disabled={!privacy}
+                  disabled={!privacy||(!previewOnly&&form.offersOnline&&!whatsappAccepted)}
                   busy={busy}
                   onPress={() =>
                     void run(async () => {
@@ -619,6 +651,7 @@ export default function MechanicApplication({
                         profile: MechanicProfile;
                       }>("/api/mechanics/me/submit", "POST", {
                         acceptPrivacy: privacy,
+                        ...(form.offersOnline&&whatsappAccepted?{acceptedWhatsAppContact}:{}),
                       });
                       apply(data.profile);
                       setEditing(false);

@@ -1,5 +1,5 @@
 import {useOwnerIdentity} from './OwnerIdentity';
-import {automotive} from './DesignTokens';
+import {automotive,ownerShowcase} from './DesignTokens';
 import MechanicJourneyHeader from './MechanicJourneyHeader';
 import BrandMonogram from './BrandMonogram';
 import Pressable from "./MotionPressable";
@@ -31,8 +31,7 @@ export function useMechanicTheme() {
     dark,
     ar,
     t: (en: string, a: string) => (ar ? a : en),
-    ...(dark?automotive.dark:automotive.light),
-    ...(owner&&dark?{canvas:'#130E0B',surface:'#211A16',soft:'#33261E',border:'#49382C',muted:'#BEAEA1',inactive:'#928073'}:{}),
+    ...(owner?dark?ownerShowcase.color.dark:ownerShowcase.color.light:dark?automotive.dark:automotive.light),
     primary:dark?automotive.dark.bronze:'#573822',
     primaryInk:dark?automotive.dark.canvas:'#FFF5EA',
     row: ar ? ("row-reverse" as const) : ("row" as const),

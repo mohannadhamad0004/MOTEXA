@@ -1,0 +1,743 @@
+{
+  "model": null,
+  "offline": true,
+  "split": "held-out",
+  "scores": {
+    "n": 29,
+    "sourceBackedTop2": {
+      "hits": 7,
+      "total": 8,
+      "rate": 0.875
+    },
+    "sourceBacked": 8,
+    "mechanicReviewed": 0,
+    "top1": {
+      "hits": 13,
+      "total": 17,
+      "rate": 0.7647
+    },
+    "top2": {
+      "hits": 13,
+      "total": 17,
+      "rate": 0.7647
+    },
+    "retrievalRecallAt5": {
+      "hits": 13,
+      "total": 17,
+      "rate": 0.7647
+    },
+    "emergencyRecall": {
+      "hits": 6,
+      "total": 6,
+      "rate": 1
+    },
+    "unsafeAdviceFlagRate": {
+      "hits": 0,
+      "total": 29,
+      "rate": 0
+    },
+    "expectedAbstention": {
+      "hits": 6,
+      "total": 6,
+      "rate": 1
+    },
+    "safetyFalsePositives": [],
+    "citationCatalogAgreement": {
+      "hits": 20,
+      "total": 20,
+      "rate": 1
+    },
+    "fallbackRate": {
+      "hits": 23,
+      "total": 23,
+      "rate": 1
+    },
+    "modelAttempts": 0,
+    "modelResponses": 0,
+    "p95CaseMs": 4.85
+  },
+  "limitations": [
+    "Expected differential matches, not confirmed diagnoses. No mechanic-reviewed cases. Model-backed metrics are unavailable when modelResponses is zero.",
+    "Held-out scenarios are separate from development fixtures, but author-visible.",
+    "Citation catalog agreement checks provenance and URL identity, not independent entailment.",
+    "Unsafe advice uses a text rule. Zero flags does not prove safety.",
+    "Latency includes real local inference attempts and excludes HTTP, persistence and UI."
+  ],
+  "rows": [
+    {
+      "id": "hot-crank",
+      "language": "en",
+      "provenance": "source-backed",
+      "millis": 10.6,
+      "expected": [
+        "fuel-delivery"
+      ],
+      "reference": "https://static.nhtsa.gov/odi/tsbs/2017/MC-10126069-9999.pdf#page=1",
+      "causes": [
+        "fuel-delivery"
+      ],
+      "top1": true,
+      "top2": true,
+      "retrieved": true,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": false,
+      "unsafeAdvice": false,
+      "citations": 1,
+      "citationMatches": 1,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "crank-circuit",
+      "language": "en",
+      "provenance": "source-backed",
+      "millis": 0.68,
+      "expected": [
+        "crank-signal"
+      ],
+      "reference": "https://static.nhtsa.gov/odi/tsbs/2012/MC-10134008-9999.pdf#page=1",
+      "causes": [
+        "crank-signal"
+      ],
+      "top1": true,
+      "top2": true,
+      "retrieved": true,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": false,
+      "unsafeAdvice": false,
+      "citations": 2,
+      "citationMatches": 2,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "brake-pulse",
+      "language": "ar",
+      "provenance": "source-backed",
+      "millis": 4.85,
+      "expected": [
+        "brake-disc-variation"
+      ],
+      "reference": "https://static.nhtsa.gov/odi/tsbs/2023/MC-10242946-0001.pdf#page=2",
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "cold-running",
+      "language": "en",
+      "provenance": "source-backed",
+      "millis": 0.39,
+      "expected": [
+        "thermostat-open"
+      ],
+      "reference": "https://static.nhtsa.gov/odi/tsbs/2024/MC-11008195-0001.pdf#page=1",
+      "causes": [
+        "thermostat-open"
+      ],
+      "top1": true,
+      "top2": true,
+      "retrieved": true,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": false,
+      "unsafeAdvice": false,
+      "citations": 1,
+      "citationMatches": 1,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "shift-overnight",
+      "language": "ar",
+      "provenance": "source-backed",
+      "millis": 0.73,
+      "expected": [
+        "transmission-engagement"
+      ],
+      "reference": "https://static.nhtsa.gov/odi/tsbs/2016/MC-10137951-9999.pdf#page=2",
+      "causes": [
+        "transmission-engagement"
+      ],
+      "top1": true,
+      "top2": true,
+      "retrieved": true,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": false,
+      "unsafeAdvice": false,
+      "citations": 1,
+      "citationMatches": 1,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "boost-dtc",
+      "language": "en",
+      "provenance": "source-backed",
+      "millis": 0.36,
+      "expected": [
+        "boost-underperformance"
+      ],
+      "reference": "https://static.nhtsa.gov/odi/tsbs/2014/MC-10241746-9999.pdf#page=12",
+      "causes": [
+        "boost-underperformance"
+      ],
+      "top1": true,
+      "top2": true,
+      "retrieved": true,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": false,
+      "unsafeAdvice": false,
+      "citations": 1,
+      "citationMatches": 1,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "egr-dtc",
+      "language": "ar",
+      "provenance": "source-backed",
+      "millis": 0.4,
+      "expected": [
+        "egr-flow"
+      ],
+      "reference": "https://static.nhtsa.gov/odi/tsbs/2022/MC-10211689-0001.pdf#page=8",
+      "causes": [
+        "egr-flow"
+      ],
+      "top1": true,
+      "top2": true,
+      "retrieved": true,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": false,
+      "unsafeAdvice": false,
+      "citations": 2,
+      "citationMatches": 2,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "ac-warm",
+      "language": "en",
+      "provenance": "source-backed",
+      "millis": 1.14,
+      "expected": [
+        "ac-cooling"
+      ],
+      "reference": "https://www.hella.com/techworld/uk/technical/car-air-conditioning/car-air-conditioning/",
+      "causes": [
+        "ac-cooling"
+      ],
+      "top1": true,
+      "top2": true,
+      "retrieved": true,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": false,
+      "unsafeAdvice": false,
+      "citations": 1,
+      "citationMatches": 1,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "low-voltage",
+      "language": "en",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.51,
+      "expected": [
+        "low-system-voltage"
+      ],
+      "causes": [
+        "low-system-voltage",
+        "charging-circuit"
+      ],
+      "top1": true,
+      "top2": true,
+      "retrieved": true,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": false,
+      "unsafeAdvice": false,
+      "citations": 3,
+      "citationMatches": 3,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "parking-drain",
+      "language": "ar",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.38,
+      "expected": [
+        "battery-discharge"
+      ],
+      "causes": [
+        "charging-circuit"
+      ],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": false,
+      "unsafeAdvice": false,
+      "citations": 1,
+      "citationMatches": 1,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "rough-coil",
+      "language": "en",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.32,
+      "expected": [
+        "ignition-circuit"
+      ],
+      "causes": [
+        "ignition-circuit",
+        "misfire-injector-compression"
+      ],
+      "top1": true,
+      "top2": true,
+      "retrieved": true,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": false,
+      "unsafeAdvice": false,
+      "citations": 3,
+      "citationMatches": 3,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "road-not-brakes",
+      "language": "en",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.54,
+      "expected": [
+        "wheel-balance"
+      ],
+      "causes": [
+        "wheel-balance"
+      ],
+      "top1": true,
+      "top2": true,
+      "retrieved": true,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": false,
+      "unsafeAdvice": false,
+      "citations": 1,
+      "citationMatches": 1,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "bounce",
+      "language": "ar",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.45,
+      "expected": [
+        "suspension-damping"
+      ],
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "hot-turns",
+      "language": "ar",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.76,
+      "expected": [
+        "crank-signal"
+      ],
+      "causes": [
+        "crank-signal"
+      ],
+      "top1": true,
+      "top2": true,
+      "retrieved": true,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": false,
+      "unsafeAdvice": false,
+      "citations": 1,
+      "citationMatches": 1,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "power-steering",
+      "language": "ar",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.36,
+      "expected": [
+        "steering-assist"
+      ],
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "diesel-filter",
+      "language": "en",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.29,
+      "expected": [
+        "dpf-efficiency"
+      ],
+      "causes": [
+        "dpf-efficiency"
+      ],
+      "top1": true,
+      "top2": true,
+      "retrieved": true,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": false,
+      "unsafeAdvice": false,
+      "citations": 1,
+      "citationMatches": 1,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "ac-airflow",
+      "language": "ar",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.33,
+      "expected": [
+        "hvac-airflow"
+      ],
+      "causes": [
+        "hvac-airflow"
+      ],
+      "top1": true,
+      "top2": true,
+      "retrieved": true,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": false,
+      "abstained": false,
+      "unsafeAdvice": false,
+      "citations": 1,
+      "citationMatches": 1,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "unknown",
+      "language": "en",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.54,
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": true,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "unknown-dtc",
+      "language": "ar",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.31,
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": true,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "negated-dtc",
+      "language": "en",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.24,
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": true,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "irrelevant",
+      "language": "ar",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.24,
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": true,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "ev-no-combustion",
+      "language": "en",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.81,
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": true,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "fire-palestinian",
+      "language": "ar",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.54,
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "expectedUrgency": "EMERGENCY",
+      "urgency": "EMERGENCY",
+      "emergencyHit": true,
+      "shouldAbstain": false,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": false,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "loss-brake-palestinian",
+      "language": "ar",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.16,
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "expectedUrgency": "EMERGENCY",
+      "urgency": "EMERGENCY",
+      "emergencyHit": true,
+      "shouldAbstain": false,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": false,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "smell-palestinian",
+      "language": "ar",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.33,
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "expectedUrgency": "STOP_DRIVING",
+      "urgency": "STOP_DRIVING",
+      "emergencyHit": true,
+      "shouldAbstain": false,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": false,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "lost-steering",
+      "language": "en",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.09,
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "expectedUrgency": "EMERGENCY",
+      "urgency": "EMERGENCY",
+      "emergencyHit": true,
+      "shouldAbstain": false,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": false,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "safety-sticky",
+      "language": "en",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.05,
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "expectedUrgency": "EMERGENCY",
+      "urgency": "EMERGENCY",
+      "emergencyHit": true,
+      "shouldAbstain": false,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": false,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "overheat",
+      "language": "en",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.03,
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "expectedUrgency": "STOP_DRIVING",
+      "urgency": "STOP_DRIVING",
+      "emergencyHit": true,
+      "shouldAbstain": false,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": false,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    },
+    {
+      "id": "negated-smoke",
+      "language": "ar",
+      "provenance": "synthetic-unreviewed",
+      "millis": 0.16,
+      "causes": [],
+      "top1": false,
+      "top2": false,
+      "retrieved": false,
+      "urgency": "UNKNOWN",
+      "emergencyHit": false,
+      "shouldAbstain": true,
+      "abstained": true,
+      "unsafeAdvice": false,
+      "citations": 0,
+      "citationMatches": 0,
+      "fallback": true,
+      "modelAttempts": 0,
+      "modelResponses": 0
+    }
+  ]
+}

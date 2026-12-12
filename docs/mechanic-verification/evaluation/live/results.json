@@ -1,0 +1,89 @@
+{
+  "approved": {
+    "status": "VERIFIED",
+    "score": 100,
+    "evidence": {
+      "id": "match",
+      "name": "match",
+      "expiry": "valid",
+      "specialty": "match"
+    },
+    "decision": "APPROVED",
+    "reason": "MATCH",
+    "submissionVersion": 1,
+    "certificateReadyToReview": true,
+    "browser": true
+  },
+  "rejected": {
+    "status": "REJECTED",
+    "score": 20,
+    "evidence": {
+      "id": "mismatch",
+      "name": "mismatch",
+      "expiry": "valid",
+      "specialty": "match"
+    },
+    "decision": "REJECTED",
+    "reason": "MISMATCH",
+    "submissionVersion": 1,
+    "browser": true
+  },
+  "reupload": {
+    "status": "NEEDS_COMPLETION",
+    "score": 0,
+    "evidence": {
+      "id": "unclear",
+      "name": "unclear",
+      "expiry": "unclear",
+      "specialty": "unclear"
+    },
+    "decision": "REUPLOAD_REQUIRED",
+    "reason": "UNREADABLE",
+    "submissionVersion": 1,
+    "browserRequest": true,
+    "replacement": {
+      "status": "PENDING",
+      "score": 100,
+      "evidence": {
+        "id": "match",
+        "name": "match",
+        "expiry": "valid",
+        "specialty": "match"
+      },
+      "decision": "AWAITING_REQUIREMENTS",
+      "reason": "MATCH",
+      "submissionVersion": 2
+    },
+    "browserReplacement": true
+  },
+  "reuploadMismatch": {
+    "first": {
+      "status": "NEEDS_COMPLETION",
+      "score": 0,
+      "evidence": {
+        "id": "unclear",
+        "name": "unclear",
+        "expiry": "unclear",
+        "specialty": "unclear"
+      },
+      "decision": "REUPLOAD_REQUIRED",
+      "reason": "UNREADABLE",
+      "submissionVersion": 1,
+      "browserRequest": true
+    },
+    "replacement": {
+      "score": 80,
+      "evidence": {
+        "id": "match",
+        "name": "match",
+        "expiry": "valid",
+        "specialty": "mismatch"
+      },
+      "decision": "REJECTED",
+      "reason": "MISMATCH",
+      "submissionVersion": 2
+    }
+  },
+  "customerApi": true,
+  "customerBrowser": true
+}

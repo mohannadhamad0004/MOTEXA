@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
 import { useAppearance } from "./Appearance";
 import { PanelFill } from "./BrandSurfaces";
@@ -12,8 +12,8 @@ export function LoadingState({
   rows?: number;
 }) {
   const { dark } = useAppearance(),
-    reduced = useReducedMotion(),
-    opacity = useRef(new Animated.Value(1)).current;
+    reduced = useReducedMotion();
+  const [opacity] = useState(() => new Animated.Value(1));
   useEffect(() => {
     if (reduced) {
       opacity.setValue(1);

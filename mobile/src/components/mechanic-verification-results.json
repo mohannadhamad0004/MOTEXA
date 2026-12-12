@@ -1,0 +1,151 @@
+{
+  "asOf": "2026-12-08",
+  "trainCount": 12,
+  "testCount": 8,
+  "classifierCorrect": 8,
+  "ocrCorrect": 71,
+  "ocrTotal": 72,
+  "decisionCorrect": 7,
+  "ocrByLanguage": {
+    "eng": {
+      "correct": 54,
+      "total": 54
+    },
+    "ara": {
+      "correct": 17,
+      "total": 18
+    }
+  },
+  "confusion": {
+    "approve": {
+      "approve": 2,
+      "reject": 0,
+      "manual_review": 0
+    },
+    "reject": {
+      "approve": 0,
+      "reject": 3,
+      "manual_review": 1
+    },
+    "manual_review": {
+      "approve": 0,
+      "reject": 0,
+      "manual_review": 2
+    }
+  },
+  "gateChecksPassed": 15,
+  "results": [
+    {
+      "sample": "sample-13",
+      "case": "matching",
+      "expected": "approve",
+      "decision": "approve",
+      "readable": true,
+      "score": 100,
+      "evidence": {
+        "id": "match",
+        "name": "match",
+        "specialty": "match",
+        "expiry": "valid"
+      }
+    },
+    {
+      "sample": "sample-14",
+      "case": "mismatching",
+      "expected": "reject",
+      "decision": "reject",
+      "readable": true,
+      "score": 50,
+      "evidence": {
+        "id": "mismatch",
+        "name": "match",
+        "specialty": "match",
+        "expiry": "valid"
+      }
+    },
+    {
+      "sample": "sample-15",
+      "case": "expired",
+      "expected": "reject",
+      "decision": "reject",
+      "readable": true,
+      "score": 100,
+      "evidence": {
+        "id": "match",
+        "name": "match",
+        "specialty": "match",
+        "expiry": "expired"
+      }
+    },
+    {
+      "sample": "sample-16",
+      "case": "unclear",
+      "expected": "manual_review",
+      "decision": "manual_review",
+      "readable": false,
+      "score": 0,
+      "evidence": {
+        "id": "unclear",
+        "name": "unclear",
+        "specialty": "unclear",
+        "expiry": "unclear"
+      }
+    },
+    {
+      "sample": "sample-17",
+      "case": "matching",
+      "expected": "approve",
+      "decision": "approve",
+      "readable": true,
+      "score": 100,
+      "evidence": {
+        "id": "match",
+        "name": "match",
+        "specialty": "match",
+        "expiry": "valid"
+      }
+    },
+    {
+      "sample": "sample-18",
+      "case": "mismatching",
+      "expected": "reject",
+      "decision": "manual_review",
+      "readable": true,
+      "score": 50,
+      "evidence": {
+        "id": "unclear",
+        "name": "match",
+        "specialty": "match",
+        "expiry": "valid"
+      }
+    },
+    {
+      "sample": "sample-19",
+      "case": "expired",
+      "expected": "reject",
+      "decision": "reject",
+      "readable": true,
+      "score": 100,
+      "evidence": {
+        "id": "match",
+        "name": "match",
+        "specialty": "match",
+        "expiry": "expired"
+      }
+    },
+    {
+      "sample": "sample-20",
+      "case": "unclear",
+      "expected": "manual_review",
+      "decision": "manual_review",
+      "readable": false,
+      "score": 0,
+      "evidence": {
+        "id": "unclear",
+        "name": "unclear",
+        "specialty": "unclear",
+        "expiry": "unclear"
+      }
+    }
+  ]
+}

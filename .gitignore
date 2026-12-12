@@ -48,3 +48,10 @@ Desktop.ini
 **/*.before.txt
 *.dump
 *.backup
+# Accidental local files
+/cls
+/findstr
+/{
+
+# Additional local backup files
+**/*-backup

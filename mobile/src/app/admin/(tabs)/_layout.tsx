@@ -9,14 +9,16 @@ import { useLanguage } from "../../../i18n/LanguageContext";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { Tabs, router } from "expo-router";
-import * as SecureStore from "../../../components/SessionStore";
+import {MechanicApiError, mechanicApi} from "../../../components/mechanic-api";
+import {MechanicButton} from "../../../components/MechanicUI";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-type AuthStatus = "checking" | "authorized" | "unauthorized";
+type AuthStatus = "checking" | "authorized" | "sign-in" | "mechanic-admin" | "forbidden" | "retry";
 
 export default function AdminLayout() {
   const { dark } = useAppearance();
   const { isArabic } = useLanguage();
+  const [attempt, retry] = useState(0);
   const insets = useSafeAreaInsets();
   const [authStatus, setAuthStatus] = useState<AuthStatus>("checking");
 
@@ -25,46 +27,22 @@ export default function AdminLayout() {
 
     const verifyAdmin = async () => {
       try {
-        const token = await SecureStore.getItemAsync("motexa_access_token");
-
-        const apiUrl = process.env.EXPO_PUBLIC_API_URL;
-
-        if (!token || !apiUrl) {
-          if (mounted) setAuthStatus("unauthorized");
-          return;
+        const {user} = await mechanicApi<{user:{role:string;status:string;adminPermissions:{permission:string}[]}}>("/api/auth/me");
+        if (!mounted) return;
+        if (user.status !== "ACTIVE") {
+          setAuthStatus("forbidden");
+        } else if (user.role === "SUPER_ADMIN") {
+          setAuthStatus("authorized");
+        } else if (user.role === "ADMIN" && user.adminPermissions.some(({permission}) => permission === "MANAGE_MECHANICS")) {
+          setAuthStatus("mechanic-admin");
+        } else {
+          setAuthStatus("forbidden");
         }
-
-        const response = await fetch(
-          `${apiUrl.replace(/\/$/, "")}/api/auth/me`,
-          {
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          },
-        );
-
-        if (!response.ok) {
-          if (response.status === 401 || response.status === 403) {
-            await SecureStore.deleteItemAsync("motexa_access_token");
-          }
-
-          if (mounted) setAuthStatus("unauthorized");
-          return;
-        }
-
-        const data = await response.json();
-
-        const authorized =
-          data.success === true &&
-          data.user?.status === "ACTIVE" &&
-          (data.user?.role === "SUPER_ADMIN" || data.user?.role === "ADMIN");
-
-        if (mounted) {
-          setAuthStatus(authorized ? "authorized" : "unauthorized");
-        }
-      } catch {
-        if (mounted) setAuthStatus("unauthorized");
+      } catch (error) {
+        if (!mounted) return;
+        if (error instanceof MechanicApiError && error.status === 401) setAuthStatus("sign-in");
+        else if (error instanceof MechanicApiError && error.status === 403) setAuthStatus("forbidden");
+        else setAuthStatus("retry");
       }
     };
 
@@ -73,12 +51,12 @@ export default function AdminLayout() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
-    if (authStatus === "unauthorized") {
-      router.replace("/auth/login");
-    }
+    if (authStatus === "sign-in") router.replace({pathname:"/auth/login",params:{selectedRole:"super-admin"}});
+    if (authStatus === "mechanic-admin") router.replace("/mechanics-admin");
+    if (authStatus === "forbidden") router.replace("/choose-role");
   }, [authStatus]);
 
   if (authStatus !== "authorized") {
@@ -91,7 +69,12 @@ export default function AdminLayout() {
           justifyContent: "center",
         }}
       >
-        <ActivityIndicator size="large" color="#C98B5B" />
+        {authStatus === "retry" ? <View style={{width:"100%",maxWidth:420,padding:20,gap:12}}>
+          <Text accessibilityLiveRegion="polite" style={{color:dark?"#FFF9EF":"#30231B",textAlign:"center"}}>
+            {isArabic?"تعذّر التحقق من الوصول. تحقّق من الاتصال وحاول مجددًا.":"Could not verify access. Check your connection and retry."}
+          </Text>
+          <MechanicButton label={isArabic?"إعادة المحاولة":"Retry"} onPress={()=>{setAuthStatus("checking");retry(value=>value+1);}}/>
+        </View> : <ActivityIndicator size="large" color="#C98B5B" />}
       </View>
     );
   }

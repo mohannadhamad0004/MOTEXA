@@ -1,8 +1,21 @@
 import {zoomClient,zoomConfig,ZoomError} from '../services/zoom-meeting.js';
 import {hasRecordedInterview} from '../services/mechanic-interview.js';
+import {normalizeWhatsAppNumber} from '../services/expert-community.js';
 import {mechanicProgress} from '../services/mechanic-progress.js';
 import {parseServiceConfig,serviceModeFilter,mechanicServiceModes} from '../services/mechanic-services.js';
 import { notifyAdmins } from "./mechanic-workflow.routes.js";
+import {
+  academicBulkEnabled,
+  academicBulkLimit,
+  eligibleForAcademicBulk,
+  reviewAcademicLicense,
+  advanceAcademicApproval,
+  getAcademicVerification,
+  mechanicDocumentStorageRoot,
+  prepareAcademicSubmission,
+  recordAcademicSubmission,
+  requiresAcademicAssessment,
+} from "../services/mechanic-academic-verification.js";
 import {
   Router,
   type Request,
@@ -25,10 +38,7 @@ import {
   requireVerifiedMechanic,
 } from "../services/mechanic-policy.js";
 
-const router = Router(),
-  privateRoot = path.resolve(
-    process.env.MECHANIC_DOCUMENT_DIR || ".private/mechanic-documents",
-  );
+const router = Router(), privateRoot = mechanicDocumentStorageRoot();
 const documentsSelect = {
   id: true,
   kind: true,
@@ -81,7 +91,7 @@ function editable(status: string) {
   if (!["DRAFT", "NEEDS_COMPLETION"].includes(status))
     fail(409, "This application cannot be edited in its current state.");
 }
-async function view(userId: string) {
+async function view(userId: string, admin = false) {
   const p = await prisma.mechanicProfile.findUnique({
     where: { userId },
     include: {
@@ -104,9 +114,11 @@ async function view(userId: string) {
     take: 50,
   });
   const interviewRecorded=await hasRecordedInterview(prisma,p);
+  const academicVerification = admin ? await getAcademicVerification(p.id, p.submissionVersion) : undefined;
   return {
     ...safe,
     history,
+    ...(academicVerification ? { academicVerification } : {}),
     interviewRecorded,
     interviewResult:interviewRecorded?p.interviewResult:null,
     canReceiveServices:
@@ -186,6 +198,25 @@ router.put("/me", async (req, res) => {
     });
   });
   res.json({ success: true, profile: await view(userId) });
+});
+router.patch('/me/service-profile',async(req,res)=>{
+ const userId=own(res);
+ const b=req.body;
+ if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(key=>!['experienceSummary','phoneNumber','coverageAreas'].includes(key)))
+  fail(400,'Only public service details can be edited here.');
+ const experienceSummary=typeof b.experienceSummary==='string'?b.experienceSummary.trim():'';
+ const phoneNumber=typeof b.phoneNumber==='string'?b.phoneNumber.trim():'';
+ const parsed=parseServiceConfig({coverageAreas:b.coverageAreas});
+ if(!parsed.ok)fail(400,parsed.message);
+ if(experienceSummary.length<5||experienceSummary.length>2000||!/^\+?[\d\s()-]{8,24}$/.test(phoneNumber))
+  fail(400,'Enter a valid service summary and contact number.');
+ await prisma.$transaction(async tx=>{
+  const p=await locked(tx,userId);
+  if(p.verificationStatus!=='VERIFIED')fail(403,'Approved mechanic access is required.');
+  if(p.offersOnSite&&!parsed.value.coverageAreas.length)fail(400,'Add an on-site coverage area.');
+  await tx.mechanicProfile.update({where:{id:p.id},data:{experienceSummary,phoneNumber,...(p.offersOnSite?{coverageAreas:parsed.value.coverageAreas}:{})}});
+ });
+ res.json({success:true,profile:await view(userId)});
 });
 router.post("/me/documents", async (req, res) => {
   const userId = own(res),
@@ -272,6 +303,10 @@ router.post("/me/submit", async (req, res) => {
   const userId = own(res);
   if (req.body?.acceptPrivacy !== true)
     fail(400, "Confirm the privacy statement before submitting.");
+  const acceptedContact = req.body?.acceptedWhatsAppContact;
+  if (acceptedContact !== undefined && typeof acceptedContact !== 'string')
+    fail(400, "Confirm the WhatsApp contact number.");
+  const academic = await prepareAcademicSubmission(userId);
   await prisma.$transaction(async (tx) => {
     const p = await locked(tx, userId);
     editable(p.verificationStatus);
@@ -296,9 +331,19 @@ router.post("/me/submit", async (req, res) => {
         interviewScheduleId:null,interviewScheduledAt:null,interviewMethod:null,interviewLocation:null,interviewTimeZone:null,interviewConfirmedAt:null,interviewSimulation:false,
       },
     });
+    if (acceptedContact !== undefined) {
+      const whatsappConsentNumber = normalizeWhatsAppNumber(p.phoneNumber);
+      if (!p.offersOnline || !whatsappConsentNumber || normalizeWhatsAppNumber(acceptedContact) !== whatsappConsentNumber)
+        fail(400, "Confirm the international WhatsApp contact for this online service.");
+      await tx.consultationAvailability.upsert({
+        where: { mechanicId: userId },
+        create: { mechanicId: userId, whatsappConsentNumber },
+        update: { whatsappConsentNumber },
+      });
+    }
     const applicant = await tx.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { fullName: true },
+      select: { fullName: true, email: true, role: true, status: true },
     });
     await notifyAdmins(
       tx,
@@ -322,6 +367,7 @@ router.post("/me/submit", async (req, res) => {
         body: "Your mechanic application is under review. You cannot receive services until it is approved.",
       },
     });
+    await recordAcademicSubmission(tx, p, applicant, academic);
   });
   res.json({ success: true, profile: await view(userId) });
 });
@@ -478,15 +524,37 @@ router.get("/admin", reviewer, async (req, res) => {
     totalMechanics,
     registeredServiceCounts,
     serviceMode:typeof req.query.mode==="string"?req.query.mode:"ALL",
-    profiles: profiles.slice(0, 100),
+    profiles: profiles.slice(0, 100).map(profile => academicBulkEnabled()
+      ? { ...profile, academicBulkEligible: eligibleForAcademicBulk(profile) }
+      : profile),
     nextCursor: profiles.length > 100 ? profiles[99].id : null,
     counts: Object.fromEntries(
       counts.map((c) => [c.verificationStatus, c._count._all]),
     ),
   });
 });
+router.post("/admin/academic-verification/bulk", reviewer, async (req, res) => {
+  if (!academicBulkEnabled()) fail(404, "Academic bulk verification is unavailable.");
+  const targets = req.body?.targets;
+  if (!Array.isArray(targets) || !targets.length || targets.length > academicBulkLimit ||
+      !targets.every(target => typeof target?.userId === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(target.userId) &&
+        Number.isSafeInteger(target.submissionVersion) && target.submissionVersion > 0) ||
+      new Set(targets.map(target => target.userId)).size !== targets.length) {
+    fail(400, "Select one to four distinct current applications.");
+  }
+  const results = [];
+  for (const target of targets) {
+    const outcome = await reviewAcademicLicense(target, res.locals.authUser.id).catch(error => {
+      console.error("Academic bulk review failed", { name: error instanceof Error ? error.name : "unknown" });
+      return { decision: "UNAVAILABLE" } as const;
+    });
+    results.push({ userId: target.userId, ...outcome });
+  }
+  res.json({ success: true, results });
+});
+
 router.get("/admin/:userId", reviewer, async (req, res) =>
-  res.json({ success: true, profile: await view(String(req.params.userId)) }),
+  res.json({ success: true, profile: await view(String(req.params.userId), true) }),
 );
 // Current appointment is versioned by a random schedule id. Rebooking invalidates
 // prior confirmation and outcome; historical appointments remain in the audit log.
@@ -582,8 +650,9 @@ router.post("/admin/:userId/interview", reviewer, async (req, res) => {
       recordedNotes,
     );
     await tx.notification.create({data:{userId:p.userId,relatedUserId:p.userId,kind:'INTERVIEW_RECORDED',title:'Professional interview recorded',body:'Your administrator recorded the professional interview result. Final approval remains a separate decision.'}});
+    await advanceAcademicApproval(tx, p.id);
   });
-  res.json({ success: true, profile: await view(String(req.params.userId)) });
+  res.json({ success: true, profile: await view(String(req.params.userId), true) });
 });
 router.post("/admin/:userId/decision", reviewer, async (req, res) => {
   const action = text(req.body?.action, 30),
@@ -631,6 +700,8 @@ router.post("/admin/:userId/decision", reviewer, async (req, res) => {
         where: { profileId: p.id, submissionVersion: p.submissionVersion },
         orderBy: { attempt: "desc" },
       });
+      if (!latest && await requiresAcademicAssessment(tx, p.id, p.submissionVersion))
+        fail(400, "Review the current professional test before approving.");
       if (latest) {
         if (
           !latest.submittedAt ||

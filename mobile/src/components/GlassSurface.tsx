@@ -1,20 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, View, type ViewProps, type ViewStyle } from 'react-native';
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useAppearance } from './Appearance';
 
+const transparencyQuery = '(prefers-reduced-transparency: reduce)';
+function subscribeToWebTransparency(onChange: () => void) {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return () => {};
+  const preference = window.matchMedia(transparencyQuery);
+  preference.addEventListener('change', onChange);
+  return () => preference.removeEventListener('change', onChange);
+}
+function webTransparencySnapshot() {
+  return Platform.OS !== 'web' || typeof window === 'undefined' || window.matchMedia(transparencyQuery).matches;
+}
+
 /** A warm glass surface with an opaque accessibility and platform fallback. */
 export default function GlassSurface({style, children, ...props}: ViewProps) {
   const {dark} = useAppearance();
-  const [opaque, setOpaque] = useState(true);
+  const [nativeOpaque, setOpaque] = useState(true);
+  const webOpaque = useSyncExternalStore(subscribeToWebTransparency, webTransparencySnapshot, () => true);
+  const opaque = Platform.OS === 'web' ? webOpaque : nativeOpaque;
   useEffect(() => {
-    if (Platform.OS === 'web') {
-      const preference = window.matchMedia('(prefers-reduced-transparency: reduce)');
-      setOpaque(preference.matches);
-      const change = () => setOpaque(preference.matches);
-      preference.addEventListener('change', change);
-      return () => preference.removeEventListener('change', change);
-    }
     if (Platform.OS !== 'ios' || typeof AccessibilityInfo.isReduceTransparencyEnabled !== 'function') return;
     let mounted = true;
     AccessibilityInfo.isReduceTransparencyEnabled().then(value => {if(mounted) setOpaque(value);}).catch(() => {});

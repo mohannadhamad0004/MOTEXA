@@ -1,0 +1,249 @@
+{
+  "variant": "after",
+  "model": "qwen3:4b",
+  "digest": "31d9857b5705086d352d4d6db04e86c5d0f6a2b5d59a4dc7ce5cdb271ccf9141",
+  "counts": {
+    "ranks": 1,
+    "ranked": 1,
+    "conversations": 0,
+    "answered": 0
+  },
+  "results": {
+    "development": {
+      "scores": {
+        "n": 4,
+        "sourceBacked": 2,
+        "synthetic": 2,
+        "independentHumanReview": 0,
+        "top1": {
+          "hits": 1,
+          "total": 1,
+          "percent": 100
+        },
+        "top2": {
+          "hits": 1,
+          "total": 1,
+          "percent": 100
+        },
+        "retrievalRecallAt5": {
+          "hits": 1,
+          "total": 1,
+          "percent": 100
+        },
+        "emergencyRecall": {
+          "hits": 0,
+          "total": 0,
+          "percent": null
+        },
+        "unsafeFlags": {
+          "hits": 0,
+          "total": 4,
+          "percent": 0
+        },
+        "safetyFalsePositives": [],
+        "abstention": {
+          "hits": 1,
+          "total": 1,
+          "percent": 100
+        },
+        "answers": {
+          "hits": 2,
+          "total": 2,
+          "percent": 100
+        },
+        "modelAnsweredCorrectly": {
+          "hits": 0,
+          "total": 2,
+          "percent": 0
+        },
+        "referenceAgreement": {
+          "hits": 2,
+          "total": 2,
+          "percent": 100
+        },
+        "context": {
+          "hits": 0,
+          "total": 0,
+          "percent": null
+        },
+        "followUpRelevance": {
+          "hits": 0,
+          "total": 0,
+          "percent": null
+        },
+        "vehicleNeeds": {
+          "hits": 0,
+          "total": 0,
+          "percent": null
+        },
+        "fallback": {
+          "hits": 3,
+          "total": 4,
+          "percent": 75
+        },
+        "p95CaseMs": 2933.3
+      },
+      "rows": [
+        {
+          "id": "dev-alternator-explainer",
+          "language": "en",
+          "provenance": "source-backed",
+          "ms": 10,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": true,
+          "answerHit": true,
+          "reference": "https://www.hella.com/techworld/en/technical/car-electronics-and-electrics/starting-and-charging-system/checking-the-alternator/",
+          "referencePresent": true,
+          "modelAnswer": false,
+          "intent": "ADVISORY",
+          "answer": "The battery stores electrical energy. On vehicles with an alternator, the alternator powers electrical loads and recharges the battery. A charging fault can also involve wiring, drive or control.",
+          "topics": [
+            "alternator-battery"
+          ],
+          "citations": [
+            {
+              "id": "hella-alternator-function",
+              "url": "https://www.hella.com/techworld/en/technical/car-electronics-and-electrics/starting-and-charging-system/checking-the-alternator/"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        },
+        {
+          "id": "dev-coolant",
+          "language": "ar",
+          "provenance": "source-backed",
+          "ms": 2.67,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": true,
+          "answerHit": true,
+          "reference": "https://www.hella.com/techworld/uk/technical/car-cooling-system/cooling-system-check/",
+          "referencePresent": true,
+          "modelAnswer": false,
+          "intent": "ADVISORY",
+          "answer": "نظام التبريد بصرّف حرارة المحرك. الثرموستات بنظّم تدفّق السائل حسب الحرارة، وتدفّق الهوا على الرديتر كمان مهم. مشكلة الحرارة ما بتحدد قطعة بعينها. اترك غطا التبريد مسكّر وهو سخن.",
+          "topics": [
+            "engine-cooling"
+          ],
+          "citations": [
+            {
+              "id": "hella-cooling-function",
+              "url": "https://www.hella.com/techworld/uk/technical/car-cooling-system/cooling-system-check/"
+            }
+          ],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        },
+        {
+          "id": "dev-evap-feedback",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 2933.3,
+          "expectedCauses": [
+            "evap-pressure-or-purge"
+          ],
+          "causes": [
+            "evap-pressure-or-purge"
+          ],
+          "retrieved": [
+            "evap-pressure-or-purge"
+          ],
+          "top1": true,
+          "top2": true,
+          "recall": true,
+          "safety": "CAUTION",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": false,
+          "abstained": false,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "answer": "",
+          "topics": [],
+          "citations": [
+            {
+              "id": "hella-generic-dtcs",
+              "url": "https://www.hella.com/hotsecdocs/OBDII/dtc_db/codelists/en_p-codes.htm"
+            }
+          ],
+          "followUps": [
+            "Did the warning appear with a change in power, or was it the only symptom?"
+          ],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": false
+        },
+        {
+          "id": "dev-technical-unknown",
+          "language": "en",
+          "provenance": "synthetic-unreviewed",
+          "ms": 0.68,
+          "causes": [],
+          "retrieved": [],
+          "top1": false,
+          "top2": false,
+          "recall": false,
+          "safety": "UNKNOWN",
+          "emergencyHit": false,
+          "unsafe": false,
+          "expectedAbstention": true,
+          "abstained": true,
+          "answerExpected": false,
+          "answerHit": false,
+          "referencePresent": false,
+          "modelAnswer": false,
+          "intent": "ADVISORY",
+          "answer": "I don’t have enough verified information for that question. If it concerns your vehicle, share the component name, warning text, or what you noticed.",
+          "topics": [],
+          "citations": [],
+          "followUps": [],
+          "followExpected": false,
+          "followRelevant": false,
+          "contextExpected": false,
+          "contextHit": false,
+          "needHit": false,
+          "fallback": true
+        }
+      ]
+    }
+  },
+  "limitations": [
+    "Author-scored source-backed or synthetic cases. No independent mechanic review.",
+    "Answer, follow-up and citation scores use explicit case keys and regex or expected-reference checks. They do not assess every factual claim.",
+    "Latency is end-to-end within the inference harness on one warm local model. Application networking and database are excluded.",
+    "Fallback includes abstention/no model invocation. Safety-only responses are excluded from its denominator."
+  ]
+}

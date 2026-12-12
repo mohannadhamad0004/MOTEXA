@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Animated,
   Platform,
@@ -104,7 +104,7 @@ export function CommandDial({
 }) {
   const { dark } = useAppearance();
   const reduced = useReducedMotion();
-  const rotation = useRef(new Animated.Value(0)).current;
+  const [rotation] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (reduced) {
       rotation.setValue(index * 110);

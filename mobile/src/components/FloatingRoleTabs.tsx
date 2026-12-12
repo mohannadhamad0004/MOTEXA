@@ -4,12 +4,13 @@ import {Ionicons} from '@expo/vector-icons';
 import Svg, {Path, Defs, LinearGradient, Stop} from 'react-native-svg';
 import Animated, {useSharedValue, useAnimatedStyle, useAnimatedProps, withTiming} from 'react-native-reanimated';
 import {Text, useReducedMotion} from './MotexaVisual';
+import MotionPressable from './MotionPressable';
 import {useMechanicTheme} from './MechanicUI';
 
 const AnimatedPath=Animated.createAnimatedComponent(Path);
 type Item={key:string; icon:keyof typeof Ionicons.glyphMap; label:string};
 /** Shared navigation presentation; routing and permissions remain with its caller. */
-export default function FloatingRoleTabs({items, selected, onSelect,onLongPress,tabSemantics=false}:{items:Item[];selected:string;onSelect:(key:string)=>void;onLongPress?:(key:string)=>void;tabSemantics?:boolean}) {
+export default function FloatingRoleTabs({items, selected, onSelect,onLongPress,tabSemantics=false,compact=false}:{items:Item[];selected:string;onSelect:(key:string)=>void;onLongPress?:(key:string)=>void;tabSemantics?:boolean;compact?:boolean}) {
  const m=useMechanicTheme(), reduced=useReducedMotion();
  const [width,setWidth]=useState(0);
  const index=Math.max(0,items.findIndex(item=>item.key===selected));
@@ -21,6 +22,13 @@ export default function FloatingRoleTabs({items, selected, onSelect,onLongPress,
   return {d:`M 30 ${y} H ${x-r-12} C ${x-r-4} ${y} ${x-r-4} 46 ${x} 46 C ${x+r+4} 46 ${x+r+4} ${y} ${x+r+12} ${y} H ${width-30} Q ${width} ${y} ${width} 48 V 52 Q ${width} 76 ${width-30} 76 H 30 Q 0 76 0 52 V 48 Q 0 ${y} 30 ${y} Z`};
  });
  const bubble=useAnimatedStyle(()=>({transform:[{translateX:center.value-22}]}));
+ if(compact)return <View style={{flexDirection:m.row,minHeight:56,borderRadius:19,borderWidth:1,borderColor:m.border,backgroundColor:m.surface}}>
+  {items.map((item,i)=><MotionPressable key={item.key} focusVisibleOnly accessibilityRole="button" accessibilityLabel={item.label}
+    accessibilityState={{selected:i===index}} onPress={()=>onSelect(item.key)} style={({pressed})=>({flex:1,minHeight:54,alignItems:'center',justifyContent:'center',gap:2,transform:[{scale:pressed&&!reduced?.97:1}]})}>
+    <Ionicons name={item.icon} size={16} color={i===index?m.bronze:m.muted}/><Text style={{fontSize:11,lineHeight:14,fontWeight:i===index?'700':'400',color:i===index?m.ink:m.muted}}>{item.label}</Text>
+    <View aria-hidden style={{width:4,height:4,borderRadius:2,backgroundColor:i===index?m.bronze:'transparent'}}/>
+  </MotionPressable>)}
+ </View>;
  return <View onLayout={event=>setWidth(event.nativeEvent.layout.width)} style={{height:80,width:'100%'}}>
   {width>0&&<>
    <Svg pointerEvents="none" width={width} height={80} style={StyleSheet.absoluteFill}>

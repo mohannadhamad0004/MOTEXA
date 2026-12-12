@@ -39,6 +39,16 @@ enum MechanicVerificationStatus {
 }
 
 model User {
+  intelligenceCases IntelligenceCase[]
+  consultationAvailability ConsultationAvailability?
+  consultations Consultation[]
+  communityQuestions ExpertQuestion[]
+  communityEntries ExpertEntry[]
+  consultationInvites ConsultationInvitation[]
+  consultationMessages ConsultationMessage[]
+  consultationMedia ConsultationMedia[]
+  consultationPresence ConsultationPresence[]
+  consultationCalls ConsultationCall[]
   id                  String               @id @default(uuid())
   phoneNumber         String?
   fullName            String
@@ -59,6 +69,7 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  authSessions          AuthSession[]
   passwordResetRequests PasswordResetRequest[]
   adminPermissions      AdminPermission[]
 
@@ -66,6 +77,18 @@ model User {
   acceptedInvitation AdminInvitation?  @relation("InvitationRecipient")
 
   @@index([role, status])
+}
+
+model AuthSession {
+  id             String   @id @default(uuid())
+  userId         String
+  refreshHash    String   @unique
+  sessionVersion Int
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
 }
 
 model AdminPermission {
@@ -155,6 +178,10 @@ model MechanicProfile {
 
   specializations String[]
 
+  mobileAvailableAt DateTime?
+  mobileLatitude Float?
+  mobileLongitude Float?
+
   offersOnSite   Boolean @default(false)
   offersWorkshop Boolean @default(false)
   offersOnline   Boolean @default(false)
@@ -240,6 +267,9 @@ model MechanicDocument {
 }
 
 model Notification {
+  serviceRequestId String?
+  serviceRequest ServiceRequest? @relation(fields:[serviceRequestId], references:[id], onDelete:Cascade)
+  @@index([serviceRequestId,userId,createdAt])
   relatedUserId String?
   kind          String    @default("APPLICATION")
   id            String    @id @default(uuid())
@@ -314,6 +344,9 @@ model MechanicTestItem {
 }
 
 model MechanicMessage {
+  serviceRequestId String?
+  serviceRequest ServiceRequest? @relation(fields:[serviceRequestId], references:[id], onDelete:Cascade)
+  @@index([serviceRequestId,createdAt,id])
   id        String          @id @default(uuid())
   profileId String
   profile   MechanicProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
@@ -340,12 +373,24 @@ model MechanicDocumentReview {
 // Partial unique index for ACCEPTED/IN_PROGRESS is defined in migration
 // 20261116170000_one_active_service_per_mechanic (SQL predicate).
 model ServiceRequest {
+  intelligenceHandoff IntelligenceHandoff?
+  intelligenceFeedback IntelligenceFeedback?
+  workshopRepair WorkshopRepair?
+  responseExpiresAt DateTime?
+  workshopReview WorkshopReview?
+  @@index([status,responseExpiresAt])
+  consultation Consultation? @relation("ConsultationAssignment")
+  consultationHandoff ConsultationHandoff? @relation("ConsultationTransfer")
   id String @id @default(uuid())
   customerId String
   mechanicId String
   customer User @relation("RequestCustomer", fields:[customerId], references:[id], onDelete:Restrict)
   mechanic User @relation("RequestMechanic", fields:[mechanicId], references:[id], onDelete:Restrict)
   journey WorkshopJourney?
+  mobileWorkflow Boolean @default(false)
+  mobile MobileService?
+  mobileMessages MechanicMessage[]
+  mobileNotifications Notification[]
   clientRequestId String
   mode String
   title String
@@ -354,6 +399,10 @@ model ServiceRequest {
   vehicleId String?
   savedVehicle CustomerVehicle? @relation(fields:[vehicleId], references:[id], onDelete:SetNull)
   contactNumber String
+  preferredVisitAt DateTime?
+  issuePhotoBytes Bytes?
+  issuePhotoDigest String?
+  issuePhotoUpdatedAt DateTime?
   address String @default("")
   status String @default("NEW")
   version Int @default(0)
@@ -366,6 +415,8 @@ model ServiceRequest {
 }
 
 model CustomerVehicle {
+  intelligenceCases IntelligenceCase[]
+  consultations Consultation[]
   photoBytes Bytes?
   photoDigest String?
   photoUpdatedAt DateTime?
@@ -402,4 +453,288 @@ model WorkshopJourney {
  positionAt DateTime?
  arrivedAt DateTime?
  updatedAt DateTime @updatedAt
+}
+
+model MobileService {
+  requestId String @id
+  request ServiceRequest @relation(fields:[requestId], references:[id], onDelete:Cascade)
+  stage String @default("PENDING")
+  specialization String
+  fingerprint String
+  expiresAt DateTime
+  address String?
+  latitude Float?
+  longitude Float?
+  travelToken String?
+  mechanicLatitude Float?
+  mechanicLongitude Float?
+  positionAt DateTime?
+  diagnosis String?
+  proposal String?
+  progress Int @default(0)
+  progressNote String?
+  completedAt DateTime?
+  rating Int?
+  review String?
+  photos MobileIssuePhoto[]
+  @@index([stage,expiresAt])
+}
+
+model MobileIssuePhoto {
+  id String @id @default(uuid())
+  requestId String
+  service MobileService @relation(fields:[requestId], references:[requestId], onDelete:Cascade)
+  bytes Bytes
+  @@index([requestId])
+}
+
+model ConsultationAvailability {
+  mechanicId String @id
+  mechanic User @relation(fields:[mechanicId],references:[id],onDelete:Cascade)
+  available Boolean @default(false)
+  avatar Bytes?
+  whatsappConsentNumber String?
+  updatedAt DateTime @updatedAt
+  @@index([available])
+}
+
+model Consultation {
+  intelligenceHandoff IntelligenceHandoff?
+  id String @id @default(uuid())
+  customerId String
+  customer User @relation(fields:[customerId],references:[id],onDelete:Restrict)
+  vehicleId String
+  vehicle CustomerVehicle @relation(fields:[vehicleId],references:[id],onDelete:Restrict)
+  vehicleSnapshot Json
+  requestId String? @unique
+  request ServiceRequest? @relation("ConsultationAssignment",fields:[requestId],references:[id],onDelete:Restrict)
+  clientKey String
+  fingerprint String
+  status String @default("MATCHING")
+  category String
+  specialization String?
+  description String
+  beganAt DateTime?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  closedAt DateTime?
+  report Json?
+  rating Int?
+  feedback String?
+  communityQuestionId String?
+  communityQuestion ExpertQuestion? @relation(fields:[communityQuestionId],references:[id],onDelete:SetNull)
+  invites ConsultationInvitation[]
+  messages ConsultationMessage[]
+  attachments ConsultationMedia[]
+  presence ConsultationPresence[]
+  calls ConsultationCall[]
+  handoffs ConsultationHandoff[]
+  @@unique([customerId,clientKey])
+  @@index([customerId,createdAt,id])
+  @@index([status,expiresAt])
+  @@index([communityQuestionId])
+}
+
+model ExpertQuestion {
+  id String @id @default(uuid())
+  customerId String
+  customer User @relation(fields:[customerId],references:[id],onDelete:Cascade)
+  title String
+  body String
+  category String
+  specialization String?
+  clientKey String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  entries ExpertEntry[]
+  consultations Consultation[]
+  @@unique([customerId,clientKey])
+  @@index([createdAt,id])
+  @@index([specialization,createdAt,id])
+}
+
+model ExpertEntry {
+  id String @id @default(uuid())
+  questionId String
+  question ExpertQuestion @relation(fields:[questionId],references:[id],onDelete:Cascade)
+  authorId String
+  author User @relation(fields:[authorId],references:[id],onDelete:Cascade)
+  kind String
+  parentId String?
+  parent ExpertEntry? @relation("ExpertConversation",fields:[parentId,questionId],references:[id,questionId],onDelete:Cascade)
+  followups ExpertEntry[] @relation("ExpertConversation")
+  body String
+  clientKey String
+  selected Boolean @default(false)
+  createdAt DateTime @default(now())
+  @@unique([id,questionId])
+  @@unique([questionId,authorId,clientKey])
+  @@index([questionId,parentId,createdAt,id])
+}
+
+model ConsultationInvitation {
+  consultationId String
+  consultation Consultation @relation(fields:[consultationId],references:[id],onDelete:Cascade)
+  mechanicId String
+  mechanic User @relation(fields:[mechanicId],references:[id],onDelete:Restrict)
+  status String @default("INVITED")
+  createdAt DateTime @default(now())
+  @@id([consultationId,mechanicId])
+  @@index([mechanicId,createdAt,consultationId])
+}
+
+model ConsultationMessage {
+  id String @id @default(uuid())
+  consultationId String
+  consultation Consultation @relation(fields:[consultationId],references:[id],onDelete:Cascade)
+  senderId String
+  sender User @relation(fields:[senderId],references:[id],onDelete:Restrict)
+  clientKey String
+  body String
+  createdAt DateTime @default(now())
+  deliveredAt DateTime?
+  readAt DateTime?
+  attachments ConsultationMedia[]
+  @@unique([consultationId,senderId,clientKey])
+  @@index([consultationId,createdAt,id])
+}
+
+model ConsultationMedia {
+  id String @id @default(uuid())
+  uploaderId String
+  uploader User @relation(fields:[uploaderId],references:[id],onDelete:Cascade)
+  consultationId String?
+  consultation Consultation? @relation(fields:[consultationId],references:[id],onDelete:Cascade)
+  messageId String?
+  message ConsultationMessage? @relation(fields:[messageId],references:[id],onDelete:Cascade)
+  mime String
+  size Int
+  duration Float?
+  bytes Bytes
+  createdAt DateTime @default(now())
+  @@index([consultationId,messageId])
+  @@index([uploaderId,createdAt])
+}
+
+model ConsultationPresence {
+  consultationId String
+  consultation Consultation @relation(fields:[consultationId],references:[id],onDelete:Cascade)
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  seenAt DateTime
+  typingUntil DateTime?
+  @@id([consultationId,userId])
+}
+
+model ConsultationCall {
+  id String @id @default(uuid())
+  consultationId String
+  consultation Consultation @relation(fields:[consultationId],references:[id],onDelete:Cascade)
+  callerId String
+  caller User @relation(fields:[callerId],references:[id],onDelete:Restrict)
+  kind String
+  status String @default("RINGING")
+  createdAt DateTime @default(now())
+  answeredAt DateTime?
+  endedAt DateTime?
+  signals ConsultationSignal[]
+  @@index([consultationId,createdAt,id])
+}
+
+model ConsultationSignal {
+  id Int @id @default(autoincrement())
+  callId String
+  call ConsultationCall @relation(fields:[callId],references:[id],onDelete:Cascade)
+  senderId String
+  type String
+  payload Json
+  createdAt DateTime @default(now())
+  @@index([callId,id])
+}
+
+model ConsultationHandoff {
+  requestId String @id
+  request ServiceRequest @relation("ConsultationTransfer",fields:[requestId],references:[id],onDelete:Cascade)
+  consultationId String
+  consultation Consultation @relation(fields:[consultationId],references:[id],onDelete:Restrict)
+  @@index([consultationId])
+}
+
+model WorkshopReview {
+  requestId String @id
+  request ServiceRequest @relation(fields:[requestId],references:[id],onDelete:Cascade)
+  rating Int
+  feedback String
+  createdAt DateTime @default(now())
+}
+
+model WorkshopRepair {
+  requestId String @id
+  request ServiceRequest @relation(fields:[requestId],references:[id],onDelete:Cascade)
+  stage String @default("DIAGNOSING")
+  diagnosis String?
+  proposal String?
+  progress Int @default(0)
+  progressNote String?
+  updatedAt DateTime @updatedAt
+}
+
+model IntelligenceCase {
+  feedback IntelligenceFeedback?
+  id              String             @id @default(uuid())
+  ownerId         String
+  owner           User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  vehicleId       String?
+  vehicle         CustomerVehicle?   @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  vehicleSnapshot Json?
+  revision        Int                @default(0)
+  hazardCodes     String[]           @default([])
+  modelUrgency    String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  turns           IntelligenceTurn[]
+
+  @@index([ownerId, updatedAt])
+}
+
+model IntelligenceTurn {
+  intelligenceHandoffs IntelligenceHandoff[]
+  id              String           @id @default(uuid())
+  caseId          String
+  diagnosticCase  IntelligenceCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  revision        Int
+  language        String
+  message         String
+  status          String           @default("PENDING")
+  report          Json?
+  recommendations Json?
+  createdAt       DateTime         @default(now())
+  finishedAt      DateTime?
+
+  @@unique([caseId, revision])
+}
+
+model IntelligenceFeedback {
+  caseId           String          @id
+  diagnosticCase   IntelligenceCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  serviceRequestId String          @unique
+  serviceRequest   ServiceRequest  @relation(fields: [serviceRequestId], references: [id], onDelete: Cascade)
+  requestedAt      DateTime        @default(now())
+  diagnosis        String?
+  confirmedAt      DateTime?
+}
+
+model IntelligenceHandoff {
+  id             String           @id @default(uuid())
+  turnId         String
+  turn           IntelligenceTurn @relation(fields: [turnId], references: [id], onDelete: Cascade, map: "IntelligenceHandoff_turn_fkey")
+  mode           String
+  snapshot       Json
+  requestId      String?          @unique
+  request        ServiceRequest?  @relation(fields: [requestId], references: [id], onDelete: Cascade, map: "IntelligenceHandoff_request_fkey")
+  consultationId String?          @unique
+  consultation   Consultation?    @relation(fields: [consultationId], references: [id], onDelete: Cascade, map: "IntelligenceHandoff_consultation_fkey")
+  createdAt      DateTime         @default(now())
+
+  @@unique([turnId, mode])
 }

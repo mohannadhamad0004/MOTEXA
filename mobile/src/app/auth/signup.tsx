@@ -19,7 +19,7 @@ import {
   useAppearanceStyles,
 } from "../../components/Appearance";
 import { Text, useReducedMotion } from "../../components/MotexaVisual";
-import { palette } from "../../components/DesignTokens";
+import { automotive, palette } from "../../components/DesignTokens";
 import { CanvasFill } from "../../components/BrandSurfaces";
 
 
@@ -90,7 +90,7 @@ function ChooseRegistrationRole() {
   );
 }
 function ExistingSignUpScreen() {
-  const [greetingFontsReady]=useFonts({MotexaSignupGreeting:require('../../../assets/fonts/GreatVibes-Regular.ttf'),MotexaSignupArabic:require('../../../assets/fonts/Tajawal-Medium.ttf')});
+  const [greetingFontsReady]=useFonts({MotexaSignupGreeting:require('../../../assets/fonts/GreatVibes-Regular.ttf'),MotexaSignupArabic:require('../../../assets/fonts/Cairo-SemiBold.ttf')});
   const submitting=useRef(false);
   const { selectedRole } = useLocalSearchParams<{ selectedRole?: string }>();
   const role = typeof selectedRole === "string" ? selectedRole : "";
@@ -112,6 +112,9 @@ function ExistingSignUpScreen() {
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const styles = useAppearanceStyles(baseStyles);
   const { dark } = useAppearance();
+  const owner = role === 'customer';
+  const ownerTheme = dark ? automotive.dark : automotive.light;
+  const ownerField = owner ? {backgroundColor: ownerTheme.canvas, borderColor: ownerTheme.border, borderRadius: automotive.radius.control} : undefined;
   const reduced = useReducedMotion();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -158,7 +161,15 @@ function ExistingSignUpScreen() {
     if(fullName.trim().length<2||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())||!/^\+?[\d\s()-]{8,30}$/.test(phone.trim())||password.length<10||!/[a-z]/i.test(password)||!/[0-9]/.test(password)||password!==confirmPassword){setError(isArabic?'أكمل الاسم والجوال والبريد. كلمة المرور 10 أحرف على الأقل تضم حروفًا وأرقامًا مع تأكيد مطابق.':'Complete your name, phone and email. Use matching passwords of at least 10 characters with letters and numbers.');return;}
     submitting.current=true;setBusy(true);
     try{await mechanicApi('/api/customer/register','POST',{fullName:fullName.trim(),phoneNumber:phone.trim(),email:email.trim(),password},true);router.replace({pathname:'/auth/login',params:{selectedRole:'customer',registered:'1'}});}
-    catch(e){setError(e instanceof MechanicApiError&&e.status===409?(isArabic?'البريد مستخدم. سجّل الدخول أو استعد الحساب.':'Email already registered. Sign in or recover your account.'):(isArabic?'تعذر إنشاء الحساب. راجع البيانات والاتصال وحاول مجددًا.':'Could not create account. Check your details and connection, then retry.'));}
+    catch(e){
+      const error=e instanceof MechanicApiError?e:null;
+      if(error?.status===409)setError(isArabic?'البريد مستخدم. سجّل الدخول أو استعد الحساب.':'Email already registered. Sign in or recover your account.');
+      else if(error?.status===400)setError(isArabic?'تحقق من الاسم والبريد ورقم الهاتف وكلمة المرور.':'Check your name, email, phone number and password.');
+      else if(error?.status===429)setError(isArabic?'محاولات كثيرة. انتظر ثم حاول مجددًا.':'Too many attempts. Wait before retrying.');
+      else if(error?.code==='API_TIMEOUT')setError(isArabic?'انتهت مهلة الاتصال بالخادم. حاول مرة أخرى.':'The server took too long to respond. Try again.');
+      else if(error?.status===0||error?.code==='API_RESPONSE')setError(isArabic?'تعذر الاتصال بخادم MOTEXA. تحقق من تشغيل الخادم وعنوان الاتصال.':'Could not reach the MOTEXA API. Check that the backend is running and the API address is correct.');
+      else setError(isArabic?'تعذّر إنشاء الحساب الآن. حاول مجددًا بعد قليل.':'The server could not create the account. Try again shortly.');
+    }
     finally{submitting.current=false;setBusy(false);}
   }
 
@@ -201,19 +212,19 @@ function ExistingSignUpScreen() {
             <View style={styles.headingSection}>
               <EditorialTitle
                 accent={role!=='customer'}
-                style={[styles.heading, isArabic && styles.arabicText,role==='customer'&&{fontFamily:greetingFontsReady?(isArabic?'MotexaSignupArabic':'MotexaSignupGreeting'):undefined,fontSize:isArabic?30:40,lineHeight:isArabic?44:54,fontWeight:'400'}]}
+                style={[styles.heading, isArabic && styles.arabicText,role==='customer'&&{fontFamily:greetingFontsReady?(isArabic?'MotexaSignupArabic':'MotexaSignupGreeting'):undefined,fontSize:isArabic?28:40,lineHeight:isArabic?45:51,fontWeight:'400',color:ownerTheme.ink}]}
               >
                 {role==='customer'?(isArabic?'أهلًا بك في MOTEXA.':'Welcome to MOTEXA.'):t.signup.title}
               </EditorialTitle>
 
-              <Text style={[styles.description, isArabic && styles.arabicText]}>
+              <Text style={[styles.description, isArabic && styles.arabicText, owner && {color: ownerTheme.muted}]}>
                 {role==='customer'?(isArabic?'أنشئ حسابك، ثم سجّل الدخول لإضافة سيارتك وبدء رحلتك.':'Create your account, then sign in to add your car and begin your journey.'):t.signup.description}
               </Text>
             </View>
 
             {/* Form */}
-            <View style={[styles.card,role==='customer'&&{padding:20,paddingHorizontal:20,paddingTop:20,borderRadius:28,borderWidth:1,borderColor:dark?'#795A40':'#DDC7AA',backgroundColor:dark?'#382A21':'#FFFCF6',boxShadow:dark?'0px 12px 35px #00000020':'0px 12px 35px #7950340D'}]}>
-              {role==='customer'&&<View style={{flexDirection:isArabic?'row-reverse':'row',gap:10,alignItems:'center',paddingBottom:18,marginBottom:18,borderBottomWidth:1,borderColor:dark?'#795A40':'#E7D6BE'}}><Ionicons name="person-circle-outline" size={24} color={dark?'#DDB184':'#8E613D'}/><Text style={{fontSize:15,fontWeight:'600',color:dark?'#FFF1DF':'#432D1E'}}>{isArabic?'بيانات حسابك':'Your account details'}</Text><View style={{flex:1}}/><Ionicons name="shield-checkmark-outline" size={19} color={dark?'#DDB184':'#8E613D'}/></View>}
+            <View style={[styles.card,owner && styles.ownerCard, owner && {borderColor: ownerTheme.border, backgroundColor: ownerTheme.surface}]}>
+              {role==='customer'&&<View style={{flexDirection:isArabic?'row-reverse':'row',gap:10,alignItems:'center',paddingBottom:18,marginBottom:18,borderBottomWidth:1,borderColor:ownerTheme.border}}><Ionicons name="person-circle-outline" size={24} color={ownerTheme.bronze}/><Text style={{fontSize:15,fontWeight:'600',color:ownerTheme.ink}}>{isArabic?'بيانات حسابك':'Your account details'}</Text><View style={{flex:1}}/><Ionicons name="shield-checkmark-outline" size={19} color={ownerTheme.bronze}/></View>}
               {/* Full Name */}
               <Text style={[styles.label, isArabic && styles.arabicLabel]}>
                 {t.signup.fullName}
@@ -223,6 +234,7 @@ function ExistingSignUpScreen() {
                 style={[
                   [
                     styles.inputContainer,
+                    ownerField,
                     isArabic && styles.inputContainerArabic,
                   ],
                   focusedField === "fullName" && {
@@ -249,7 +261,7 @@ function ExistingSignUpScreen() {
                 />
               </View>
 
-              {role==='customer'&&<><Text style={[styles.label,isArabic&&styles.arabicLabel]}>{isArabic?'رقم الجوال':'Phone number'}</Text><View style={[styles.inputContainer,isArabic&&styles.inputContainerArabic]}><View style={styles.inputIcon}><Ionicons name="call-outline" size={20} color="#A27140"/></View><TextInput style={[styles.input,isArabic&&styles.arabicInput]} accessibilityLabel={isArabic?'رقم الجوال':'Phone number'} value={phone} onChangeText={setPhone} keyboardType="phone-pad" editable={!busy}/></View></>}
+              {role==='customer'&&<><Text style={[styles.label,isArabic&&styles.arabicLabel]}>{isArabic?'رقم الجوال':'Phone number'}</Text><View style={[styles.inputContainer,ownerField,isArabic&&styles.inputContainerArabic]}><View style={styles.inputIcon}><Ionicons name="call-outline" size={20} color="#A27140"/></View><TextInput style={[styles.input,isArabic&&styles.arabicInput]} accessibilityLabel={isArabic?'رقم الجوال':'Phone number'} value={phone} onChangeText={setPhone} keyboardType="phone-pad" editable={!busy}/></View></>}
               {/* Email */}
               <Text style={[styles.label, isArabic && styles.arabicLabel]}>
                 {t.common.email}
@@ -259,6 +271,7 @@ function ExistingSignUpScreen() {
                 style={[
                   [
                     styles.inputContainer,
+                    ownerField,
                     isArabic && styles.inputContainerArabic,
                   ],
                   focusedField === "email" && {
@@ -299,6 +312,7 @@ function ExistingSignUpScreen() {
                 style={[
                   [
                     styles.inputContainer,
+                    ownerField,
                     isArabic && styles.inputContainerArabic,
                   ],
                   focusedField === "password" && {
@@ -353,6 +367,7 @@ function ExistingSignUpScreen() {
                 style={[
                   [
                     styles.inputContainer,
+                    ownerField,
                     isArabic && styles.inputContainerArabic,
                   ],
                   focusedField === "confirmPassword" && {
@@ -404,32 +419,33 @@ function ExistingSignUpScreen() {
               {/* Create Account */}
               <TouchableOpacity
                 activeOpacity={0.85}
-                style={[styles.buttonWrapper,{opacity:busy?.6:1}]}
+                style={[styles.buttonWrapper, owner && styles.ownerButton, {opacity:busy?.6:1}]}
                 onPress={()=>void createCustomer()}
                 disabled={busy}
                 accessibilityRole="button"
                 accessibilityLabel={t.signup.createAccount}
               >
                 <LinearGradient
-                  colors={role==='customer'?(dark?['#EAC299','#C68E5A']:['#6D482F','#302219']):['#E3AD7A','#C47A48','#A95F34']}
+                  colors={owner ? [ownerTheme.ink, ownerTheme.ink] : ['#E3AD7A','#C47A48','#A95F34']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
-                  style={styles.createButton}
+                  style={[styles.createButton, owner && styles.ownerButton]}
                 >
-                  <Text style={[styles.buttonText,role==='customer'&&{color:dark?'#2C1D12':'#FFF5E7'}]}>
+                  <Text style={[styles.buttonText,owner && {color: ownerTheme.canvas}]}>
                     {busy?(isArabic?'جارٍ إنشاء الحساب…':'Creating account…'):t.signup.createAccount}
                   </Text>
 
                   <View
                     style={[
                       styles.arrowCircle,
+                      owner && {backgroundColor: automotive.dark.bronze},
                       isArabic && styles.arrowCircleArabic,
                     ]}
                   >
                     <Ionicons
                       name={isArabic ? "arrow-back" : "arrow-forward"}
                       size={18}
-                      color="#A27140"
+                      color={owner ? ownerTheme.bronze : "#A27140"}
                     />
                   </View>
                 </LinearGradient>
@@ -629,6 +645,12 @@ const baseStyles = StyleSheet.create({
     writingDirection: "rtl",
   },
 
+  ownerCard: {
+    padding: automotive.spacing.page,
+    borderRadius: automotive.radius.panel,
+    borderWidth: 1,
+  },
+
   /* Card */
 
   card: {
@@ -735,6 +757,8 @@ const baseStyles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 7,
   },
+
+  ownerButton: {borderRadius: 28},
 
   createButton: {
     height: 56,

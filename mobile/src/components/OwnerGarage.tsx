@@ -1,25 +1,120 @@
-import {OwnerEditorial} from './CustomerType';
+import OwnerMakeBadge from './OwnerMakeBadge';
+import {WorkshopGlass} from './design-system/WorkshopGlass';
 import {useState} from 'react';
 import {View,ScrollView} from 'react-native';
-import {Ionicons} from '@expo/vector-icons';
 import {Text} from './MotexaVisual';
 import {MechanicNote,useMechanicTheme} from './MechanicUI';
-import {OwnerButton,OwnerSurface} from './OwnerControls';
-import {OwnerIconButton} from './OwnerUI';
-import {ownerFuel} from './OwnerVehicleCard';
-import OwnerVehicleCard from './OwnerGarageVehicle';
+import {OwnerButton,OwnerField} from './OwnerControls';
+import {OwnerHeading,OwnerIconButton} from './OwnerUI';
+import OwnerGarageVehicle from './OwnerGarageVehicle';
+import OwnerVehicleRecord from './OwnerVehicleRecord';
 import OwnerVehicleEditor from './OwnerVehicleEditor';
 import MotexaDialog from './OwnerDialog';
 import Pressable from './MotionPressable';
-import OwnerMakeBadge from './OwnerMakeBadge';
-import OwnerVehiclePresentation from './OwnerVehiclePresentation';
-import {vehicleName,type OwnerVehicle,type OwnerVehicleInput} from './OwnerTypes';
-type Props={initialDetails?:boolean;vehicles:OwnerVehicle[];selected?:OwnerVehicle;busy:boolean;paused:boolean;onSelect:(v:OwnerVehicle)=>Promise<void>;onAdd:(v:OwnerVehicleInput)=>Promise<void>;onUpdate:(v:OwnerVehicle,values:OwnerVehicleInput)=>Promise<void>;onRemove:(v:OwnerVehicle)=>Promise<void>;onUse:()=>void};
-export default function OwnerGarage(p:Props){const m=useMechanicTheme(),[editor,setEditor]=useState<'add'|'edit'|null>(p.vehicles.length?null:'add'),[details,setDetails]=useState(p.initialDetails??false),[filter,setFilter]=useState(''),[remove,setRemove]=useState<OwnerVehicle|null>(null),[error,setError]=useState(''),selected=p.selected;
- async function save(v:OwnerVehicleInput){if(editor==='edit'&&selected)await p.onUpdate(selected,v);else await p.onAdd(v);setEditor(null);}
- const heading=editor?m.t(editor==='edit'?'Edit your vehicle':'Your first mile',editor==='edit'?'تعديل سيارتك':'أول خطوة لسيارتك'):details?m.t('Vehicle details','تفاصيل السيارة'):m.t('My cars','سياراتي');
- return <View style={{gap:17,paddingTop:16,paddingBottom:25}}>{!editor&&!details?<View style={{flexDirection:m.row,alignItems:'center',gap:12,paddingBottom:12}}><View style={{flex:1,gap:5}}><Text style={{fontSize:10,letterSpacing:m.ar?0:1.6,color:m.bronze,textAlign:m.align}}>{m.t('YOUR VEHICLES, CONNECTED','سياراتك، بمكان واحد')}</Text><OwnerEditorial>{m.t('My cars','سياراتي')}</OwnerEditorial><Text style={{fontSize:13,lineHeight:23,color:m.muted,textAlign:m.align}}>{m.t('Choose your car. Keep every detail together.','اختَر سيارتك، وخلي كل معلوماتها معك.')}</Text></View><OwnerIconButton icon="add-outline" label={m.t('Add another car','إضافة سيارة أخرى')} onPress={()=>setEditor('add')} disabled={p.busy}/></View>:<View style={{flexDirection:m.row,alignItems:'center',gap:12}}>{details&&!editor&&<OwnerIconButton icon={m.ar?'arrow-forward':'arrow-back'} label={m.t('Back to my cars','العودة لسياراتي')} onPress={()=>setDetails(false)} disabled={p.busy}/>}<View style={{flex:1,gap:4}}><OwnerEditorial>{heading}</OwnerEditorial>{!details&&!editor&&<Text style={{fontSize:12,lineHeight:24,color:m.muted,textAlign:m.align}}>{m.t('Your vehicles. Ready for the next journey.','سياراتك، جاهزة لكل طريق وطلب خدمة.')}</Text>}</View>{!details&&!editor&&<OwnerIconButton icon="add-outline" label={m.t('Add another car','إضافة سيارة أخرى')} onPress={()=>setEditor('add')} disabled={p.busy}/>}</View>}
- {editor?<OwnerVehicleEditor key={editor} initial={editor==='edit'?selected:undefined} busy={p.busy} onSave={save} onCancel={p.vehicles.length?()=>{setEditor(null);setError('');}:undefined}/>:details&&selected?<><View style={{gap:4}}><View style={{flexDirection:m.row,alignItems:'center',gap:10}}><Text style={{flex:1,fontSize:12,letterSpacing:2,color:m.bronze,textAlign:m.align}}>{selected.make.toUpperCase()}</Text><OwnerIconButton icon="create-outline" label={m.t('Edit selected vehicle','تعديل السيارة المختارة')} onPress={()=>setEditor('edit')} disabled={p.busy}/></View><Text style={{fontSize:34,lineHeight:47,color:m.ink,fontWeight:'600',textAlign:m.align}}>{selected.model}</Text></View><OwnerVehiclePresentation key={selected.id} vehicle={selected}/><OwnerSurface><View style={{flexDirection:m.row,gap:8}}>{[{icon:'calendar-outline',label:m.t('Model year','سنة الصنع'),value:String(selected.year)},{icon:'speedometer-outline',label:m.t('Fuel type','نوع الوقود'),value:m.t(...(ownerFuel[selected.fuel]||['Vehicle','مركبة']))},{icon:'checkmark-circle-outline',label:m.t('Garage','سياراتي'),value:m.t('Selected','مختارة')}].map(v=><View key={v.icon} style={{flex:1,alignItems:'center',gap:8,paddingVertical:4,borderRadius:22,borderWidth:1,borderColor:m.border}}><View style={{width:38,height:38,borderRadius:19,borderWidth:1,borderColor:m.border,alignItems:'center',justifyContent:'center'}}><Ionicons name={v.icon as 'calendar-outline'} size={17} color={m.bronze}/></View><Text style={{fontSize:11,color:m.muted}}>{v.label}</Text><Text style={{fontSize:12,lineHeight:24,color:m.ink,fontWeight:'600'}}>{v.value}</Text></View>)}</View></OwnerSurface><View style={{paddingVertical:12,borderTopWidth:1,borderBottomWidth:1,borderColor:m.border,gap:7}}><Text style={{fontSize:13,lineHeight:26,color:m.muted,textAlign:m.align}}>{m.t('This vehicle is saved to your account and will be included in your service request.','هذه السيارة محفوظة بحسابك، وبترافق طلب الخدمة اللي بترسله.')}</Text></View><OwnerButton label={m.t('Request a service for this car','طلب خدمة لهذه السيارة')} onPress={p.onUse} disabled={p.busy}/><OwnerButton secondary label={m.t('Remove selected vehicle','إزالة السيارة المختارة')} onPress={()=>setRemove(selected)} disabled={p.busy}/></>:<><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{flexDirection:m.row,gap:13,paddingVertical:3}}>{['',...new Set(p.vehicles.map(v=>v.make))].map(make=><Pressable focusVisibleOnly key={make||'all'} accessibilityRole="button" accessibilityLabel={make||m.t('All saved cars','كل السيارات')} accessibilityState={{selected:filter===make}} onPress={()=>setFilter(make)} style={{alignItems:'center',gap:6}}>{make?<OwnerMakeBadge make={make} size={50} selected={filter===make}/>:<View style={{width:50,height:50,borderRadius:25,borderWidth:1,borderColor:filter===make?m.bronze:m.border,backgroundColor:m.surface,alignItems:'center',justifyContent:'center'}}><Ionicons name="apps-outline" size={20} color={filter===make?m.bronze:m.muted}/></View>}<Text style={{fontSize:11,color:m.muted}}>{make||m.t('All cars','الكل')}</Text></Pressable>)}</ScrollView><View style={{flexDirection:m.row,alignItems:'center',gap:10}}><Text style={{fontSize:11,letterSpacing:1.4,color:m.muted,textAlign:m.align}}>{m.t('YOUR COLLECTION','سياراتك المحفوظة')}</Text><View style={{height:1,backgroundColor:m.border,flex:1}}/><Text style={{fontSize:12,color:m.bronze}}>{String(p.vehicles.length).padStart(2,'0')}</Text></View>{p.vehicles.filter(v=>!filter||v.make===filter).map(v=><OwnerVehicleCard key={v.id} vehicle={v} disabled={p.busy} onSelect={()=>{setError('');void p.onSelect(v).catch(e=>setError(e.message));}} onDetails={()=>{setError('');if(v.id===selected?.id)setDetails(true);else void p.onSelect(v).then(()=>setDetails(true)).catch(e=>setError(e.message));}}/>)}{!p.vehicles.length&&<OwnerButton label={m.t('Add a car','إضافة سيارة')} onPress={()=>setEditor('add')}/>}</>}
- {!!error&&<MechanicNote error>{error}</MechanicNote>}<MotexaDialog visible={!!remove} title={m.t('Remove this vehicle?','إزالة هذه السيارة؟')} message={(remove?vehicleName(remove)+'\n':'')+m.t('Your existing service requests keep their original vehicle details.','طلبات الخدمة السابقة بتحتفظ ببيانات السيارة الأصلية.')} type="warning" icon="car-sport-outline" confirmText={m.t('Remove vehicle','إزالة السيارة')} cancelText={m.t('Keep vehicle','إبقاء السيارة')} loading={p.busy} onCancel={()=>{if(!p.busy)setRemove(null);}} onConfirm={()=>{if(remove&&!p.busy)void p.onRemove(remove).then(()=>{setRemove(null);setDetails(false);setFilter('');}).catch(e=>{setError(e.message);setRemove(null);});}}/>
- </View>;
+import {vehicleName,type OwnerVehicle,type OwnerVehicleInput,type OwnerRequest} from './OwnerTypes';
+
+type Props={
+  initialDetails?:boolean;initialEdit?:boolean;vehicles:OwnerVehicle[];requests:OwnerRequest[];
+  selected?:OwnerVehicle;busy:boolean;paused:boolean;onSelect:(v:OwnerVehicle)=>Promise<void>;
+  onAdd:(v:OwnerVehicleInput)=>Promise<void>;onUpdate:(v:OwnerVehicle,values:OwnerVehicleInput)=>Promise<void>;
+  onRemove:(v:OwnerVehicle)=>Promise<void>;onUse:()=>void;onRequests:(v:OwnerVehicle)=>void;
+};
+
+export default function OwnerGarage(p:Props){
+  const m=useMechanicTheme(),{selected}=p;
+  const [editor,setEditor]=useState<'add'|'edit'|null>(p.initialEdit&&selected?'edit':p.vehicles.length?null:'add');
+  const [details,setDetails]=useState(p.initialDetails??false);
+  const [filter,setFilter]=useState(''),[search,setSearch]=useState(''),[showSearch,setShowSearch]=useState(false);
+  const [remove,setRemove]=useState<OwnerVehicle|null>(null),[error,setError]=useState('');
+  const [width,setWidth]=useState(0);
+  const query=search.trim().toLocaleLowerCase();
+  const filtered=p.vehicles.filter(v=>(!filter||v.make===filter)&&
+    (!query||(vehicleName(v)+' '+v.year+' '+v.fuel).toLocaleLowerCase().includes(query)))
+    .sort((a,b)=>Number(b.isActive)-Number(a.isActive));
+  const columns=width>=280?2:1;
+  const cardWidth=width?Math.floor((width-(columns-1)*12)/columns):'48%';
+  function report(error:unknown){
+    setError(error instanceof Error?error.message:m.t('Could not update your garage. Please try again.','تعذّر تحديث المرآب. حاول مرة أخرى.'));
+  }
+  function resetFilters(){setSearch('');setFilter('');}
+  async function save(values:OwnerVehicleInput){
+    if(editor==='edit'&&selected)await p.onUpdate(selected,values);
+    else await p.onAdd(values);
+    setEditor(null);setDetails(true);
+  }
+  async function open(v:OwnerVehicle){
+    setError('');
+    try{if(v.id!==selected?.id)await p.onSelect(v);setDetails(true);}
+    catch(e){report(e);}
+  }
+  async function confirmRemove(){
+    if(!remove||p.busy)return;
+    try{
+      await p.onRemove(remove);
+      setDetails(false);resetFilters();
+      if(p.vehicles.length===1)setEditor('add');
+    }catch(e){report(e);}
+    finally{setRemove(null);}
+  }
+  return <View testID="owner-garage" style={{direction:'ltr',gap:16,paddingBottom:40}}>
+    {editor?<OwnerVehicleEditor personalPhotosOnly={p.initialEdit} key={editor} initial={editor==='edit'?selected:undefined}
+      busy={p.busy} onSave={save} onCancel={p.vehicles.length?()=>{setEditor(null);setError('');}:undefined}/>
+    :details&&selected?<>
+      <View style={{flexDirection:m.row,alignItems:'center',gap:10}}>
+        <OwnerIconButton icon={m.ar?'arrow-forward':'arrow-back'} label={m.t('Back to my cars','العودة لسياراتي')}
+          onPress={()=>setDetails(false)} disabled={p.busy}/>
+        <View style={{flex:1}}><OwnerHeading>{m.t('Vehicle record','سجل المركبة')}</OwnerHeading></View>
+      </View>
+      <OwnerVehicleRecord vehicle={selected} requests={p.requests} busy={p.busy} onEdit={()=>setEditor('edit')}
+        onUse={p.onUse} onRequests={()=>p.onRequests(selected)} onRemove={()=>setRemove(selected)}/>
+    </>:<>
+      <View style={{flexDirection:m.row,alignItems:'center',gap:8,padding:15,borderRadius:24,overflow:'hidden',borderWidth:1,borderColor:m.border}}><WorkshopGlass radius={24}/>
+        <View style={{flex:1,minWidth:0,gap:4}}>
+          <OwnerHeading large>{m.t('My cars','سياراتي')}</OwnerHeading>
+          <Text style={{fontSize:13,lineHeight:21,color:m.muted,textAlign:m.align}}>
+            {m.t(p.vehicles.length+(p.vehicles.length===1?' saved vehicle':' saved vehicles'),'المركبات المحفوظة: '+p.vehicles.length)}
+          </Text>
+        </View>
+        <OwnerIconButton icon={showSearch?'close-outline':'search-outline'}
+          label={showSearch?m.t('Close search','أغلق البحث'):m.t('Search','بحث')} expanded={showSearch} disabled={p.busy}
+          onPress={()=>{setShowSearch(value=>!value);if(showSearch)setSearch('');}}/>
+        <OwnerIconButton primary icon="add-outline" label={m.t('Add vehicle','إضافة سيارة')} disabled={p.busy} onPress={()=>setEditor('add')}/>
+      </View>
+      {showSearch&&<OwnerField compact icon="search-outline" label={m.t('Search your cars','البحث في سياراتك')}
+        value={search} onChangeText={setSearch} placeholder={m.t('Make, model or year','الشركة أو الموديل أو السنة')}
+        autoCapitalize="none" editable={!p.busy}/>}
+      {p.vehicles.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{flexDirection:m.row,gap:8,paddingVertical:2}}>
+        {['',...new Set(p.vehicles.map(v=>v.make))].map(make=>{
+          const active=filter===make;
+          const label=make||m.t('All cars','كل السيارات');
+          return <Pressable focusVisibleOnly key={make||'all'} accessibilityRole="button" accessibilityLabel={label}
+            accessibilityState={{selected:active,disabled:p.busy}} disabled={p.busy} onPress={()=>setFilter(make)}
+            style={({pressed})=>({minHeight:48,minWidth:48,alignItems:'center',justifyContent:'center',paddingHorizontal:make?4:12,borderRadius:25,overflow:'hidden',
+              borderWidth:1,borderColor:active?m.bronze:m.border,
+              backgroundColor:active||pressed?m.soft:undefined,opacity:p.busy?.5:1})}>
+            {!active&&<WorkshopGlass radius={25}/>}
+            {make?<OwnerMakeBadge make={make} size={34} selected={active}/>:(
+              <Text style={{fontSize:12,lineHeight:20,fontWeight:active?'700':'400',color:active?m.ink:m.muted}}>{label}</Text>
+            )}
+          </Pressable>;
+        })}
+      </ScrollView>}
+      <View onLayout={event=>setWidth(event.nativeEvent.layout.width)} style={{flexDirection:m.row,flexWrap:'wrap',gap:12}}>
+        {filtered.map(v=><View key={v.id} style={{width:cardWidth}}>
+          <OwnerGarageVehicle compact vehicle={v} disabled={p.busy} requestCount={p.requests.filter(r=>r.vehicleId===v.id).length}
+            onSelect={()=>{setError('');void p.onSelect(v).catch(report);}} onDetails={()=>void open(v)}/>
+        </View>)}
+      </View>
+      {!filtered.length&&<View style={{gap:10,paddingVertical:12}}>
+        <Text style={{fontSize:14,lineHeight:23,color:m.muted,textAlign:m.align}}>{m.t('No cars match this search.','لا توجد سيارات تطابق البحث.')}</Text>
+        <OwnerButton compact secondary label={m.t('Show all cars','عرض كل السيارات')} onPress={resetFilters}/>
+      </View>}
+    </>}
+    {!!error&&<MechanicNote error>{error}</MechanicNote>}
+    <MotexaDialog visible={!!remove} title={m.t('Remove this vehicle?','إزالة هذه السيارة؟')}
+      message={(remove?vehicleName(remove)+'\n':'')+m.t('Your existing service requests keep their original vehicle details.','طلبات الخدمة السابقة بتحتفظ ببيانات السيارة الأصلية.')}
+      type="warning" icon="car-sport-outline" confirmText={m.t('Remove vehicle','إزالة السيارة')}
+      cancelText={m.t('Keep vehicle','إبقاء السيارة')} loading={p.busy}
+      onCancel={()=>{if(!p.busy)setRemove(null);}} onConfirm={()=>void confirmRemove()}/>
+  </View>;
 }

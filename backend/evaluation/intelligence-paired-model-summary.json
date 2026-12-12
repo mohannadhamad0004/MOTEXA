@@ -1,0 +1,16 @@
+{
+  "model": "qwen3:4b",
+  "digest": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7",
+  "before": "intelligence-baseline-model-held-out.json",
+  "after": "intelligence-improved-model-held-out.json",
+  "matchedModelRankedDiagnosticCases": 8,
+  "matchedBefore": {
+    "top1": 7,
+    "top2": 7
+  },
+  "matchedAfter": {
+    "top1": 8,
+    "top2": 8
+  },
+  "datasetSha256": "0872c6ac5a0ac691989f012c68f33022bad29bd6f6118365811a6032c594e88c"
+}

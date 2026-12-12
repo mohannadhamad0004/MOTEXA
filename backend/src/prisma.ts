@@ -11,6 +11,7 @@ if (!connectionString) {
 
 const adapter = new PrismaPg({
   connectionString,
+  connectionTimeoutMillis: 5000,
 });
 
 export const prisma = new PrismaClient({
