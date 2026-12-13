@@ -3,7 +3,8 @@ import { Note } from "../../components/garage";
 import { useL } from "../../core/hooks/useL";
 import { useSessionUser } from "../../core/session/session";
 
-export type WorkKind = "TOW" | "PARTS";
+import type { WorkKind } from "../../core/session/session";
+export type { WorkKind };
 type T = (en: string, ar: string) => string;
 
 export const workKindLabel = (t: T, k: WorkKind) =>

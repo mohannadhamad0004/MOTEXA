@@ -62,8 +62,9 @@ export const onboarding = {
 };
 
 export const notifications = {
-  list: () => api<{ unread: number; notifications: { id: string; title: string; body: string; readAt: string | null; createdAt: string }[] }>("GET", "/notifications"),
+  list: () => api<{ unread: number; notifications: { id: string; title: string; body: string; kind: string | null; serviceRequestId: string | null; readAt: string | null; createdAt: string }[] }>("GET", "/notifications"),
   readAll: () => api("POST", "/notifications/read-all"),
+  read: (id: string) => api("POST", `/notifications/${encodeURIComponent(id)}/read`),
 };
 
 // ---- the department's side (kind picks /tow, or /parts; the server checks the permission)

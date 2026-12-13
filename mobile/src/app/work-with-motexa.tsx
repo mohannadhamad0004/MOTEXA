@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { Card, Chip, Field, GarageHero, GaragePage, GButton, GIcon, GText, Note, Section, SkeletonRows, StatusChip, Tap, Toggle, type GIconName } from "../components/garage";
@@ -9,11 +9,12 @@ import { useSession, type SessionUser } from "../core/session/session";
 import { applicationStatus, providerAccountText, workKindLabel, type WorkKind } from "../features/work/ProviderAccountNote";
 import { gType, useGarageTheme } from "../theme/garage";
 
-const KINDS: { kind: WorkKind; path: string; icon: GIconName; en: string; ar: string }[] = [
-  { kind: "TOW", path: "tow", icon: "car-outline", en: "Receive tow requests for your trucks.", ar: "استقبل طلبات السحب لشاحناتك." },
-  { kind: "PARTS", path: "parts", icon: "cube-outline", en: "Sell car parts to MOTEXA customers.", ar: "بِع قطع السيارات لزبائن MOTEXA." },
+/** Per kind: its API path, where its application form lives, and the business-name label (null = the kind has no business name). */
+const KINDS: { kind: WorkKind; path: string; icon: GIconName; en: string; ar: string; wizard: Href; nameLabel: [string, string] | null }[] = [
+  { kind: "TOW", path: "tow", icon: "car-outline", en: "Receive tow requests for your trucks.", ar: "استقبل طلبات السحب لشاحناتك.", wizard: "/provider/onboarding", nameLabel: ["Company name", "اسم الشركة"] },
+  { kind: "PARTS", path: "parts", icon: "cube-outline", en: "Sell car parts to MOTEXA customers.", ar: "بِع قطع السيارات لزبائن MOTEXA.", wizard: "/provider/onboarding", nameLabel: ["Shop name", "اسم المتجر"] },
 ];
-const WIZARD = "/provider/onboarding" as const;
+const spec = (k: WorkKind) => KINDS.find((x) => x.kind === k)!;
 
 /**
  * Work with MOTEXA: tow companies and parts shops apply from a signed-in CUSTOMER account (Profile, or the sign-in
@@ -70,9 +71,8 @@ function Apply({ user }: { user: SessionUser }) {
     setBusy(true);
     setError("");
     try {
-      const path = KINDS.find((k) => k.kind === kind)!.path;
-      await api("POST", `/apply/${path}`, { acknowledgeProviderAccount: understood, acceptTerms: terms, businessName, phone, city });
-      router.replace(WIZARD);
+      await api("POST", `/apply/${spec(kind).path}`, { acknowledgeProviderAccount: understood, acceptTerms: terms, businessName, phone, city });
+      router.replace(spec(kind).wizard);
     } catch (e: any) {
       const code = e?.data?.code;
       setError(
@@ -94,19 +94,19 @@ function Apply({ user }: { user: SessionUser }) {
     return (
       <Card>
         <View style={[row, { alignItems: "center", gap: 12 }]}>
-          <GIcon name={KINDS.find((k) => k.kind === open.kind)!.icon} size={24} />
+          <GIcon name={spec(open.kind).icon} size={24} />
           <GText style={[gType.label, align, { flex: 1, fontWeight: "800" }]}>{t("Your application", "طلبك")}: {workKindLabel(t, open.kind)}</GText>
           <StatusChip label={label} tone={tone} />
         </View>
         <GText soft style={[gType.bodySm, align, { marginTop: 10 }]}>
           {t("Your account stays a customer account until MOTEXA approves it.", "يبقى حسابك حساب زبون حتى توافق عليه MOTEXA.")}
         </GText>
-        <GButton style={{ marginTop: 14 }} label={t("Open my application", "افتح طلبي")} icon="document-text-outline" onPress={() => router.push(WIZARD)} />
+        <GButton style={{ marginTop: 14 }} label={t("Open my application", "افتح طلبي")} icon="document-text-outline" onPress={() => router.push(spec(open.kind).wizard)} />
       </Card>
     );
   }
 
-  const ready = !!kind && understood && terms && businessName.trim().length >= 2 && phone.trim() && city;
+  const ready = !!kind && understood && terms && (!spec(kind).nameLabel || businessName.trim().length >= 2) && phone.trim() && city;
   return (
     <>
       {apps.map(({ kind, rejectionReason }) => (
@@ -136,7 +136,7 @@ function Apply({ user }: { user: SessionUser }) {
       {kind && (
         <Section title={workKindLabel(t, kind)}>
           <Card>
-            <Field label={kind === "TOW" ? t("Company name", "اسم الشركة") : t("Shop name", "اسم المتجر")} value={businessName} onChangeText={setBusinessName} maxLength={120} />
+            {spec(kind).nameLabel ? <Field label={t(...spec(kind).nameLabel!)} value={businessName} onChangeText={setBusinessName} maxLength={120} /> : null}
             <Field label={t("Business phone", "هاتف النشاط")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={24} />
             <GText style={[gType.label, align, { marginBottom: 8 }]}>{t("City", "المدينة")}</GText>
             <View style={[row, { flexWrap: "wrap", gap: 8 }]}>

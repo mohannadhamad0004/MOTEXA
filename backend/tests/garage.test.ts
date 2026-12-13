@@ -113,6 +113,20 @@ test("garage HTTP and database behavior (rollback-only fixtures)", async t => {
           assert.equal((await call("GET", "/my-car", undefined, b.id)).car.generation, null);
           await call("DELETE", `/garage/${r.car.id}`, undefined, b.id);
         });
+        await t.test("fuel is optional, validated, kept by PATCH and legacy PUT, and limited by SQL", async () => {
+          const r = await call("POST", "/garage", { ...input, fuel: "DIESEL" }, b.id);
+          assert.equal(r.status, 201); assert.equal(r.car.fuel, "DIESEL");
+          assert.equal((await call("PATCH", `/garage/${r.car.id}`, { nickname: "Fuel" }, b.id)).car.fuel, "DIESEL");
+          assert.equal((await call("PUT", "/my-car", input, b.id)).status, 200);
+          assert.equal((await call("GET", "/garage", undefined, b.id)).cars[0].fuel, "DIESEL");
+          for (const fuel of ["diesel", "GAS", 1]) assert.equal((await call("POST", "/garage", { ...input, fuel }, b.id)).status, 400);
+          assert.equal((await call("PUT", "/my-car", { ...input, fuel: "PETROL" }, b.id)).status, 400);
+          assert.equal((await call("PATCH", `/garage/${r.car.id}`, { fuel: null }, b.id)).car.fuel, null);
+          await tx.$executeRawUnsafe("SAVEPOINT garage_fuel_check");
+          try { await assert.rejects(tx.$executeRaw`UPDATE "CustomerGarageCar" SET "fuel" = 'GAS' WHERE "id" = ${r.car.id}`, /CustomerGarageCar_fuel_check/); }
+          finally { await tx.$executeRawUnsafe("ROLLBACK TO SAVEPOINT garage_fuel_check"); }
+          await call("DELETE", `/garage/${r.car.id}`, undefined, b.id);
+        });
         await t.test("other customer cannot read/update/delete/activate a car", async () => { assert.deepEqual((await call("GET", "/garage", undefined, b.id)).cars, []); for (const [method, path, data] of [["PATCH", `/garage/${first}`, { nickname: "stolen" }], ["DELETE", `/garage/${first}`, undefined], ["POST", `/garage/${first}/activate`, undefined]] as const) assert.equal((await call(method, path, data, b.id)).status, 404); assert.equal((await call("GET", "/my-car", undefined, b.id)).car, null); });
         await t.test("non-customer is rejected", async () => { assert.equal((await call("GET", "/garage", undefined, b.id, "TOW_COMPANY")).status, 403); });
         await t.test("invalid generation rejected", async () => { assert.equal((await call("POST", "/garage", { ...input, generationId: randomUUID() })).status, 400); });

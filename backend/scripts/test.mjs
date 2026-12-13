@@ -7,7 +7,7 @@
 import 'dotenv/config';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cp, lstat, mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises';
+import { cp, lstat, mkdir, mkdtemp, readdir, realpath, rm, symlink } from 'node:fs/promises';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import path from 'node:path';
@@ -36,10 +36,12 @@ const source = clientFor(prep, 'motexa_prep', { options: '-c default_transaction
 await source.connect();
 try {
   await verifyDatabase(source, 'motexa_prep');
-  const { rows: [ready] } = await source.query(
-    "SELECT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261211120000_remove_mechanics' AND finished_at IS NOT NULL AND rolled_back_at IS NULL) AS ready",
-  );
-  if (!ready.ready) throw new Error('Migrate and seed motexa_prep before running the test suite.');
+  // Every migration folder must be finished on prep, or the copy would miss columns and tests would fail confusingly.
+  const folders = (await readdir(new URL('../prisma/migrations/', import.meta.url), { withFileTypes: true })).filter(d => d.isDirectory()).map(d => d.name);
+  const { rows } = await source.query('SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL');
+  const done = new Set(rows.map(row => row.migration_name));
+  const missing = folders.filter(name => !done.has(name));
+  if (missing.length) throw new Error(`Run npx prisma migrate deploy on motexa_prep first: ${missing.join(', ')}`);
 } finally {
   await source.end();
 }

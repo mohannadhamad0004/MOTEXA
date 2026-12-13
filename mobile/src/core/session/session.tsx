@@ -10,8 +10,11 @@ export type SessionUser = {
   status: string;
   adminPermissions: { permission: string }[];
   /** Work with MOTEXA: this account's provider applications (from /auth/me). */
-  applications?: { kind: "TOW" | "PARTS"; status: string; rejectionReason?: string }[];
+  applications?: { kind: WorkKind; status: string; rejectionReason?: string }[];
 };
+
+/** The kinds of work a customer can apply for (Work with MOTEXA); the backend APPLY_KINDS has the same list. */
+export type WorkKind = "TOW" | "PARTS";
 
 /** A customer with a provider application of one of these kinds: may open that application's wizard (UX only; the server checks). */
 export const isApplicant = (u: SessionUser, kinds: string[]) => u.role === "CUSTOMER" && !!u.applications?.some((a) => kinds.includes(a.kind));

@@ -77,7 +77,7 @@ erDiagram
 | `PasswordResetRequest` | a recovery code | `codeHash`, `sentAt` (a code that was never delivered cannot be used), `resetTokenHash @unique` + `resetExpiresAt` (the 10-minute grant after the code is correct), `consumedAt`. |
 | `RateLimit` | login / signup counters | `key` is the primary key (`login-email:<email>`), `windowStart` + `count`: a fixed window. No foreign key: it is a counter, not data. |
 | `AuditLog` | the history of every important action | `actorId` (null = MOTEXA itself, e.g. the offer sweeper), `action` (e.g. `TOW_REQUEST_ACCEPTED`), `targetId`, `details` JSON. **No foreign keys on purpose**: the log must survive when a user or a row is deleted. The project rule is append-only (never delete audit rows). |
-| `Notification` | an in-app message | `title` and `body` hold both languages as `"English||Arabic"` (`notify()` in `services/provider-onboarding.ts`); `readAt`. |
+| `Notification` | an in-app message | `title` and `body` hold both languages as `"English||Arabic"` (`notify()` in `services/provider-onboarding.ts`); `readAt`. Optional `kind`, `serviceRequestId`, `relatedUserId` (no default; set by the mechanics module through `notify(…, meta)`). |
 
 ### 2.2 Tow
 | Model | Why the important fields exist |
@@ -114,7 +114,7 @@ erDiagram
 |---|---|
 | `Vehicle` | the vehicle list (make, model, Arabic names, years, `bodyType`). `@@unique([makeNormalized, modelNormalized])`. Customers and shops can only pick from it, so a customer's car and a shop's fitment row always compare equal. `brandId` → `VehicleBrand` for the managed catalog. |
 | `VehicleGeneration` | e.g. "C-Class W202", 1993–2000. `@@unique([vehicleId, code])`. `photoUrl` + credit + license (Wikimedia photo). `model3dKey` + `isPublished`: which 3D model file is the current one (null = "coming soon"). `isActive`. |
-| `CustomerGarageCar` | up to 10 saved cars per customer (`MAX_GARAGE_CARS` in `services/garage.ts`). `isActive`: the active car powers "fits my car". **At most one active per user** (partial unique index). `generationId` with `Restrict`. `nickname VarChar(40)`. |
+| `CustomerGarageCar` | up to 10 saved cars per customer (`MAX_GARAGE_CARS` in `services/garage.ts`). `isActive`: the active car powers "fits my car". **At most one active per user** (partial unique index). `generationId` with `Restrict`. `nickname VarChar(40)`. `fuel` optional (PETROL / DIESEL / HYBRID / ELECTRIC, SQL CHECK), read by the AI car assistant. |
 | `CustomerCar` | legacy single-car table, kept and not synchronised with the garage. |
 | `Vehicle3DSubmission` | a customer's request to build a 3D model of their car from 4 photos (front, rear, left, right). Status DRAFT → PROCESSING → READY → SUBMITTED → APPROVED / REJECTED / FAILED, plus the provider job fields (`providerTaskId`, `providerState`, `leaseToken/Until`, `nextPollAt`) for the background worker. `catalogConsentAt/Version`: the customer's permission to publish it for everyone. |
 | `VehicleBrand`, `VehicleCatalogRequest`, `Vehicle3DImport`, `Vehicle3DRevision` | the managed catalog: brands with aliases, customer "request my car", Sketchfab / file imports by the Parts admin (`sourceUid @unique` prevents importing the same model twice), and the registry of published model files (`sha256`, `viewerConfig`). |
@@ -135,6 +135,15 @@ erDiagram
 | `PartsOrderStatus` | PLACED, ACCEPTED, PREPARING, READY_FOR_PICKUP, OUT_FOR_DELIVERY, PICKED_UP, DELIVERED, CANCELLED, REJECTED |
 | `Accessory3DStatus` | DRAFT, PENDING_REVIEW, APPROVED_FOR_GENERATION, GENERATING, READY_FOR_FINAL_REVIEW, PUBLISHED, REJECTED |
 
+Roles (`UserRole`): SUPER_ADMIN, ADMIN, CUSTOMER, PARTS_PROVIDER, TOW_PROVIDER, TOW_DRIVER, MECHANIC (added by `20261214090000_mechanics_sockets`,
+given only by an admin approval through `promoteApplicant`).
+
+**Mechanics module exception (merge, 2026-12-13)**: Diala's mechanics tables keep text status columns limited by SQL `CHECK` constraints
+(her only enum is `MechanicVerificationStatus`); Phase 1 keeps request/issue photos as Postgres `Bytes`; mechanic documents stay on disk
+in `MECHANIC_DOCUMENT_DIR` (default `.private/mechanic-documents`, git-ignored; owner, `MANAGE_MECHANICS` admin and super admin only, every
+view audited). Env names her code reads (values only in `backend/.env`): `MECHANIC_DOCUMENT_DIR`, `MOTEXA_OLLAMA_URL`, `MOTEXA_OLLAMA_MODEL`;
+mobile `EXPO_PUBLIC_OSRM_URL` (optional routing). Her interview code may read more; settle those at the transplant.
+
 ## 4. Constraints written in SQL migrations
 | Migration | Rule | Why |
 |---|---|---|
@@ -146,6 +155,7 @@ erDiagram
 | `20261107090000_accessory_kit_part` | CHECK: FRONT only with FRONT_BUMPER, REAR only with REAR_BUMPER | a body kit's parts are always bumpers |
 | `20261108120000_provider_portal_media` | CHECK exactly one owner; slot in PROFILE / COVER / GALLERY / VIDEO | media always belongs to one business |
 | `20261117090000_accessory_shop_model_file` | CHECK photo kind in PART / INSTALLED / SHOP_MODEL | |
+| `20261214090000_mechanics_sockets` | CHECK `CustomerGarageCar.fuel` in PETROL / DIESEL / HYBRID / ELECTRIC (or null) | the AI assistant reads it; text column, so SQL limits it |
 
 ## 5. Why some design decisions
 - **Copy instead of link** for history (order lines, inquiry product name, truck snapshot on a tow): the past must not change when a

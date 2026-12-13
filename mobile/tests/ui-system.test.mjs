@@ -10,6 +10,8 @@ import { test } from "node:test";
 const SRC = resolve("src");
 const AREAS = ["app/dept", "app/admin", "app/provider", "app/driver"];
 const CUSTOMER_LOOK = new Set(["app/provider/parts/preview.tsx", "app/provider/tow/preview.tsx"]);
+/** the mechanic screen tree may use the mechanic kit (src/mechanic/): mechanic-kit.test.mjs checks that boundary instead */
+const MECHANIC_TREE = /^(app\/dept\/mechanics|mechanic)\//;
 /** old frames by name, old kits by path */
 const OLD_NAMES = ["DeptPage", "DeptHero", "DeptHead", "GaragePage", "GarageHero", "DashboardLayout", "ProviderLayout", "MechanicPage"];
 const OLD_PATHS = [/components\/blueprint/, /components\/MotexaVisual/, /components\/BrandSurfaces/, /components\/EditorialUI/, /components\/InteractiveButton/,
@@ -38,7 +40,7 @@ const resolveImport = (from, spec) => {
 const rel = p => relative(SRC, p).replaceAll("\\", "/");
 
 export function offenders() {
-  const entries = AREAS.flatMap(a => walk(join(SRC, a))).filter(p => !CUSTOMER_LOOK.has(rel(p)));
+  const entries = AREAS.flatMap(a => walk(join(SRC, a))).filter(p => !CUSTOMER_LOOK.has(rel(p)) && !MECHANIC_TREE.test(rel(p)));
   const seen = new Set(), queue = [...entries], bad = new Map();
   while (queue.length) {
     const file = queue.pop();
@@ -53,7 +55,7 @@ export function offenders() {
       const hit = OLD_NAMES.filter(n => new RegExp(`\\b${n}\\b`).test(names)).concat(OLD_PATHS.filter(p => p.test(spec)).map(p => spec))
         .concat(next && OLD_FILES.some(p => p.test(rel(next))) ? [rel(next)] : []);
       if (hit.length) bad.set(r, [...new Set([...(bad.get(r) ?? []), ...hit])]);
-      if (next && !(CUSTOMER_LOOK.has(rel(next)))) queue.push(next);
+      if (next && !CUSTOMER_LOOK.has(rel(next)) && !MECHANIC_TREE.test(rel(next))) queue.push(next);
     }
   }
   return bad;

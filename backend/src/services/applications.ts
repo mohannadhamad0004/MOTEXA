@@ -1,13 +1,14 @@
 // "Work with MOTEXA" (docs/agents/AUTH-REDESIGN.md, stage B): a signed-in CUSTOMER applies to become a provider. The application is
 // the existing DRAFT profile (TowCompanyProfile / PartsShopProfile) attached to their own account; the role stays
 // CUSTOMER until the admin of that department approves it, and only that approval promotes it (one role per account).
-import type { Prisma } from "../generated/prisma/client.js";
+import type { Prisma, UserRole } from "../generated/prisma/client.js";
 import { prisma } from "../prisma.js";
 import { FINAL as FINAL_ORDER } from "./parts-orders.js";
 
 export const APPLY_KINDS = { tow: "TOW", parts: "PARTS" } as const;
 export type ApplyKind = (typeof APPLY_KINDS)[keyof typeof APPLY_KINDS];
-export const ROLE_FOR: Record<ApplyKind, "TOW_PROVIDER" | "PARTS_PROVIDER"> = { TOW: "TOW_PROVIDER", PARTS: "PARTS_PROVIDER" };
+/** The role an approval gives, per kind (a new kind adds one entry here and one in apply.routes.ts START). */
+export const ROLE_FOR: Record<ApplyKind, UserRole> = { TOW: "TOW_PROVIDER", PARTS: "PARTS_PROVIDER" };
 
 /** The applications of an account, as { kind, status } (empty for most customers). */
 export async function applicationsOf(userId: string, db: Prisma.TransactionClient = prisma) {

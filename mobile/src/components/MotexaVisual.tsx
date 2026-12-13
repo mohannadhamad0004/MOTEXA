@@ -4,6 +4,10 @@ import { AccessibilityInfo, Platform, Animated, Easing, StyleSheet, Text as Nati
 import { useFonts } from 'expo-font';
 
 const FontsReady = createContext(false);
+// A screen tree may switch the whole Text family (the mechanic workspace does); null everywhere else = the families below.
+type Typeface={regular:string;medium:string;bold:string;arabic:string;arabicMedium:string;arabicBold:string};
+const TypefaceContext=createContext<Typeface|null>(null);
+export const TypefaceProvider=TypefaceContext.Provider;
 export function VisualProvider({ children }: { children: React.ReactNode }) {
   const [loaded] = useFonts({
     MotexaDisplay: require('../../assets/fonts/Outfit-SemiBold.ttf'),
@@ -26,10 +30,14 @@ function textContent(value: React.ReactNode): string {
 }
 export function Text({ style, children, ...props }: TextProps) {
   const ready = useContext(FontsReady);
+  const typeface = useContext(TypefaceContext);
   const flat = StyleSheet.flatten(style) || {};
   const arabic = /[\u0600-\u06ff]/.test(textContent(children));
   const weight = flat.fontWeight === 'bold' ? 700 : Number(flat.fontWeight || 400);
-  const family = arabic
+  const family = typeface
+    ? arabic ? weight >= 700 ? typeface.arabicBold : weight >= 500 ? typeface.arabicMedium : typeface.arabic
+      : weight >= 700 ? typeface.bold : weight >= 500 ? typeface.medium : typeface.regular
+    : arabic
     ? weight >= 700 ? 'MotexaArabicBold' : weight >= 500 ? 'MotexaArabicMedium' : 'MotexaArabic'
     : Number(flat.fontSize || 0) >= 20 ? (weight >= 700 ? 'MotexaDisplayBold' : 'MotexaDisplay') : weight >= 700 ? 'MotexaBold' : weight >= 500 ? 'MotexaMedium' : 'MotexaRegular';
   return <NativeText {...props} style={[style, ready && { fontFamily: flat.fontFamily || family, fontWeight: 'normal' }, arabic && {letterSpacing: 0, writingDirection: "rtl", textAlign: flat.textAlign || "right"}]}>{children}</NativeText>;

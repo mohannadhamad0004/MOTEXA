@@ -40,4 +40,7 @@ export const limits = {
   dispatch: rateLimit("dispatch", 60, 60, actor),
   apply: rateLimit("apply", 12, 60, actor),
   upload: rateLimit("upload", 30, 60, actor),
+  // AI car assistant (mounted by the mechanics merge): one answer can hold the local model for up to 90 s.
+  // ponytail: 6/min is a first guess; tune it once real use is seen.
+  assistant: rateLimit("assistant", 6, 60, actor),
 };

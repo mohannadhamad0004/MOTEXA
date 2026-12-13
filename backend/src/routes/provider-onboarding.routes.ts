@@ -327,7 +327,7 @@ notificationsRouter.get("/", async (_req, res) => {
       prisma.notification.findMany({ where: { userId: u.id }, orderBy: { createdAt: "desc" }, take: 50 }),
       prisma.notification.count({ where: { userId: u.id, readAt: null } }),
     ]);
-    return res.json({ success: true, unread, notifications: rows.map((n) => ({ id: n.id, title: n.title, body: n.body, readAt: n.readAt, createdAt: n.createdAt })) });
+    return res.json({ success: true, unread, notifications: rows.map((n) => ({ id: n.id, title: n.title, body: n.body, kind: n.kind, serviceRequestId: n.serviceRequestId, readAt: n.readAt, createdAt: n.createdAt })) });
   } catch (e) {
     return sendError(res, e, "Notifications error");
   }
@@ -337,6 +337,17 @@ notificationsRouter.post("/read-all", async (_req, res) => {
   try {
     const u = res.locals.authUser as { id: string };
     await prisma.notification.updateMany({ where: { userId: u.id, readAt: null }, data: { readAt: new Date() } });
+    return res.json({ success: true });
+  } catch (e) {
+    return sendError(res, e, "Notifications read error");
+  }
+});
+
+/** Marks one of the caller's own notifications read; another user's id changes nothing (same answer, no leak). */
+notificationsRouter.post("/:id/read", async (req, res) => {
+  try {
+    const u = res.locals.authUser as { id: string };
+    await prisma.notification.updateMany({ where: { id: String(req.params.id), userId: u.id, readAt: null }, data: { readAt: new Date() } });
     return res.json({ success: true });
   } catch (e) {
     return sendError(res, e, "Notifications read error");

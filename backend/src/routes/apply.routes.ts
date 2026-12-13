@@ -1,21 +1,28 @@
 import { limits } from "../middleware/rate-limit.js";
 import express, { Router } from "express";
 import { prisma } from "../prisma.js";
+import type { Prisma } from "../generated/prisma/client.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
 import { canonicalCity } from "../cities.js";
-import { ACTIVE_WORK_APPLY, APPLY_KINDS, activeCustomerWork, applicationsOf } from "../services/applications.js";
+import { ACTIVE_WORK_APPLY, APPLY_KINDS, type ApplyKind, activeCustomerWork, applicationsOf } from "../services/applications.js";
 
 const router = Router();
 const PHONE = /^\+?[0-9 ()-]{8,24}$/;
 const CUSTOMERS_ONLY = "Only a customer account can apply to work with MOTEXA.";
 const ALREADY_APPLIED = "You already have an application. One account can apply for one kind of work.";
+type Common = { userId: string; ownerName: string; phone: string; city: string; verificationStatus: "DRAFT" };
+/** Per kind: does it need a business name, and how is its DRAFT profile (= the application) created. */
+const START: Record<ApplyKind, { businessName: boolean; create: (tx: Prisma.TransactionClient, common: Common, businessName: string) => Promise<{ id: string }> }> = {
+  TOW: { businessName: true, create: (tx, common, name) => tx.towCompanyProfile.create({ data: { ...common, companyName: name }, select: { id: true } }) },
+  PARTS: { businessName: true, create: (tx, common, name) => tx.partsShopProfile.create({ data: { ...common, shopName: name }, select: { id: true } }) },
+};
 
 router.post("/apply/:kind", requireAuth, limits.apply, express.json(), async (req, res) => {
   const bad = (status: number, code: string, message: string) => ({ status, body: { success: false, code, message } });
   const respond = ({ status, body }: { status: number; body: object }) => res.status(status).json(body);
   try {
-    const path = req.params.kind;
-    const kind = path === "tow" || path === "parts" ? APPLY_KINDS[path] : undefined;
+    const path = String(req.params.kind);
+    const kind = Object.hasOwn(APPLY_KINDS, path) ? APPLY_KINDS[path as keyof typeof APPLY_KINDS] : undefined;
     if (!kind) return respond(bad(404, "UNKNOWN_KIND", "Choose a tow company or parts shop."));
     const me = res.locals.authUser as { id: string; role: string };
     if (me.role !== "CUSTOMER") return respond(bad(403, "CUSTOMERS_ONLY", CUSTOMERS_ONLY));
@@ -39,13 +46,11 @@ router.post("/apply/:kind", requireAuth, limits.apply, express.json(), async (re
       const businessName = typeof b.businessName === "string" ? b.businessName.trim().slice(0, 120) : "";
       const phone = typeof b.phone === "string" ? b.phone.trim().slice(0, 24) : "";
       const city = canonicalCity(b.city);
-      if (businessName.length < 2) return bad(400, "BUSINESS_NAME_INVALID", "Enter the business name.");
+      if (START[kind].businessName && businessName.length < 2) return bad(400, "BUSINESS_NAME_INVALID", "Enter the business name.");
       if (!PHONE.test(phone)) return bad(400, "PHONE_INVALID", "Enter a valid phone number.");
       if (!city) return bad(400, "CITY_NOT_IN_LIST", "Choose your city from the list.");
-      const common = { userId: me.id, ownerName: account.fullName, phone, city, verificationStatus: "DRAFT" as const };
-      const { id: targetId } = kind === "TOW"
-        ? await tx.towCompanyProfile.create({ data: { ...common, companyName: businessName }, select: { id: true } })
-        : await tx.partsShopProfile.create({ data: { ...common, shopName: businessName }, select: { id: true } });
+      const common: Common = { userId: me.id, ownerName: account.fullName, phone, city, verificationStatus: "DRAFT" };
+      const { id: targetId } = await START[kind].create(tx, common, businessName);
       await tx.auditLog.create({ data: { actorId: me.id, action: "APPLICATION_STARTED", targetId, details: { kind } } });
       return { status: 201, body: { success: true, application: { kind, status: "DRAFT" }, created: true } };
     });

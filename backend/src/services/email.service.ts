@@ -80,7 +80,7 @@ type InvitationEmailInput = {
 };
 
 const departmentNames: Record<string, string> = {
-  MANAGE_MECHANICS: "Administration",
+  MANAGE_MECHANICS: "Mechanics Management",
   MANAGE_SPARE_PARTS: "Spare Parts Management",
   MANAGE_TOWING: "Towing Management",
 };

@@ -14,6 +14,7 @@ enum UserRole {
   PARTS_PROVIDER
   TOW_PROVIDER
   TOW_DRIVER // a driver account added by a tow company owner; linked to that company (TowDriver)
+  MECHANIC // given only by an admin approval through Work with MOTEXA (promoteApplicant); the mechanics module arrives with the merge
 }
 
 enum AccountStatus {
@@ -836,6 +837,8 @@ model CustomerGarageCar {
   model          String
   year           Int
   color          String?
+  /// PETROL | DIESEL | HYBRID | ELECTRIC or null (SQL CHECK in 20261214090000_mechanics_sockets); read by the AI car assistant.
+  fuel           String?
   generationId   String?
   generation     VehicleGeneration? @relation(fields: [generationId], references: [id], onDelete: Restrict)
   /// At most one active per user: partial unique index in the garage migration.
@@ -1049,8 +1052,13 @@ model Notification {
   body      String
   readAt    DateTime?
   createdAt DateTime  @default(now())
+  /// Optional, no default: set by the mechanics module through notify(..., meta). The FK to ServiceRequest lands with that table.
+  kind             String?
+  serviceRequestId String?
+  relatedUserId    String?
 
   @@index([userId, createdAt])
+  @@index([serviceRequestId, userId, createdAt])
 }
 
 // Private customer photos/models; only an approved catalog copy is public.

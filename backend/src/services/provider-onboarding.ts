@@ -253,10 +253,13 @@ export const cleanCities = (v: unknown, max = 10): string[] => {
 /** Notification text is stored as "English||العربية"; the app shows the part for the current language. */
 const both = (en: string, ar: string) => `${en}||${ar}`;
 
-export async function notify(userIds: string[], title: [string, string], body: [string, string], db: Pick<typeof prisma, "notification"> = prisma) {
+/** Optional metadata (the mechanics module sets it): what the notice is about and which request / person it refers to. */
+export type NotifyMeta = { kind?: string; serviceRequestId?: string; relatedUserId?: string };
+
+export async function notify(userIds: string[], title: [string, string], body: [string, string], db: Pick<typeof prisma, "notification"> = prisma, meta: NotifyMeta = {}) {
   const ids = [...new Set(userIds)];
   if (!ids.length) return;
-  await db.notification.createMany({ data: ids.map((userId) => ({ userId, title: both(...title), body: both(...body) })) });
+  await db.notification.createMany({ data: ids.map((userId) => ({ userId, title: both(...title), body: both(...body), ...meta })) });
 }
 
 /** Active admins of the department + every active super admin. */

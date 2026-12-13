@@ -138,8 +138,11 @@ export type TowTruck = {
 };
 
 type MyCarRow = { make: string; model: string; year: number; color?: string | null; bodyType?: string | null; generationId?: string | null; generation?: GenerationRow | null };
-export type GarageInput = { make: string; model: string; year: number; nickname?: string | null; color?: string | null; generationId?: string | null };
-export type GarageCarScalar = GarageInput & { id: string; userId: string; nickname: string | null; color: string | null; generationId: string | null; isActive: boolean; lastSelectedAt: string | null; createdAt: string; updatedAt: string };
+/** Optional fuel on a saved car (the AI car assistant reads it); same values as the backend GARAGE_FUELS. */
+export const GARAGE_FUELS = ["PETROL", "DIESEL", "HYBRID", "ELECTRIC"] as const;
+export type GarageFuel = typeof GARAGE_FUELS[number];
+export type GarageInput = { make: string; model: string; year: number; nickname?: string | null; color?: string | null; fuel?: GarageFuel | null; generationId?: string | null };
+export type GarageCarScalar = GarageInput & { id: string; userId: string; nickname: string | null; color: string | null; fuel?: GarageFuel | null; generationId: string | null; isActive: boolean; lastSelectedAt: string | null; createdAt: string; updatedAt: string };
 export type GarageCar = Omit<GarageCarScalar, "userId"> & { generation: GenerationRow | null };
 let vehicleList: Promise<VehicleRow[]> | null = null;
 

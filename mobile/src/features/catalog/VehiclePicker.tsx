@@ -5,10 +5,10 @@ import { useCallback, useMemo, useState } from "react";
 import { TextInput, View } from "react-native";
 import { apiUrl } from "../../core/config/api";
 import { createSubmissionKey } from "../../core/config/createKey";
-import { Field, GButton, GIcon, GText, Note, SearchBar, Sheet, SkeletonRows, Tap } from "../../components/garage";
+import { Chip, Field, GButton, GIcon, GText, Note, SearchBar, Sheet, SkeletonRows, Tap } from "../../components/garage";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
 import { useL } from "../../core/hooks/useL";
-import { GenerationRow, VehicleRow, catalogService } from "./catalogService";
+import { GARAGE_FUELS, GarageFuel, GenerationRow, VehicleRow, catalogService } from "./catalogService";
 import { addGarageCar, closeMyCarPicker, updateGarageCar, useGarage, useGaragePicker, garageError, canAddGarageCar, matchingGarageCars, openMyCarPicker } from "./myCar";
 import { normSearch } from "./vehicleMatch";
 import { CAR_COLORS, DEFAULT_COLOR } from "../car3d/car3d";
@@ -134,6 +134,7 @@ function GarageCarEditor({picker}:{picker:Exclude<ReturnType<typeof useGaragePic
   const [draft, setDraft] = useState<PickedCar>(()=>initial?{make:initial.make,model:initial.model,year:String(initial.year)}:{make:"",model:"",year:""});
   const [nickname, setNickname] = useState(initial?.nickname??"");
   const [color, setColor] = useState<string | null>(initial?.color===undefined?DEFAULT_COLOR:initial.color);
+  const [fuel, setFuel] = useState<GarageFuel | null>(editing?.fuel ?? null);
   const [genId, setGenId] = useState<string | null | undefined>(initial?.generationId);
   const { list, error: listError, retry } = useVehicleList();
   const gens = (list ?? []).find(v => v.make === draft.make && v.model === draft.model)?.generations?.filter(x => draft.year && x.yearFrom <= +draft.year && +draft.year <= x.yearTo) ?? [];
@@ -146,7 +147,7 @@ function GarageCarEditor({picker}:{picker:Exclude<ReturnType<typeof useGaragePic
   const save = async () => {
     setErr(null);
     try {
-      const input = { make: draft.make, model: draft.model, year: Number(draft.year), color, nickname: nickname.trim() || null, generationId: gen ?? null };
+      const input = { make: draft.make, model: draft.model, year: Number(draft.year), color, fuel, nickname: nickname.trim() || null, generationId: gen ?? null };
       if (editing) await updateGarageCar(editing.id, input, closeMyCarPicker);
       else await addGarageCar(input, closeMyCarPicker, keyFor(input));
     } catch (e) { setErr(garageError(e, t)); }
@@ -167,7 +168,22 @@ function GarageCarEditor({picker}:{picker:Exclude<ReturnType<typeof useGaragePic
       {listError ? <GButton variant="secondary" label={t("Retry vehicle list", "إعادة تحميل قائمة المركبات")} onPress={retry} /> : null}
       {draft.year && gens.length ? <GenerationStep gens={gens} value={gen} onChange={setGenId} /> : null}
       {draft.year && genDone ? <ColorStep key={picker?.mode === "edit" ? picker.id : "add"} value={color ?? DEFAULT_COLOR} onChange={setColor} /> : null}
+      {draft.year && genDone ? <FuelStep value={fuel} onChange={setFuel} /> : null}
     </Sheet>
+  );
+}
+
+const FUEL_LABELS: Record<GarageFuel, [string, string]> = { PETROL: ["Petrol", "بنزين"], DIESEL: ["Diesel", "ديزل"], HYBRID: ["Hybrid", "هجين"], ELECTRIC: ["Electric", "كهربائي"] };
+/** Optional; tap the chosen fuel again to clear it. */
+function FuelStep({ value, onChange }: { value: GarageFuel | null; onChange: (fuel: GarageFuel | null) => void }) {
+  const { t, row, align } = useL();
+  return (
+    <View style={{ gap: 10, marginTop: 18 }}>
+      <GText style={[gType.title, align]}>{t("Fuel (optional)", "الوقود (اختياري)")}</GText>
+      <View style={[row, { flexWrap: "wrap", gap: 8 }]}>
+        {GARAGE_FUELS.map(f => <Chip key={f} label={t(...FUEL_LABELS[f])} on={value === f} onPress={() => onChange(value === f ? null : f)} />)}
+      </View>
+    </View>
   );
 }
 

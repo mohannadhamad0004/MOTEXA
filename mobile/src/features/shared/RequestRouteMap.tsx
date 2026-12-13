@@ -1,7 +1,7 @@
 import { useWindowDimensions } from "react-native";
 import { Point } from "../../core/constants/geo";
 import { useReduced } from "../../motion";
-import { MAPS_AVAILABLE, ServiceMap } from "./maps";
+import { MAPS_AVAILABLE, ServiceMap, type ServicePin } from "./maps";
 import type { RouteResult } from "./routing";
 
 /** The map of a request status screen: provider pin, pickup pin and the route between them (same helper as the map page). */
@@ -13,6 +13,7 @@ export function RequestRouteMap({
   route,
   height,
   fitRevision = 0,
+  kind = "tow",
 }: {
   reqId: string;
   provider: Point & { name: string };
@@ -21,6 +22,8 @@ export function RequestRouteMap({
   route: RouteResult | null;
   height: number;
   fitRevision?: number;
+  /** the provider pin: a tow truck (default) or an on-site mechanic ("mech") */
+  kind?: ServicePin["kind"];
 }) {
   const { width } = useWindowDimensions();
   const reduced = useReduced();
@@ -29,7 +32,7 @@ export function RequestRouteMap({
     <ServiceMap
       height={height}
       bottomInset={36}
-      pins={[{ id: "p", name: provider.name, lat: provider.lat, lng: provider.lng, kind: "tow", dim: providerStale }]}
+      pins={[{ id: "p", name: provider.name, lat: provider.lat, lng: provider.lng, kind, dim: providerStale }]}
       selectedId="p"
       me={null}
       pickup={pickup}

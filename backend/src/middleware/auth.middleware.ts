@@ -142,6 +142,34 @@ export async function requireTowAdmin(
   }
 }
 
+/** Mechanics administration access: SUPER_ADMIN, or ADMIN holding MANAGE_MECHANICS. Use after requireAuth (mounted by the mechanics merge). */
+export async function requireMechanicsAdmin(_req: Request, res: Response, next: NextFunction) {
+  try {
+    const user = res.locals.authUser as { id: string; role: string } | undefined;
+    const allowed = user?.role === "SUPER_ADMIN" || (user?.role === "ADMIN" && !!(await prisma.adminPermission.findUnique({
+      where: { adminId_permission: { adminId: user.id, permission: "MANAGE_MECHANICS" } },
+    })));
+    if (!allowed) {
+      res.status(403).json({ success: false, message: "Mechanics administration access required." });
+      return;
+    }
+    next();
+  } catch (error) {
+    console.error("Mechanics admin check error:", error);
+    res.status(500).json({ success: false, message: "Internal server error." });
+  }
+}
+
+/** Mechanic access: role MECHANIC, given only by an admin approval through Work with MOTEXA. Use after requireAuth. */
+export function requireMechanic(_req: Request, res: Response, next: NextFunction) {
+  const user = res.locals.authUser;
+  if (!user || user.role !== "MECHANIC" || user.status !== "ACTIVE") {
+    res.status(403).json({ success: false, message: "Mechanic access required." });
+    return;
+  }
+  next();
+}
+
 /** Tow company access: role TOW_PROVIDER (requireAuth already guarantees an ACTIVE account). */
 export function requireTowProvider(
   _req: Request,

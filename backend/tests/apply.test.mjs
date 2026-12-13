@@ -52,7 +52,7 @@ test('apply: token required, customers only, confirmation required, and it never
     assert.equal(r.status, 403, role); assert.equal(r.data.code, 'CUSTOMERS_ONLY'); assert.equal(await roleOf(u.id), role);
   }
   const c = await mk('CUSTOMER');
-  for (const kind of ['bakery', 'mechanic', 'garage']) {
+  for (const kind of ['bakery', 'mechanic', 'garage', 'constructor', 'toString', '__proto__']) {
     assert.equal((await call(c, 'POST', '/apply/' + kind, OK)).status, 404);
   }
   assert.equal((await call(c, 'POST', '/apply/parts', { acceptTerms: true })).data.code, 'CONFIRM_REQUIRED');

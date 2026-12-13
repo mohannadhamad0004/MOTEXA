@@ -11,6 +11,10 @@ and the Garage kit (`components/garage/*`, `theme/garage.ts`). Forbidden there: 
 `ProviderLayout` / `ProviderHeader` frames and the `DeptPage` / `GaragePage` / `MechanicPage` frames (the customer side still uses some
 of them).
 
+**Merge exception (2026-12-13)**: Diala's mechanic kit (`mobile/src/mechanic/`: MechanicUI, `MechanicPage`, her design system) is allowed
+only in screens under `app/mechanic/**`, `app/customer/mechanics/**` and `app/dept/mechanics/**`. `mobile/tests/mechanic-kit.test.mjs` fails when
+any other route reaches that folder; `ui-system.test.mjs` skips that tree. Every other screen follows this file unchanged.
+
 ## 0. The kit (what to import)
 
 | Need | Piece | File |

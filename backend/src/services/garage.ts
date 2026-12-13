@@ -5,6 +5,8 @@ import { createOnce } from "./create-receipt.js";
 
 export const MAX_GARAGE_CARS = 10;
 export const MAX_GARAGE_NICKNAME = 40;
+/** Optional; the AI car assistant reads it. SQL CHECK in 20261214090000_mechanics_sockets. */
+export const GARAGE_FUELS = ["PETROL", "DIESEL", "HYBRID", "ELECTRIC"] as const;
 export const GEN_FIELDS = { id: true, code: true, nameEn: true, nameAr: true, yearFrom: true, yearTo: true, photoUrl: true, photoCredit: true, photoLicense: true, model3dKey: true } as const;
 export class GarageError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
@@ -21,7 +23,7 @@ type Input = Record<string, unknown>;
 
 function body(input: unknown, compatibility: boolean): Input {
   if (!input || typeof input !== "object" || Array.isArray(input)) return invalid("Provide a car object.");
-  const allowed = new Set(["make", "model", "year", "color", "generationId", ...(compatibility ? [] : ["nickname"])]);
+  const allowed = new Set(["make", "model", "year", "color", "generationId", ...(compatibility ? [] : ["nickname", "fuel"])]);
   for (const key of Object.keys(input)) if (!allowed.has(key)) invalid(`Unsupported car field: ${key}.`);
   return input as Input;
 }
@@ -32,9 +34,11 @@ async function validate(tx: Tx, input: Input, existing?: CustomerGarageCar) {
   if (typeof make !== "string" || !make.trim() || make.length > 60 || typeof model !== "string" || !model.trim() || model.length > 60 || !Number.isInteger(year)) return invalid("Choose a make, a model and a year.");
   if (color != null && (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color))) return invalid("Choose a colour from the list.");
   const nickname = value.nickname;
+  const fuel = value.fuel;
+  if (fuel != null && !GARAGE_FUELS.includes(fuel as typeof GARAGE_FUELS[number])) return invalid("Choose a fuel from the list.");
   if (nickname != null && (typeof nickname !== "string" || nickname.trim().length > MAX_GARAGE_NICKNAME || /[\x00-\x1f\x7f]/.test(nickname))) return invalid(`Nickname must be at most ${MAX_GARAGE_NICKNAME} characters without control characters.`);
   const unchanged=existing&&make===existing.make&&model===existing.model&&year===existing.year&&(input.generationId===undefined||input.generationId===existing.generationId);
-  if(unchanged)return {make:existing.make,model:existing.model,year:existing.year,generationId:existing.generationId,color:typeof color==="string"?color.toLowerCase():null,nickname:typeof nickname==="string"?nickname.trim()||null:null};
+  if(unchanged)return {make:existing.make,model:existing.model,year:existing.year,generationId:existing.generationId,color:typeof color==="string"?color.toLowerCase():null,nickname:typeof nickname==="string"?nickname.trim()||null:null,fuel:typeof fuel==="string"?fuel:null};
   const vehicle = await tx.vehicle.findUnique({ where: { makeNormalized_modelNormalized: { makeNormalized: norm(make), modelNormalized: norm(model) } }, include: { brand:true,generations: true } });
   if (!vehicle) return invalid("Choose a car from the list.");
   if(!vehicle.isActive||!vehicle.brand?.isActive)return invalid("This vehicle is no longer selectable. Request your car instead.");
@@ -46,7 +50,7 @@ async function validate(tx: Tx, input: Input, existing?: CustomerGarageCar) {
   const asked = value.generationId;
   if (asked != null && (typeof asked !== "string" || !matches.some(g => g.id === asked))) return invalid("Choose a generation of this car for that year.");
   const generationId = asked === undefined ? (matches.length === 1 ? matches[0]!.id : null) : asked as string | null;
-  return { make: vehicle.make, model: vehicle.model, year: carYear, color: typeof color === "string" ? color.toLowerCase() : null, nickname: typeof nickname === "string" ? nickname.trim() || null : null, generationId };
+  return { make: vehicle.make, model: vehicle.model, year: carYear, color: typeof color === "string" ? color.toLowerCase() : null, nickname: typeof nickname === "string" ? nickname.trim() || null : null, fuel: typeof fuel === "string" ? fuel : null, generationId };
 }
 
 /** Same fields as the existing mobile contract; null stays Not sure rather than resolving on read. */
@@ -92,7 +96,7 @@ export function createGarageService(run: Run = work => prisma.$transaction(work,
   };
   return {
     list: (userId: string) => run(async tx => { const available = await effectiveVehicleModels(tx); const cars = await tx.customerGarageCar.findMany({ where: { userId }, orderBy: order, select: {
-      id: true, nickname: true, make: true, model: true, year: true, color: true, generationId: true,
+      id: true, nickname: true, make: true, model: true, year: true, color: true, fuel: true, generationId: true,
       generation: { select: GEN_FIELDS }, isActive: true, lastSelectedAt: true, createdAt: true, updatedAt: true,
     } }); return cars.map(car => ({ ...car, generation: car.generation ? { ...car.generation, effectiveAvailable: available.has(car.generation.id), model3dKey: available.get(car.generation.id)?.key ?? null } : null })); }),
     create: (userId: string, input: unknown, key?: string) => mutate(userId, async tx => {
@@ -120,9 +124,9 @@ export function createGarageService(run: Run = work => prisma.$transaction(work,
     putMyCar: (userId: string, input: unknown) => mutate(userId, async tx => {
       const parsed = body(input, true);
       const current = await active(tx, userId);
-      // PUT retains replacement semantics for car fields, but does not erase a garage nickname.
+      // PUT retains replacement semantics for car fields, but does not erase a garage nickname or fuel.
       const car = current
-        ? await tx.customerGarageCar.update({ where: { id: current.id, userId }, data: { ...await validate(tx, parsed), nickname: current.nickname } })
+        ? await tx.customerGarageCar.update({ where: { id: current.id, userId }, data: { ...await validate(tx, parsed), nickname: current.nickname, fuel: current.fuel } })
         : await add(tx, userId, parsed);
       if (current) await audit(tx, userId, "UPDATE", car.id);
       return myCarShape(tx, car);
