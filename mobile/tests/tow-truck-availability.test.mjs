@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isTruckAvailableForNewWork, isTruckEligibleForNewWork } from "../src/features/tow/truckAvailability.ts";
+import { isTowCompanyAvailable, isTruckAvailableForNewWork, isTruckEligibleForNewWork } from "../src/features/tow/truckAvailability.ts";
 
 test("truck availability respects approval, expiry, archives, active jobs and the operator switch", () => {
   const available = { verification: "APPROVED", operational: "AVAILABLE", hasActiveJob: false };
@@ -13,4 +13,10 @@ test("truck availability respects approval, expiry, archives, active jobs and th
   const switchedOff = { ...available, operational: "OUT_OF_SERVICE" };
   assert.equal(isTruckEligibleForNewWork(switchedOff), true);
   assert.equal(isTruckAvailableForNewWork(switchedOff), false);
+});
+
+test("customer selection requires a free driver even when the company has an available truck", () => {
+  assert.equal(isTowCompanyAvailable({ availableTrucks: 1, freeDrivers: 0 }), false);
+  assert.equal(isTowCompanyAvailable(undefined), false);
+  assert.equal(isTowCompanyAvailable({ availableTrucks: 1, freeDrivers: 1 }), true);
 });

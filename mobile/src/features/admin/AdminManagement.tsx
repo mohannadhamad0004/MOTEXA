@@ -16,7 +16,7 @@ import { useLoad } from "../../core/hooks/useLoad";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
 import { adminAccountActions } from "../department/adminAccountActions";
 
-type Dept = "MANAGE_SPARE_PARTS" | "MANAGE_TOWING";
+import { emptyInvitation, prepareInvitation, type InvitationDepartment as Dept } from "./invitationForm";
 type Status = "active" | "invited" | "suspended";
 type Account = { id: string; name: string; email: string; dept: Dept | null; status: Status };
 type ApiAdmin = { id: string; fullName: string; email: string; status: "ACTIVE" | "SUSPENDED"; adminPermissions: { permission: string }[] };
@@ -84,43 +84,45 @@ export function AdminManagement() {
             </View>
           ),
         } : null} />
-      <InviteSheet visible={inviting} initialDept={dept === "ALL" ? "MANAGE_SPARE_PARTS" : dept} onClose={() => setInviting(false)}
-        onDone={(activation) => { setInviting(false); void reload(); if (activation) setLink(activation); else showToast(t("Invitation sent by email.", "تم إرسال الدعوة إلى البريد الإلكتروني.")); }} />
+      {inviting ? <InviteSheet onClose={() => setInviting(false)}
+        onDone={(activation) => { setInviting(false); void reload(); if (activation) setLink(activation); else showToast(t("Invitation sent by email.", "تم إرسال الدعوة إلى البريد الإلكتروني.")); }} /> : null}
       <ActivationSheet link={link} onClose={() => setLink(null)} />
     </>
   );
 }
 
 /** The invite Form: name, email, department; errors under the field; Send invitation = the one primary. */
-function InviteSheet({ visible, initialDept, onClose, onDone }: { visible: boolean; initialDept: Dept; onClose: () => void; onDone: (activationLink: string | null) => void }) {
+function InviteSheet({ onClose, onDone }: { onClose: () => void; onDone: (activationLink: string | null) => void }) {
   const { t } = useL();
   const { g, row, align } = useGarageTheme();
-  const [name, setName] = useState(""), [email, setEmail] = useState(""), [dept, setDept] = useState<Dept>(initialDept);
+  const [draft, setDraft] = useState(emptyInvitation);
   const [errors, setErrors] = useState<{ name?: string; email?: string }>({}), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
-  useEffect(() => { if (visible) { setName(""); setEmail(""); setDept(initialDept); setErrors({}); setErr(null); } }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = async () => {
-    const cleanName = name.trim(), cleanEmail = email.trim().toLowerCase();
-    const e = { name: cleanName ? undefined : t("Enter the full name.", "أدخل الاسم الكامل."), email: !cleanEmail ? t("Enter the email address.", "أدخل البريد الإلكتروني.") : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ? t("Enter a valid email address.", "أدخل بريدًا إلكترونيًا صحيحًا.") : undefined };
-    setErrors(e);
-    if (e.name || e.email) return;
+    const { body, invalidName, emailError } = prepareInvitation(draft);
+    setErrors({
+      name: invalidName ? t("Enter the full name.", "أدخل الاسم الكامل.") : undefined,
+      email: emailError === "empty" ? t("Enter the email address.", "أدخل البريد الإلكتروني.") :
+        emailError === "invalid" ? t("Enter a valid email address.", "أدخل بريدًا إلكترونيًا صحيحًا.") : undefined,
+    });
+    if (!body) return;
     setBusy(true); setErr(null);
     try {
-      const r = await api<{ activationLink?: string }>("POST", "/admin-invitations", { fullName: cleanName, email: cleanEmail, permission: dept });
+      const r = await api<{ activationLink?: string }>("POST", "/admin-invitations", body);
       onDone(typeof r.activationLink === "string" && r.activationLink ? r.activationLink : null);
     } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   };
   return (
-    <Sheet visible={visible} onClose={() => !busy && onClose()} tall title={t("Invite administrator", "دعوة أدمن جديد")} closeLabel={t("Close", "إغلاق")}
-      footer={<GButton icon="paper-plane-outline" label={busy ? t("Sending invitation…", "جارٍ إرسال الدعوة…") : t("Send invitation", "إرسال الدعوة")} busy={busy} disabled={busy} onPress={() => void send()} />}>
+    <Sheet visible onClose={() => !busy && onClose()} tall title={t("Invite administrator", "دعوة أدمن جديد")} closeLabel={t("Close", "إغلاق")}
+      footer={<GButton icon="paper-plane-outline" label={busy ? t("Sending invitation…", "جارٍ إرسال الدعوة…") : t("Send invitation", "إرسال الدعوة")} busy={busy} disabled={busy || !draft.permission} onPress={() => void send()} />}>
       <View>
-        <Field label={t("Full name", "الاسم الكامل")} value={name} onChangeText={setName} placeholder={t("Enter full name", "أدخل الاسم الكامل")} error={errors.name} />
-        <Field label={t("Email address", "البريد الإلكتروني")} value={email} onChangeText={setEmail} placeholder={t("Enter email address", "أدخل البريد الإلكتروني")} keyboardType="email-address" autoCapitalize="none" error={errors.email} />
+        <Field label={t("Full name", "الاسم الكامل")} value={draft.fullName} onChangeText={fullName => setDraft({ ...draft, fullName })} placeholder={t("Enter full name", "أدخل الاسم الكامل")} error={errors.name} />
+        <Field label={t("Email address", "البريد الإلكتروني")} value={draft.email} onChangeText={email => setDraft({ ...draft, email })} placeholder={t("Enter email address", "أدخل البريد الإلكتروني")} keyboardType="email-address" autoCapitalize="none" error={errors.email} />
         <GText style={[gType.caption, align, { fontWeight: "700", marginBottom: 6 }]}>{t("Department permission", "صلاحية القسم")}</GText>
         <View accessibilityRole="radiogroup" style={{ gap: 8, marginBottom: 12 }}>
           {DEPTS.map((d) => {
-            const on = d.key === dept;
+            const on = d.key === draft.permission;
             return (
-              <Pressable key={d.key} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={t(d.en, d.ar)} onPress={() => setDept(d.key)}
+              <Pressable key={d.key} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={t(d.en, d.ar)} onPress={() => setDraft({ ...draft, permission: d.key })}
                 style={({ pressed }) => [row, { minHeight: 60, alignItems: "center", gap: 12, paddingHorizontal: 12, borderRadius: gShape.small, borderWidth: 1, borderColor: on ? g.accent : g.line, backgroundColor: on ? g.tint : pressed ? g.cardSoft : g.card }]}>
                 <GIcon name={on ? "radio-button-on" : "radio-button-off"} size={20} />
                 <GIcon name={d.icon} size={20} />

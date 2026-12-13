@@ -1,3 +1,5 @@
+import { isTowCompanyAvailable } from "../tow/truckAvailability";
+import { freeDriverCountLabel } from "../tow/countLabels";
 import { servicePosition, serviceRouteIdentity } from "./serviceDestination";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -125,6 +127,8 @@ type Provider = {
   shop?: CatalogShopRow;
 };
 
+
+const canSelectProvider = (p: Provider) => p.kind !== "tow" || isTowCompanyAvailable(p.tow);
 
 const TERMINAL = ["DECLINED", "CANCELLED", "COMPLETED"];
 const TOW_TYPES: TruckType[] = ["FLATBED", "WHEEL_LIFT", "HEAVY_DUTY"];
@@ -288,7 +292,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   const [cancelErr, setCancelErr] = useState<string | null>(null);
   const [mapFailed, setMapFailed] = useState(false);
 
-  const selected = step === "select" ? providers.find((p) => p.id === selectedId) ?? null : reqProvider ?? providers.find((p) => p.id === selectedId) ?? null;
+  const selected = step === "select" ? providers.find((p) => p.id === selectedId && canSelectProvider(p)) ?? null : reqProvider ?? providers.find((p) => p.id === selectedId) ?? null;
   const toggleLayer = (k: Kind) => {
     const next = { ...layers, [k]: !layers[k] };
     Object.assign(homeLayers, next);
@@ -300,6 +304,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   const form = useTowRequestForm(formProvider);
 
   const select = (p: Provider) => {
+    if (!canSelectProvider(p)) return;
     setDirId(current => current && p.routeDestination && p.shop ? serviceRouteIdentity(p) : null);
     setHighlight((h) => (h && h.id !== p.id ? null : h));
     setSelectedId(p.id);
@@ -323,8 +328,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   const pickNearest = (list: Provider[]) => {
     const withKm = list.filter((p) => p.distanceKm !== null);
     if (!withKm.length) return null;
-    const usable = (p: Provider) => p.kind !== "tow" || (p.tow?.availableTrucks ?? 0) > 0;
-    const pool = withKm.some(usable) ? withKm.filter(usable) : withKm;
+    const pool = withKm.filter(canSelectProvider);
     return [...pool].sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0))[0];
   };
   const nearMe = async () => {
@@ -387,7 +391,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   }, [wantNearest, loading, me, providers]);
 
   const startForm = () => {
-    if (!selected || selected.kind === "shop") return;
+    if (!selected || selected.kind === "shop" || !canSelectProvider(selected)) return;
     setReqProvider(selected);
     setStep("form");
     setSnap("expanded");
@@ -491,8 +495,8 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   }, [dirId, selected]);
 
   // ---- map props ----
-  const pinOf = (p: Provider, dim: boolean): ServicePin => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, kind: p.kind, dim, color: PLACE_COLOR[p.kind] });
-  const allPins: ServicePin[] = providers.map((p) => pinOf(p, p.kind === "tow" && (p.tow?.availableTrucks ?? 0) === 0));
+  const pinOf = (p: Provider, dim: boolean): ServicePin => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, kind: p.kind, dim, unavailableLabel: dim ? t("Unavailable right now", "غير متاحة حاليًا") : undefined, color: PLACE_COLOR[p.kind] });
+  const allPins: ServicePin[] = providers.map((p) => pinOf(p, !canSelectProvider(p)));
   const pins = dirTarget ? [pinOf(dirTarget, false)] : step === "select" ? allPins : allPins.filter((p) => p.id === selected?.id).length ? allPins.filter((p) => p.id === selected?.id) : selected ? [pinOf(selected, false)] : [];
   const fit: [number, number][] = dirTarget
     ? dir.route?.coords ?? [...(me ? [[me.lat, me.lng] as [number, number]] : []), [dirTarget.lat, dirTarget.lng]]
@@ -636,10 +640,10 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
     ) : (
       <View style={{ marginTop: 4 }}>
         {providers.map((p) => {
-          const free = p.tow ? p.tow.availableTrucks : null;
+          const free = p.tow ? p.tow.freeDrivers : null;
           const km = distText(p);
           return (
-            <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={p.name} onPress={() => select(p)} style={[row, { alignItems: "center", gap: 12, minHeight: 60, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: alpha(c.line, 0.6) }]}>
+            <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={canSelectProvider(p) ? p.name : p.name + ", " + t("Unavailable right now", "غير متاحة حاليًا")} accessibilityState={{ disabled: !canSelectProvider(p) }} disabled={!canSelectProvider(p)} onPress={() => select(p)} style={[row, { alignItems: "center", gap: 12, minHeight: 60, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: alpha(c.line, 0.6) }]}>
               <View style={{ width: 3, alignSelf: "stretch", borderRadius: 2, backgroundColor: free === null || free > 0 ? PLACE_COLOR[p.kind] : c.line }} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={[{ color: c.ink, fontSize: 15, fontWeight: "700" }, align]}>{p.name}</Text>
@@ -647,7 +651,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
                   {[
                     isAll ? layerLabel[p.kind] : null,
                     cityLabel(p.city, isArabic),
-                    free !== null ? (free > 0 ? `${free} ${free === 1 ? t("truck free", "شاحنة متاحة") : t("trucks free", "شاحنات متاحة")}` : t("No free truck", "لا توجد شاحنة متاحة")) : null,
+                    free !== null ? (free > 0 ? freeDriverCountLabel(free, isArabic) : t("Unavailable right now", "غير متاحة حاليًا")) : null,
                     p.shop ? `${p.shop.productCount} ${p.shop.productCount === 1 ? t("part", "قطعة") : t("parts", "قطع")}` : null,
                     km,
                   ]
@@ -683,10 +687,10 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
       <View style={{ gap: 12, marginTop: 8 }}>
         {selected.tow ? (
           <>
-            <Text style={[{ color: selected.tow.availableTrucks ? c.bronze : c.soft, fontSize: 14, fontWeight: "700" }, align]}>
-              {selected.tow.availableTrucks
-                ? `${selected.tow.availableTrucks} ${selected.tow.availableTrucks === 1 ? t("truck free", "شاحنة متاحة") : t("trucks free", "شاحنات متاحة")}`
-                : t("No free truck right now", "لا توجد شاحنة متاحة الآن")}
+            <Text style={[{ color: selected.tow.freeDrivers ? c.bronze : c.soft, fontSize: 14, fontWeight: "700" }, align]}>
+              {selected.tow.freeDrivers
+                ? freeDriverCountLabel(selected.tow.freeDrivers, isArabic)
+                : t("Unavailable right now", "غير متاحة حاليًا")}
             </Text>
             <View style={[row, { flexWrap: "wrap", gap: 6 }]}>
               {selected.tow.truckTypes.map((k) => (
@@ -735,7 +739,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
       <View style={{ gap: 10 }}>
       <View style={[row, { gap: 10 }]}>
         <PrimaryButton style={{ flex: 1 }} variant="outline" label={t("View profile", "عرض الملف")} onPress={() => router.push(`/customer/tow/${selected.id}`)} />
-        <PrimaryButton style={{ flex: 1 }} label={t("Request", "اطلب")} disabled={(selected.tow?.availableTrucks ?? 0) === 0} onPress={startForm} />
+        <PrimaryButton style={{ flex: 1 }} label={t("Request", "اطلب")} disabled={!canSelectProvider(selected)} onPress={startForm} />
       </View>
       </View>
     );

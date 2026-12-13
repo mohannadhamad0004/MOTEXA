@@ -114,7 +114,7 @@ export type TowCompanyRow = {
   /** approved by MOTEXA (every listed company is) */
   verified?: boolean;
   /** drivers FREE right now, and the real rating (avg null = no reviews yet) */
-  freeDrivers?: number;
+  freeDrivers: number;
   rating?: { avg: number | null; count: number };
   approvedTrucks: number;
   availableTrucks: number;

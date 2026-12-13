@@ -1,5 +1,5 @@
 import { publicProviderMedia } from "../services/public-provider-presentation.js";
-import { freeDriversNear } from "../services/tow-cards.js";
+import { freeDriverWhere } from "../services/tow-dispatch.js";
 import { openForBusiness } from "../services/provider-suspension.js";
 import {managedVehicleList} from "../services/vehicle-taxonomy.js";
 import express, { Router } from "express";
@@ -471,13 +471,11 @@ router.get("/tow/companies", async (req, res) => {
       },
     });
     // real numbers only: FREE drivers right now and the stored reviews
-    const freeBy = new Map<string, number>();
-    for (const d of await freeDriversNear(null)) freeBy.set(d._companyId, (freeBy.get(d._companyId) ?? 0) + 1);
+    const counts = await prisma.towDriver.groupBy({ by: ["companyId"], where: freeDriverWhere(), _count: { _all: true } });
+    const freeBy = new Map(counts.map(c => [c.companyId, c._count._all]));
     const rated = await prisma.towReview.groupBy({ by: ["companyId"], _avg: { stars: true }, _count: { _all: true } });
     const exact = new Map(companies.map((c) => [c.id, point ? exactKmTo(point, c) : null]));
     const rows = companies
-      // A company with no approved truck has nothing to offer a customer yet, so it is not listed.
-      .filter((c) => c.trucks.length > 0)
       .filter((c) => !truckTypeRaw || c.trucks.some((t) => t.truckType === truckTypeRaw))
       .map((c) => ({
         id: c.id,
@@ -497,11 +495,11 @@ router.get("/tow/companies", async (req, res) => {
         availableTrucks: c.trucks.filter((t) => t.operationalStatus === "AVAILABLE" && expiredDocuments(t.files).length === 0).length,
         truckTypes: [...new Set(c.trucks.map((t) => t.truckType))],
       }))
-      .filter((c) => !availableOnly || c.availableTrucks > 0)
+      .filter((c) => !availableOnly || c.freeDrivers > 0)
       .sort((a, b) => {
         const km = (x: { id: string }) => exact.get(x.id) ?? Infinity;
         const byDistance = sortRaw === "nearest" ? km(a) - km(b) : 0;
-        return (Number.isNaN(byDistance) ? 0 : byDistance) || (sortRaw === "available" ? b.availableTrucks - a.availableTrucks : 0) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+        return (Number.isNaN(byDistance) ? 0 : byDistance) || (sortRaw === "available" ? b.freeDrivers - a.freeDrivers : 0) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
       });
     return res.json({ success: true, companies: rows });
   } catch (e) {
@@ -541,7 +539,7 @@ router.get("/tow/companies/:id", async (req, res) => {
         },
       },
     });
-    if (!c || c.trucks.length === 0) return bad(res, 404, "Company not found.");
+    if (!c) return bad(res, 404, "Company not found.");
     // Available trucks first. No plate numbers: customers never see them.
     // a truck with an expired document is shown as not available (it cannot take new work)
     const usable = (t: (typeof c.trucks)[number]) => t.operationalStatus === "AVAILABLE" && expiredDocuments(t.files).length === 0;
@@ -567,7 +565,7 @@ router.get("/tow/companies/:id", async (req, res) => {
         availableTrucks: trucks.filter(usable).length,
         verified: true,
         driversCount,
-        freeDrivers: (await freeDriversNear(null, c.id)).length,
+        freeDrivers: await prisma.towDriver.count({ where: freeDriverWhere(c.id) }),
         rating: { avg: agg._avg.stars === null ? null : Math.round(agg._avg.stars * 10) / 10, count: agg._count._all },
         reviews, // no reviewer names
       },

@@ -1,3 +1,5 @@
+import { isTowCompanyAvailable } from "../../../features/tow/truckAvailability";
+import { freeDriverCountLabel } from "../../../features/tow/countLabels";
 import { DriverCard } from "../../../features/tow/DriverCard";
 import { TowPublicProfile } from "../../../features/catalog/TowPublicProfile";
 import { Image } from "expo-image";
@@ -45,15 +47,15 @@ export default function CustomerTowCompany() {
           {co ? (
             <View style={[row, { gap: 6, flexWrap: "wrap" }]}>
               <StatusChip tone="success" icon="shield-checkmark" label={t("Verified by MOTEXA", "موثّقة من موتكسا")} />
-              <StatusChip tone={co.availableTrucks > 0 ? "success" : "neutral"} label={co.availableTrucks > 0 ? `${co.availableTrucks} ${co.availableTrucks === 1 ? t("truck free", "شاحنة متاحة") : t("trucks free", "شاحنات متاحة")}` : t("No free truck", "لا توجد شاحنة متاحة")} />
+              <StatusChip tone={isTowCompanyAvailable(co) ? "success" : "neutral"} label={isTowCompanyAvailable(co) ? freeDriverCountLabel(co.freeDrivers, isArabic) : t("Unavailable right now", "غير متاحة حاليًا")} />
             </View>
           ) : null}
         </GarageHero>
       }
       bottom={
         co ? (
-          <StickyActionBar note={co.availableTrucks === 0 ? t("No truck is available right now. Please try again later or choose another company.", "لا توجد شاحنة متاحة الآن. حاول لاحقًا أو اختر شركة أخرى.") : undefined}>
-            <GButton flex icon="car-outline" label={t("Request a tow", "اطلب سحبًا")} disabled={co.availableTrucks === 0} onPress={() => router.push({ pathname: "/customer/towrequest/new", params: { companyId: co.id } })} />
+          <StickyActionBar note={!isTowCompanyAvailable(co) ? t("Unavailable right now", "غير متاحة حاليًا") : undefined}>
+            <GButton flex icon="car-outline" label={t("Request a tow", "اطلب سحبًا")} disabled={!isTowCompanyAvailable(co)} onPress={() => router.push({ pathname: "/customer/towrequest/new", params: { companyId: co.id } })} />
           </StickyActionBar>
         ) : undefined
       }
@@ -91,7 +93,7 @@ export default function CustomerTowCompany() {
           ) : null}
 
 
-          {co.availableTrucks === 0 ? <View style={{ marginTop: 12 }}><Note>{t("Trucks become available again when a job ends. Pull down to refresh.", "تصبح الشاحنات متاحة مجددًا عند انتهاء مهمة. اسحب للأسفل للتحديث.")}</Note></View> : null}
+          {!isTowCompanyAvailable(co) ? <View style={{ marginTop: 12 }}><Note>{t("Pull down to refresh driver availability.", "اسحب للأسفل لتحديث توفر السائقين.")}</Note></View> : null}
         </View>
       )}
     </GaragePage>

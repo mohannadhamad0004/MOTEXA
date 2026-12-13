@@ -3,7 +3,7 @@
 // "+ Add '<text>' as a new <noun>": it asks only the extra fields it needs, creates the item and selects it. No separate Create buttons.
 import { useNavigation } from "expo-router";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, View } from "react-native";
+import { FlatList, Pressable, ScrollView, View } from "react-native";
 import { useL } from "../../core/hooks/useL";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
 import { Field, GButton, GIcon, GText, Note, SearchBar, Sheet, type GIconName } from "../garage";
@@ -49,7 +49,7 @@ export function SmartPicker({ label, value, options, suggested = [], onChange, p
     <View style={{ gap: 8 }}>
       {field}
       {open && wide ? <View style={{ borderRadius: gShape.small, borderWidth: 1, borderColor: g.line, backgroundColor: g.card, padding: 10, maxHeight: 420 }}>{list}</View> : null}
-      {!wide ? <Sheet visible={open} onClose={() => setOpen(false)} tall title={label} closeLabel={t("Close", "إغلاق")}>{open ? list : null}</Sheet> : null}
+      {!wide ? <Sheet visible={open} scrollable={false} onClose={() => setOpen(false)} tall title={label} closeLabel={t("Close", "إغلاق")}>{open ? list : null}</Sheet> : null}
     </View>
   );
 }
@@ -75,15 +75,10 @@ function PickList({ options, suggested, value, add, onPick, wide, isArabic }: { 
       {o.id === value ? <GIcon name="checkmark" size={18} color={g.accentText} /> : null}
     </Pressable>
   );
-  if (adding !== null && add) return <AddForm text={adding} add={add} onDone={onPick} onCancel={() => setAdding(null)} />;
+  if (adding !== null && add) return <ScrollView keyboardShouldPersistTaps="handled"><AddForm text={adding} add={add} onDone={onPick} onCancel={() => setAdding(null)} /></ScrollView>;
   const items = [...top.map(o => ({ o, sug: true })), ...rest.map(o => ({ o, sug: false }))];
-  return (
-    <View style={{ gap: 8, flexShrink: 1 }}>
-      <SearchBar value={q} onChangeText={setQ} placeholder={t("Search or type a new name", "ابحث أو اكتب اسمًا جديدًا")} />
-      <FlatList data={items} keyExtractor={x => x.o.id} renderItem={({ item }) => rowFor(item.o, item.sug)} keyboardShouldPersistTaps="handled"
-        style={{ maxHeight: wide ? 300 : undefined }} initialNumToRender={20}
-        ListEmptyComponent={!offerAdd ? <GText soft style={[gType.caption, align, { padding: 10 }]}>{t("Nothing matches.", "لا توجد نتائج مطابقة.")}</GText> : null}
-        ListFooterComponent={offerAdd ? (
+  const empty = !offerAdd ? <GText soft style={[gType.caption, align, { padding: 10 }]}>{t("Nothing matches.", "لا توجد نتائج مطابقة.")}</GText> : null;
+  const footer = offerAdd ? (
           <Pressable accessibilityRole="button" onPress={() => setAdding(q.trim())}
             style={({ pressed }) => [row, { minHeight: 48, alignItems: "center", gap: 10, paddingHorizontal: 10, marginTop: 4, borderRadius: gShape.small, borderWidth: 1, borderStyle: "dashed", borderColor: g.accent, backgroundColor: pressed ? g.tint : "transparent" }]}>
             <GIcon name="add" size={18} color={g.accentText} />
@@ -91,7 +86,15 @@ function PickList({ options, suggested, value, add, onPick, wide, isArabic }: { 
               {isArabic ? `إضافة «${q.trim()}» ك${add!.noun[1]}` : `Add “${q.trim()}” as a new ${add!.noun[0]}`}
             </GText>
           </Pressable>
-        ) : null} />
+        ) : null;
+  return (
+    <View style={{ gap: 8, flexShrink: 1 }}>
+      <SearchBar value={q} onChangeText={setQ} placeholder={t("Search or type a new name", "ابحث أو اكتب اسمًا جديدًا")} />
+      {wide ? <ScrollView style={{ maxHeight: 300 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+        {items.length ? items.map(({ o, sug }) => rowFor(o, sug)) : empty}
+        {footer}
+      </ScrollView> : <FlatList data={items} keyExtractor={x => x.o.id} renderItem={({ item }) => rowFor(item.o, item.sug)}
+        keyboardShouldPersistTaps="handled" initialNumToRender={20} ListEmptyComponent={empty} ListFooterComponent={footer} />}
     </View>
   );
 }

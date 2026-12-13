@@ -47,7 +47,7 @@ export async function endTrail(tx: Prisma.TransactionClient, requestId: string, 
 }
 export type DriverStatus = "FREE" | "BUSY" | "OFFLINE" | "NO_TRUCK" | "UNAPPROVED";
 
-const truckReady = { verificationStatus: "APPROVED" as const, operationalStatus: "AVAILABLE" as const, archivedAt: null, ...noExpiredDocument() };
+const truckReady = () => ({ verificationStatus: "APPROVED" as const, operationalStatus: "AVAILABLE" as const, archivedAt: null, ...noExpiredDocument() });
 const firstName = (full: string) => full.trim().split(/\s+/)[0] || full;
 
 /** FREE / BUSY / OFFLINE / NO_TRUCK (no truck that may take work), from what is stored. */
@@ -55,14 +55,16 @@ export async function driverStatus(db: Tx | typeof prisma, d: { id: string; offl
   if (d.approval !== "APPROVED") return "UNAPPROVED"; // licence not approved (or suspended): never FREE
   if (d.offline) return "OFFLINE";
   if (await db.towRequest.count({ where: { driverId: d.id, status: { in: [...WORKING] } } })) return "BUSY";
-  if (!d.truckId || !(await db.truck.count({ where: { id: d.truckId, ...truckReady } }))) return "NO_TRUCK";
+  if (!d.truckId || !(await db.truck.count({ where: { id: d.truckId, ...truckReady() } }))) return "NO_TRUCK";
   return "FREE";
 }
-export async function freeDrivers(db: Tx | typeof prisma, companyId: string) {
-  const all = await db.towDriver.findMany({ where: { companyId, company: openForBusiness, offline: false, user: { status: "ACTIVE" } }, include: { user: { select: { fullName: true } }, truck: true } });
-  const out: typeof all = [];
-  for (const d of all) if ((await driverStatus(db, d)) === "FREE") out.push(d);
-  return out;
+export const freeDriverWhere = (companyId?: string): Prisma.TowDriverWhereInput => ({
+  companyId, company: openForBusiness, user: { status: "ACTIVE" }, approval: "APPROVED", offline: false,
+  truck: truckReady(), jobs: { none: { status: { in: [...WORKING] } } },
+});
+
+export function freeDrivers(db: Tx | typeof prisma, companyId: string) {
+  return db.towDriver.findMany({ where: freeDriverWhere(companyId), include: { user: { select: { fullName: true } }, truck: true } });
 }
 
 async function ownerOf(companyId: string) {
@@ -402,7 +404,7 @@ export async function driverAccept(userId: string, requestId: string) {
     if (!await tx.towCompanyProfile.findFirst({ where: { id: d.companyId, ...openForBusiness }, select: { id: true } })) {
       throw new DispatchError(409, SUSPENDED_PROVIDER);
     }
-    const claimed = await tx.truck.updateMany({ where: { id: d.truckId!, companyId: d.companyId, ...truckReady }, data: { operationalStatus: "BUSY" } });
+    const claimed = await tx.truck.updateMany({ where: { id: d.truckId!, companyId: d.companyId, ...truckReady() }, data: { operationalStatus: "BUSY" } });
     if (!claimed.count) throw new DispatchError(409, "Your truck can't take work right now (not available, not approved or a document expired).");
     const t = await tx.truck.findUniqueOrThrow({ where: { id: d.truckId! } });
     const now = new Date();

@@ -7,7 +7,7 @@ import { gShape, gType, useGarageTheme } from "../../theme/garage";
 import { IconButton, Tap } from "./primitives";
 import { GIcon, GText } from "./text";
 
-export function Sheet({ visible, onClose, title, children, footer, tall, closeLabel = "Close" }: { visible: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; tall?: boolean; closeLabel?: string }) {
+export function Sheet({ visible, onClose, title, children, footer, tall, scrollable = true, closeLabel = "Close" }: { visible: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; tall?: boolean; scrollable?: boolean; closeLabel?: string }) {
   const { g, row, align } = useGarageTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -24,9 +24,9 @@ export function Sheet({ visible, onClose, title, children, footer, tall, closeLa
             <GText accessibilityRole="header" style={[gType.title, align, { flex: 1 }]}>{title}</GText>
             <IconButton icon="close" label={closeLabel} onPress={onClose} />
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16 }}>
+          {scrollable ? <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16 }}>
             {children}
-          </ScrollView>
+          </ScrollView> : <View style={{ flexShrink: 1, paddingHorizontal: 20, paddingBottom: 16 }}>{children}</View>}
           {footer ? <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, borderTopWidth: 1, borderTopColor: g.line, backgroundColor: g.card }}>{footer}</View> : null}
         </View>
       </View>

@@ -12,3 +12,8 @@ export function isTruckEligibleForNewWork(truck: TruckEligibility) {
 export function isTruckAvailableForNewWork(truck: TruckAvailability) {
   return truck.operational === "AVAILABLE" && !truck.hasActiveJob && isTruckEligibleForNewWork(truck);
 }
+
+/** Customer dispatch depends on a free driver with an eligible truck. */
+export function isTowCompanyAvailable(company?: { freeDrivers: number } | null) {
+  return (company?.freeDrivers ?? 0) > 0;
+}

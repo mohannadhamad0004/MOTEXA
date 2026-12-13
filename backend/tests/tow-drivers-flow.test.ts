@@ -70,6 +70,18 @@ after(async () => {
 const T = (name: string, fn: () => Promise<void>) => test(name, async (t) => { if (!up) return t.skip("isolated test API unavailable"); await fn(); });
 const driverBody = (over: any = {}) => ({ fullName: "Sami Khalil Driver", email: `${tag}.drv@motexa.test`, phone: "0599222333", licenceNumber: "LIC-4455", licencePhoto: { dataBase64: b64(jpeg), name: "l.jpg" }, photo: { dataBase64: b64(webp), name: "p.webp" }, truckId: undefined as any, ...over });
 
+T("a company with a ready truck and no eligible driver stays listed but cannot receive a new request", async () => {
+  const path = "/catalog/tow/companies";
+  const list = (await call("cust", "GET", path)).json.companies;
+  const company = list.find((c: { id: string }) => c.id === companyId);
+  assert.equal(company.availableTrucks, 1);
+  assert.equal(company.freeDrivers, 0);
+  assert.equal((await call("cust", "GET", path + "/" + companyId)).json.company.freeDrivers, 0);
+  const available = (await call("cust", "GET", path + "?availableOnly=1")).json.companies;
+  assert.ok(!available.some((c: { id: string }) => c.id === companyId));
+  assert.equal((await call("cust", "POST", "/requests/tow", { ...reqBody(), mode: "COMPANY", companyId })).status, 409);
+});
+
 T("the old failure: a 300 KB body is refused by the 16 kb JSON limit that still guards small routes", async () => {
   const r = await call("owner", "POST", "/driver/jobs/x/decline", { reason: "x".repeat(300_000) });
   assert.equal(r.status, 413); // this is what adding a driver with a photo used to hit on /tow/me/drivers
@@ -159,6 +171,7 @@ T("the customer sees the driver card with rating and company and without private
   assert.ok(!json.includes("0599222333") && !json.includes(`${tag}.drv@`) && !json.includes("LIC-4455") && !json.includes(`${tag}-99`));
   const comp = (await call("cust", "GET", "/catalog/tow/companies")).json.companies.find((c: any) => c.id === companyId);
   assert.equal(comp.freeDrivers, 1);
+  assert.ok((await call("cust", "GET", "/catalog/tow/companies?availableOnly=1")).json.companies.some((c: { id: string }) => c.id === companyId));
   assert.equal(comp.verified, true);
   assert.deepEqual(comp.rating, { avg: null, count: 0 });
 });

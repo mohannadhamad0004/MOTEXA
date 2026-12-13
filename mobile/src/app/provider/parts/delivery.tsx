@@ -31,7 +31,7 @@ function DeliveryForm({ initial }: { initial: DeliverySettings }) {
           <Field label={t("Where you deliver", "أين توصل")} value={f.area} onChangeText={(v) => setF({ ...f, area: v })} maxLength={300} multiline />
         </View>
       ) : null}
-      <Note>{t("Payment is cash only: on delivery, or at the shop for pickup.", "الدفع نقدًا فقط: عند التوصيل، أو في المتجر عند الاستلام.")}</Note>
+      <Note>{t("Customers can pay cash at pickup or delivery. When online card payment is enabled, they can pay a positive total by card at checkout. For delivery, set a delivery fee first.", "يمكن للزبائن الدفع نقدًا عند الاستلام من المتجر أو عند التوصيل. عند تفعيل الدفع بالبطاقة، يمكنهم دفع أي إجمالي أكبر من صفر عند إتمام الطلب. حدّد رسوم التوصيل أولًا لطلبات التوصيل.")}</Note>
       {msg ? <Note tone={msg.ok ? "success" : "danger"}>{msg.text}</Note> : null}
       {guard.sheet}
     </Page>

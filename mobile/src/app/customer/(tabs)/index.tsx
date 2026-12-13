@@ -1,3 +1,4 @@
+import { freeDriverCountLabel } from "../../../features/tow/countLabels";
 import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
@@ -75,7 +76,7 @@ function ShopTile({ s }: { s: CatalogShopRow }) {
 
 export default function CustomerHome() {
   const user = useSessionUser();
-  const { t } = useL();
+  const { t, isArabic } = useL();
   const { g, row, align } = useGarageTheme();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -98,7 +99,7 @@ export default function CustomerHome() {
   const firstName = user.fullName.trim().split(/\s+/)[0] || user.fullName;
 
   // real counts only; a subline is left out until its number is known
-  const trucksFree = tow.data ? tow.data.reduce((n, c) => n + c.availableTrucks, 0) : null;
+  const driversFree = tow.data ? tow.data.reduce((n, c) => n + c.freeDrivers, 0) : null;
   const fitCount = car && fit.data ? fit.data.total : null;
   const partCount = recent.data ? recent.data.total : null;
   const shopList = (shops.data ?? []).filter((s) => s.productCount > 0);
@@ -141,7 +142,7 @@ export default function CustomerHome() {
             photo="service.tow"
             primary
             title={t("Tow", "سحب")}
-            sub={trucksFree !== null ? t(`${trucksFree} ${trucksFree === 1 ? "truck" : "trucks"} free`, `${trucksFree} شاحنات متاحة`) : undefined}
+            sub={driversFree !== null ? freeDriverCountLabel(driversFree, isArabic) : undefined}
             onPress={() => router.navigate("/customer/tow")}
           />
           <ServiceCard

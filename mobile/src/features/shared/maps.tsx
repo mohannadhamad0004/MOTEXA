@@ -18,7 +18,7 @@ export type Pin = { id: string; name: string; lat: number; lng: number; free: bo
 type Kind = "free" | "busy" | "selected" | "pin" | "a" | "b" | "tow" | "hq" | "shop" | "car";
 type MapData = {
   mode: "companies" | "pin" | "trip" | "service";
-  pins: { id: string; name: string; lat: number; lng: number; kind: Kind; dim?: boolean; color?: string }[];
+  pins: { id: string; name: string; lat: number; lng: number; kind: Kind; dim?: boolean; unavailableLabel?: string; color?: string }[];
   me: Point | null;
   meFresh?: boolean;
   // service mode (the full-screen Tow / Parts map pages)
@@ -143,8 +143,11 @@ function service(d){
     var cls="",delay=null;
     if(!seen[p.id]){seen[p.id]=1;cls+=" pin-in";delay=order++*35;}
     if(an.hl&&an.hl.id===p.id){cls+=" hl";if(an.hl.key!==lastHlKey){cls+=" go";hlUsed=true;}}
-    var m=L.marker([p.lat,p.lng],{icon:svcIcon(p,p.id===d.selectedId,d.theme,cls,delay),title:p.name,keyboard:false,interactive:!d.mini,zIndexOffset:(p.id===d.selectedId||(an.hl&&an.hl.id===p.id))?1000:0});
-    m.on("click",function(){post({type:"select",id:p.id});});
+    var m=L.marker([p.lat,p.lng],{icon:svcIcon(p,p.id===d.selectedId,d.theme,cls,delay),title:p.name,keyboard:false,interactive:!d.mini&&!p.unavailableLabel,zIndexOffset:(p.id===d.selectedId||(an.hl&&an.hl.id===p.id))?1000:0});
+    if(p.unavailableLabel){
+      var label=document.createElement("span");label.textContent=p.unavailableLabel;
+      m.bindTooltip(label,{permanent:true,direction:"bottom",interactive:false});
+    }else m.on("click",function(){post({type:"select",id:p.id});});
     m.addTo(layer);
   });
   if(hlUsed)lastHlKey=an.hl.key;
@@ -427,7 +430,7 @@ export function TripMap({ pickup, dropoff, height = 200, bare, bottomInset }: { 
   return <LeafletMap height={height} data={data} bare={bare} bottomInset={bottomInset} />;
 }
 
-export type ServicePin = { id: string; name: string; lat: number; lng: number; kind: "tow" | "hq" | "shop" | "car"; dim: boolean; /** pin colour (default: the accent) */ color?: string };
+export type ServicePin = { id: string; name: string; lat: number; lng: number; kind: "tow" | "hq" | "shop" | "car"; dim: boolean; unavailableLabel?: string; /** pin colour (default: the accent) */ color?: string };
 
 /**
  * The full-screen Tow / Parts map: provider pins (a truck or shop glyph, greyed when unavailable), the selected
@@ -488,7 +491,7 @@ export function ServiceMap({
   const data = useMemo<MapData>(
     () => ({
       mode: "service",
-      pins: (JSON.parse(pinsKey) as ServicePin[]).map((p) => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, kind: p.kind, dim: p.dim, color: p.color })),
+      pins: (JSON.parse(pinsKey) as ServicePin[]).map((p) => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, kind: p.kind, dim: p.dim, unavailableLabel: p.unavailableLabel, color: p.color })),
       me,
       meFresh,
       selectedId,

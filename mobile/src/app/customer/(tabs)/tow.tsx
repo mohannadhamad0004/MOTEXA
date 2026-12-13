@@ -1,3 +1,4 @@
+import { isTowCompanyAvailable } from "../../../features/tow/truckAvailability";
 import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
@@ -27,7 +28,7 @@ function CompanyCard({ x }: { x: TowCompanyRow }) {
   const { g, row, align } = useGarageTheme();
   const { t, isArabic } = useL();
   const { type } = useTruckLabels();
-  const free = x.availableTrucks > 0;
+  const free = isTowCompanyAvailable(x);
   return (
     <Card>
       <View style={[row, { alignItems: "flex-start", gap: 10 }]}>
@@ -50,15 +51,14 @@ function CompanyCard({ x }: { x: TowCompanyRow }) {
             <StatusChip
               tone={free ? "success" : "neutral"}
               icon={free ? "checkmark-circle" : "time-outline"}
-              label={free ? `${x.availableTrucks} ${x.availableTrucks === 1 ? t("truck free", "شاحنة متاحة") : t("trucks free", "شاحنات متاحة")}` : t("No free truck", "لا توجد شاحنة متاحة")}
+              label={free ? freeDriverCountLabel(x.freeDrivers, isArabic) : t("Unavailable right now", "غير متاحة حاليًا")}
             />
-            {x.freeDrivers !== undefined ? <GText soft style={[gType.caption, align, { marginTop: 4 }]}>{freeDriverCountLabel(x.freeDrivers, isArabic)}</GText> : null}
           </View>
         </View>
       </View>
       <View style={[row, { gap: 10, marginTop: 14 }]}>
-        <GButton flex variant="secondary" label={t("View", "عرض")} onPress={() => router.push(`/customer/tow/${x.id}`)} />
-        {free ? <GButton flex icon="car-outline" label={t("Request", "اطلب")} onPress={() => router.push({ pathname: "/customer/towrequest/new", params: { companyId: x.id } })} /> : null}
+        <GButton flex variant="secondary" disabled={!free} label={t("View", "عرض")} onPress={() => router.push(`/customer/tow/${x.id}`)} />
+        <GButton disabled={!free} flex icon="car-outline" label={t("Request", "اطلب")} onPress={() => router.push({ pathname: "/customer/towrequest/new", params: { companyId: x.id } })} />
       </View>
     </Card>
   );
@@ -146,25 +146,25 @@ export default function CustomerTow() {
 
   // ---- hero: REAL numbers only ----
   const cityEn = cityToEnglish(city);
-  const freeTrucks = items.reduce((n, x) => n + x.availableTrucks, 0);
-  const nearestFree = me ? items.filter((x) => x.availableTrucks > 0 && x.distanceKm != null).sort((x, y) => (x.distanceKm ?? 0) - (y.distanceKm ?? 0))[0] : undefined;
+  const driverCount = items.reduce((n, x) => n + x.freeDrivers, 0);
+  const nearestFree = me ? items.filter((x) => isTowCompanyAvailable(x) && x.distanceKm != null).sort((x, y) => (x.distanceKm ?? 0) - (y.distanceKm ?? 0))[0] : undefined;
   const line =
     loading && !items.length
       ? t("Looking for trucks…", "جارٍ البحث عن شاحنات…")
       : !items.length
         ? t("No tow companies found", "لا توجد شركات سحب")
-        : freeTrucks === 0
-          ? t("No free truck right now", "لا توجد شاحنة متاحة الآن")
+        : driverCount === 0
+          ? t("No free driver right now", "لا يوجد سائق متاح حاليًا")
           : !me
             ? t("Turn on location to find the nearest", "شغّل الموقع لإيجاد الأقرب")
             : [
-                `${freeTrucks} ${freeTrucks === 1 ? t("truck free", "شاحنة متاحة") : t("trucks free", "شاحنات متاحة")}`,
+                freeDriverCountLabel(driverCount, isArabic),
                 nearestFree?.distanceKm != null ? `${t("nearest", "الأقرب")} ${kmShort(nearestFree.distanceKm, isArabic)}` : null,
               ]
                 .filter(Boolean)
                 .join(" · ");
 
-  const sortLabel: Record<Sort, string> = { nearest: t("Nearest", "الأقرب"), available: t("Most trucks", "الأكثر شاحنات"), name: t("Name", "الاسم") };
+  const sortLabel: Record<Sort, string> = { nearest: t("Nearest", "الأقرب"), available: t("Most free drivers", "الأكثر سائقين متاحين"), name: t("Name", "الاسم") };
   const cityPillLabel = me ? t("Near me", "بالقرب مني") : cityEn ? cityLabel(cityEn, isArabic) : t("City", "المدينة");
 
   return (

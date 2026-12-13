@@ -1,3 +1,4 @@
+import { isTowCompanyAvailable } from "../../../features/tow/truckAvailability";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -46,6 +47,7 @@ export default function NewTowRequest() {
   };
   const send = async () => {
     setStepErr(null);
+    if (unavailable) return;
     const r = await form.submit();
     if (!r) return;
     if (r.existing) router.replace({ pathname: "/customer/towrequest/[id]", params: { id: r.id } });
@@ -60,13 +62,13 @@ export default function NewTowRequest() {
   const back = () => (step > 0 && !sent ? setStep(step - 1) : router.canGoBack() ? router.back() : router.navigate("/customer/tow"));
 
   const co = state.data?.company;
-  const noTruck = !!co && co.availableTrucks === 0;
+  const unavailable = !!co && !isTowCompanyAvailable(co);
   const ready = nearest || !!co;
   return (
     <GaragePage
       hero={<GarageHero variant="detail" onBack={back} title={t("Request a tow", "اطلب سحبًا")} line={co ? `${co.name} · ${cityLabel(co.city, isArabic)}` : nearest ? t("Nearest available driver", "أقرب سائق متاح") : undefined} />}
       bottom={
-        ready && !noTruck && !sent ? (
+        ready && !unavailable && !sent ? (
           <StickyActionBar>
             {step > 0 ? <GButton variant="secondary" label={t("Back", "رجوع")} onPress={back} /> : null}
             {step < 2 ? <GButton flex icon="arrow-forward" label={t("Next", "التالي")} onPress={next} /> : <GButton flex icon="send" label={t("Send request", "إرسال الطلب")} busy={form.busy} onPress={send} />}
@@ -86,8 +88,8 @@ export default function NewTowRequest() {
         <ErrorState text={state.error} onRetry={state.reload} retryLabel={t("Retry", "إعادة المحاولة")} />
       ) : !ready ? (
         <SkeletonBlock height={220} radius={gShape.card} />
-      ) : noTruck ? (
-        <Note tone="danger" icon="alert-circle-outline">{t(`${co.name} has no available truck right now. Please try another company or come back later.`, `لا توجد شاحنة متاحة لدى ${co.name} حاليًا. جرّب شركة أخرى أو عد لاحقًا.`)}</Note>
+      ) : unavailable ? (
+        <Note tone="danger" icon="alert-circle-outline">{t("Unavailable right now", "غير متاحة حاليًا")}</Note>
       ) : (
         <View>
           <StepperHeader steps={steps} index={step} label={(i, n) => t(`Step ${i} of ${n}`, `الخطوة ${i} من ${n}`)} />

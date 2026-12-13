@@ -81,7 +81,7 @@ function TopBar({ back, title, extra }: { back: boolean; title: string; extra?: 
  * The frame. Scroll mode (default): title block + children in a ScrollView with pull-to-refresh. `list`: the children bring their own
  * virtualized list and render the title block themselves (ManagePage). `hero`: a dashboard; the hero replaces top bar and title.
  */
-export function Page({ title, line, actions, back = true, children, footer, onRefresh, refreshing, list = false, maxWidth = 760, hero, tabBar = false, trail, scrollRef }: {
+export function Page({ title, line, actions, back = true, children, footer, onRefresh, refreshing, list = false, maxWidth = 760, hero, tabBar = false, trail, scrollRef, scrollContentRef }: {
   title: string; line?: string; actions?: ItemAction[];
   /** false on tab roots */
   back?: boolean;
@@ -97,6 +97,7 @@ export function Page({ title, line, actions, back = true, children, footer, onRe
   trail?: Crumb[];
   /** the page's ScrollView (scroll mode), for pages that jump to a field */
   scrollRef?: RefObject<ScrollView | null>;
+  scrollContentRef?: RefObject<View>;
 }) {
   const { g, dark } = useGarageTheme();
   const area = useContext(AreaContext);
@@ -116,7 +117,7 @@ export function Page({ title, line, actions, back = true, children, footer, onRe
           <View style={{ flex: 1, paddingTop: 8 }}>{children}</View>
         </View>
       ) : (
-        <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+        <ScrollView ref={scrollRef} innerViewRef={scrollContentRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
           refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined}
           contentContainerStyle={{ width: "100%", maxWidth, alignSelf: "center", flexGrow: 1, paddingBottom: pad }}>
           {top}

@@ -2,7 +2,7 @@
 // Private provider contact information and truck plates stay out of these cards.
 import { prisma } from "../prisma.js";
 import { haversineKm, round3, cityCentre } from "../geo.js";
-import { driverStatus } from "./tow-dispatch.js";
+import { freeDriverWhere } from "./tow-dispatch.js";
 import type { Prisma } from "../generated/prisma/client.js";
 
 /** "Ahmad K." */
@@ -58,12 +58,10 @@ export function restingPoint(d: { truck: { baseLat: number | null; baseLng: numb
 }
 
 async function rankFreeDrivers(db: Prisma.TransactionClient, from: { lat: number; lng: number } | null, companyId?: string) {
-  const all = await db.towDriver.findMany({
-    where: { approval: "APPROVED", offline: false, user: { status: "ACTIVE" }, company: { verificationStatus: "APPROVED", suspendedAt: null, ...(companyId ? { id: companyId } : {}) } },
+  const free = await db.towDriver.findMany({
+    where: freeDriverWhere(companyId),
     include: { truck: { select: { baseLat: true, baseLng: true } }, company: { select: { baseLat: true, baseLng: true, city: true } } },
   });
-  const free: typeof all = [];
-  for (const d of all) if ((await driverStatus(db, d)) === "FREE") free.push(d);
   return free
     .map((d) => {
       const p = restingPoint(d);
