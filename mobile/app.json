@@ -41,6 +41,16 @@
         }
       ],
       "expo-secure-store",
+      ["expo-audio", {
+        "microphonePermission": "MOTEXA uses your microphone to record a voice message when you press the record button."
+      }],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "MOTEXA uses the microphone when you ask to dictate a message.",
+          "speechRecognitionPermission": "MOTEXA uses speech recognition to turn your dictation into an editable message."
+        }
+      ],
       "expo-sharing",
       "expo-video",
       "expo-asset",
@@ -73,3 +83,4 @@
     }
   }
 }
+

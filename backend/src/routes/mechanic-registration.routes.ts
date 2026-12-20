@@ -7,7 +7,7 @@ import {
 import argon2 from "argon2";
 import { prisma } from "../prisma.js";
 import { fail, MechanicError, text } from "../services/mechanic-policy.js";
-import { academicRegistrationId } from "../services/mechanic-academic-verification.js";
+import { academicRegistrationId, academicQueueEnabled, isAcademicQueueSignup, sharedAcademicDemoUserIds } from "../services/mechanic-academic-verification.js";
 
 // Independent self-registration. Administrator invitation/email services are not used here.
 const attempts = new Map<string, { start: number; count: number }>();
@@ -30,6 +30,7 @@ function limit(req: Request, res: Response, next: NextFunction) {
 }
 export function createMechanicRegistrationRouter() {
   const router = Router();
+  router.get("/academic-mode", (_req,res)=>{res.json({success:true,enabled:academicQueueEnabled()&&!sharedAcademicDemoUserIds()});});
   router.use(limit);
   router.post("/register", async (req, res) => {
     const b = req.body ?? {},
@@ -59,7 +60,10 @@ export function createMechanicRegistrationRouter() {
     if (b.role && b.role !== "MECHANIC")
       fail(400, "This registration is for mechanics only.");
     const passwordHash = await argon2.hash(password);
-    const academicId = await academicRegistrationId(email);
+    const academicSignup=isAcademicQueueSignup(email);
+    const academicId=academicSignup?text(b.academicTestId,7).toUpperCase():await academicRegistrationId(email);
+    if(academicSignup&&!/^AX-[0-9]{4}$/.test(academicId??""))
+      fail(400,"Enter the synthetic registration ID in AX-0000 format.");
     try {
       const user = await prisma.user.create({
         data: {

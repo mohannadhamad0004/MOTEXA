@@ -51,45 +51,25 @@ router.post("/", async (req, res) => {
       });
     }
 
-    const existingUser = await prisma.user.findUnique({
-      where: { email: normalizedEmail },
-    });
-
-    if (existingUser) {
-      return res.status(409).json({
-        success: false,
-        message: "An account with this email already exists.",
-      });
-    }
-
-    const existingInvitation = await prisma.adminInvitation.findFirst({
-      where: {
-        email: normalizedEmail,
-        status: "PENDING",
-        expiresAt: { gt: new Date() },
-      },
-    });
-
-    if (existingInvitation) {
-      return res.status(409).json({
-        success: false,
-        message: "An active invitation already exists.",
-      });
-    }
-
     const activationBaseUrl=process.env.ADMIN_ACTIVATION_URL;
-    if(!activationBaseUrl)return res.status(500).json({success:false,message:"Admin activation URL is not configured."});
     const token = randomBytes(32).toString("hex");
-
     const tokenHash = createHash("sha256").update(token).digest("hex");
 
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
-    const invitation=await prisma.$transaction(async tx=>{
+    const result=await prisma.$transaction(async tx=>{
+      // The first invitation for an address has no existing recipient row to lock.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'admin-invitation:' + normalizedEmail}, 0))`;
+      if(await tx.user.findUnique({where:{email:normalizedEmail},select:{id:true}}))
+        return {message:"An account with this email already exists.",status:409} as const;
+      if(await tx.adminInvitation.findFirst({where:{email:normalizedEmail,status:"PENDING",expiresAt:{gt:new Date()}},select:{id:true}}))
+        return {message:"An active invitation already exists.",status:409} as const;
+      if(!activationBaseUrl)return {message:"Admin activation URL is not configured.",status:500} as const;
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
       const created=await tx.adminInvitation.create({data:{email:normalizedEmail,fullName:fullName.trim(),tokenHash,expiresAt,permission,invitedById:res.locals.authUser.id}});
       await tx.auditLog.create({data:{actorId:res.locals.authUser.id,action:"ADMIN_INVITATION_CREATED",targetId:created.id,details:{fullName:created.fullName,permission:created.permission}}});
-      return created;
+      return {invitation:created,status:201} as const;
     });
+    if (result.status!==201) return res.status(result.status).json({success:false,message:result.message});
+    const {invitation}=result;
 
     const activationLink = `${activationBaseUrl}?token=${encodeURIComponent(token)}`;
 
@@ -112,7 +92,7 @@ router.post("/", async (req, res) => {
       console.error("Invitation email error:", emailError);
 
       await prisma.$transaction(async tx=>{
-        await tx.adminInvitation.delete({where:{id:invitation.id}});
+        await tx.adminInvitation.deleteMany({where:{id:invitation.id,status:"PENDING"}});
         await tx.auditLog.create({data:{actorId:res.locals.authUser.id,action:"ADMIN_INVITATION_DELIVERY_FAILED",targetId:invitation.id,details:{fullName:invitation.fullName,permission:invitation.permission}}});
       });
 

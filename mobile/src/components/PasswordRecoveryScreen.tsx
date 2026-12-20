@@ -1,3 +1,4 @@
+import {getApiOrigin} from './api-origin';
 import { useFonts } from 'expo-font';
 import BrandHeader from './BrandHeader';
 import Pressable from "./MotionPressable";
@@ -31,7 +32,7 @@ import { EditorialTitle } from "./PremiumUI";
 import { ManagementBanner } from "./ManagementBanner";
 
 type Step = "email" | "code" | "password" | "complete";
-const API = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
+const API = getApiOrigin();
 function RecoveryAction({label,onPress,loading,ar,row}:{
   label:string;onPress:()=>void;loading:boolean;ar:boolean;row:'row'|'row-reverse';
 }) { return (

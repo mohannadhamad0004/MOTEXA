@@ -1,9 +1,11 @@
+import type {DecisionTrace} from './diagnostic-explanation.js';
 import type {AssistantAnswer,VehicleNeed} from './automotive-assistant.js';
 import type {CitedCause, ReportedCode, ServiceHistoryEntry} from './knowledge-retrieval.js';
 
 export type DiagnosticLanguage = 'en' | 'ar';
 export type Urgency = 'UNKNOWN' | 'CAUTION' | 'STOP_DRIVING' | 'EMERGENCY';
-export type VehicleSnapshot = {make: string; model: string; year: number; fuel: string; engine?: string};
+export type VehicleSnapshot = {make: string; model: string; year: number; fuel: string; engine?: string;
+  engineType?: string|null; transmission?: string|null; drivetrain?: string|null; mileageKm?: number|null};
 export type PossibleCause = {cause: string; rationale: string};
 export type SafetyFinding = {
   level: Urgency;
@@ -37,14 +39,28 @@ export type DiagnosticResult = {
   followUpQuestions: string[];
   confirmedDiagnosis: null;
   answeredQuestion?: string;
+  decisionTrace?: DecisionTrace;
   assistant?: AssistantAnswer;
   vehicleNeeds?: VehicleNeed[];
   recommendations?: DiagnosticRecommendation[];
+  serviceDecision?: ServiceDecision;
   knowledge?: {status: 'GROUNDED' | 'INSUFFICIENT_EVIDENCE'; ranking: 'OLLAMA' | 'LOCAL_RULES'; reportedCodes: ReportedCode[]; differential: CitedCause[]};
   maintenanceHistory?: {status: 'AVAILABLE' | 'UNAVAILABLE'; entries: ServiceHistoryEntry[]};
 };
 
-export type DiagnosticRecommendation = {mode:'WORKSHOP'|'ON_SITE'|'ONLINE'|'TOWING';
+export type ServiceMode='WORKSHOP'|'ON_SITE'|'ONLINE';
+export type ServiceDecision = {
+  primary: ServiceMode|'TOWING'|'PARTS'|'EMERGENCY'|'CLARIFY'|'INFORMATION';
+  reason: string;
+  availability: 'UNCHECKED'|'AVAILABLE'|'CHECK_COVERAGE'|'UNAVAILABLE'|'NOT_INTEGRATED'|'NOT_APPLICABLE';
+  specialties: string[];
+  systems: string[];
+  specialtyNote?: string;
+  question?: {id:'SAFE_LOCATION'|'PART_CONFIRMATION';text:string};
+  next: {mode:ServiceMode|'TOWING';condition:string}[];
+};
+
+export type DiagnosticRecommendation = {mode:ServiceMode|'TOWING';
   action:'OPEN_SERVICE'|'CONTACT_ROADSIDE_ASSISTANCE'; reason:string; specialties?:string[]};
 
 export interface DiagnosticVehicleHistory {

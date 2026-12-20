@@ -19,6 +19,7 @@ test('both roles complete a persisted mobile repair and enforce ownership, eligi
  app.use('/requests',legacyRoutes);
  app.use('/workflow',workflowRoutes);
  app.use('/customer',customerRoutes);
+ app.use('/mechanics',(await import('../dist/routes/mechanics.routes.js')).default);
  let server,base;
  const ids=[];
  async function start(){
@@ -204,8 +205,30 @@ test('both roles complete a persisted mobile repair and enforce ownership, eligi
   current=await rebook();
   current=await step(mechanic,current,'ACCEPT','ACCEPTED');
   current=await step(mechanic,current,'DEPART','EN_ROUTE');
+  const suspendedToken=(await track(mechanic,current,'resume')).body.token;
+  assert.equal((await track(mechanic,current,'position',{...location,token:suspendedToken,capturedAt:Date.now()})).status,200);
+  const reviewer=await user('SUPER_ADMIN');
+  const {submissionVersion}=await prisma.mechanicProfile.findUniqueOrThrow({where:{userId:mechanic.id}});
+  const decide=action=>api(reviewer,'/mechanics/admin/'+mechanic.id+'/decision','POST',{
+   action,submissionVersion,notes:'Synthetic tracking review',
+  });
+  try {
+   assert.equal((await decide('SUSPEND')).status,200);
+   const suspended=await prisma.mobileService.findUniqueOrThrow({where:{requestId:current.id}});
+   assert.equal(suspended.positionAt,null);
+   assert.equal(suspended.travelToken,null);
+   assert.equal((await details(customer,current.id)).body.request.position,null);
+   assert.equal((await track(mechanic,current,'position',{...location,token:suspendedToken,capturedAt:Date.now()})).status,403);
+   assert.equal((await track(mechanic,current,'resume',{})).status,403);
+  } finally {
+   assert.equal((await decide('REACTIVATE')).status,200);
+  }
   const cancellingToken=(await track(mechanic,current,'resume')).body.token;
   await step(customer,current,'CANCEL','CANCELLED');
+  const cancelled=await prisma.mobileService.findUniqueOrThrow({where:{requestId:current.id}});
+  assert.equal(cancelled.travelToken,null);
+  assert.equal(cancelled.positionAt,null);
+  assert.equal((await details(customer,current.id)).body.request.position,null);
   assert.equal((await track(mechanic,current,'position',{...location,token:cancellingToken,capturedAt:Date.now()})).status,409);
   current=await rebook();
   for(const [who,name,stage,data] of [

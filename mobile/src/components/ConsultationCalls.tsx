@@ -1,5 +1,8 @@
-import {useEffect,useRef,useState} from 'react';
-import {AppState,View} from 'react-native';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {LinearGradient} from 'expo-linear-gradient';
+import {AppState,ScrollView,View} from 'react-native';
+import {ConsultationAction} from './ConsultationAction';
+import {ConsultationRingtone} from './ConsultationRingtone';
 import {Text} from './MotexaVisual';
 import {MechanicButton,MechanicNote,useMechanicTheme} from './MechanicUI';
 import {OwnerButton} from './OwnerControls';
@@ -19,10 +22,10 @@ const callStates:Record<string,[string,string]>={
 type Signal={id:number;type:string;payload:unknown};
 type Page={calls:Call[];next:string|null};
 
-export function ConsultationCalls({id,self,writable,onLive}:{
- id:string;self:string;writable:boolean;onLive:(live:boolean)=>void;
+export function ConsultationCalls({id,self,writable,onLive,compact=false,identity}:{
+ id:string;self:string;writable:boolean;onLive:(live:boolean)=>void;compact?:boolean;identity?:ReactNode;
 }){
- const {t,ar,align,muted,border,soft,row}=useMechanicTheme();
+ const {t,ar,align,muted,border,soft,row,surface}=useMechanicTheme();
  const path=consultation(id)+'/calls';
  const [page,setPage]=useState<Page>({calls:[],next:null});
  const [earlier,setEarlier]=useState<Page>({calls:[],next:null});
@@ -94,15 +97,16 @@ export function ConsultationCalls({id,self,writable,onLive}:{
  const latestIds=new Set(page.calls.map(call=>call.id));
  const logs=[...page.calls,...earlier.calls.filter(call=>!latestIds.has(call.id))];
  const mode=(call:Call)=>call.kind==='VIDEO'?t('Video call','مكالمة فيديو'):t('Audio call','مكالمة صوتية');
- return <ServiceJourneyPanel highlighted={!!live} padding={12}>
+ const callDetails=<>
   <ServiceJourneyHeading icon="call-outline" title={t('Consultation calls','مكالمات الاستشارة')}/>
-  {writable&&!live&&<View style={{flexDirection:row,flexWrap:'wrap',gap:7}}>
+  {!compact&&writable&&!live&&<View style={{flexDirection:row,flexWrap:'wrap',gap:7}}>
     <View style={{flexGrow:1,flexBasis:115}}><OwnerButton compact secondary busy={busy}
      label={t('Audio call','مكالمة صوتية')} onPress={()=>void perform('AUDIO')}/></View>
     <View style={{flexGrow:1,flexBasis:115}}><OwnerButton compact tone="copper" disabled={busy}
      label={t('Video call','مكالمة فيديو')} onPress={()=>void perform('VIDEO')}/></View>
   </View>}
   {writable&&live?.status==='RINGING'&&<>
+    <ConsultationRingtone key={live.id} incoming={live.callerId!==self}/>
     <View style={{backgroundColor:soft,borderRadius:14,padding:10,borderWidth:1,borderColor:border}}>
       <Text accessibilityLiveRegion="polite" style={{textAlign:align,color:muted,fontWeight:'600',lineHeight:22}}>
         {live.callerId===self?t('Ringing the other participant…','جارٍ الاتصال بالطرف الآخر…'):t('Incoming ','مكالمة واردة · ')+mode(live)}
@@ -120,7 +124,7 @@ export function ConsultationCalls({id,self,writable,onLive}:{
       :<MechanicButton busy={busy} label={t('Rejoin call','انضم مجددًا للمكالمة')} onPress={()=>void perform(undefined,'JOIN')}/>}
     <MechanicButton secondary disabled={busy} label={t('End call','أنه المكالمة')} onPress={()=>void perform(undefined,'END')}/>
   </>}
-  <MechanicButton secondary label={history?t('Hide call history','أخفِ سجل المكالمات'):t('Call history','سجل المكالمات')} onPress={()=>setHistory(value=>!value)}/>
+  {!compact&&<MechanicButton secondary label={history?t('Hide call history','أخفِ سجل المكالمات'):t('Call history','سجل المكالمات')} onPress={()=>setHistory(value=>!value)}/>}
   {history&&<>
     {!logs.length&&<MechanicNote>{t('No calls yet.','لا توجد مكالمات بعد.')}</MechanicNote>}
     {logs.map(call=><View key={call.id} style={{gap:3,borderBottomWidth:1,borderColor:border,paddingBottom:8}}>
@@ -135,7 +139,25 @@ export function ConsultationCalls({id,self,writable,onLive}:{
     {!!next&&<MechanicButton secondary busy={busy} label={t('Load older calls','تحميل المكالمات الأقدم')} onPress={()=>void older()}/>}
   </>}
   {!!fault&&<MechanicNote error>{fault}</MechanicNote>}
- </ServiceJourneyPanel>;
+ </>;
+ if(!compact)return <ServiceJourneyPanel highlighted={!!live} padding={12}>{callDetails}</ServiceJourneyPanel>;
+ return <View style={{backgroundColor:surface,borderBottomWidth:1,borderColor:border}}>
+  <LinearGradient colors={['#201713','#3C291F']} start={{x:0,y:0}} end={{x:1,y:0.4}}
+    style={{direction:'ltr',flexDirection:row,alignItems:'center',gap:5,paddingHorizontal:10,paddingVertical:10}}>
+    {identity}
+    {writable&&!live&&<>
+      <ConsultationAction variant="header" icon="call-outline" label={t('Audio call','مكالمة صوتية')}
+        disabled={busy} onPress={()=>void perform('AUDIO')}/>
+      <ConsultationAction variant="header" icon="videocam-outline" label={t('Video call','مكالمة فيديو')}
+        disabled={busy} onPress={()=>void perform('VIDEO')}/>
+    </>}
+    <ConsultationAction variant="header" icon={history?'close-outline':'ellipsis-horizontal'}
+      label={history?t('Hide call history','أخفِ سجل المكالمات'):t('Call history','سجل المكالمات')}
+      onPress={()=>setHistory(value=>!value)}/>
+  </LinearGradient>
+  {(!!live||history||!!fault)&&<ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled"
+    style={{maxHeight:230}} contentContainerStyle={{gap:8,padding:10}}>{callDetails}</ScrollView>}
+ </View>;
 }
 
 function duration(start:string,end:number){

@@ -17,7 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { Text } from "./MotexaVisual";
 import * as Store from "./SessionStore";
-import MotexaDialog from "./MotexaDialog";
+import SignOutDialog from "./SignOutDialog";
 import {
   MechanicPage,
   MechanicCard,
@@ -834,16 +834,9 @@ export default function MechanicApplication({
         <>
           <View style={{ height: 18 }} />
           <SignOutAction onPress={() => setLogout(true)} />
-          <MotexaDialog
-            icon="log-out-outline"
+          <SignOutDialog
             visible={logout}
-            title={m.t("Sign out?", "تسجيل الخروج؟")}
-            message={m.t(
-              "Saved progress will be here when you return.",
-              "ستجد تقدّمك المحفوظ عند العودة.",
-            )}
-            confirmText={m.t("Sign out", "تسجيل الخروج")}
-            cancelText={m.t("Stay here", "البقاء هنا")}
+            loading={busy}
             onCancel={() => setLogout(false)}
             onConfirm={() =>
               void run(async () => {

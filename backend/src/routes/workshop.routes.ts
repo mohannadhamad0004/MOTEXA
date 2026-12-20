@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {prisma} from '../prisma.js';
 import {requireAuth} from '../middleware/auth.middleware.js';
 import {fail,MechanicError} from '../services/mechanic-policy.js';
+import {lockWorkshopMechanicAccess} from '../services/workshop-engagement.js';
 import type {Prisma} from '../generated/prisma/client.js';
 const router=Router();router.use(requireAuth,(_q,r,n)=>{r.setHeader('Cache-Control','no-store');n();});
 function number(v:unknown,min:number,max:number){if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max)fail(400,'Provide valid GPS coordinates.');return v;}
@@ -26,7 +27,14 @@ router.get('/requests/:id',async(q,r)=>{
 router.post('/requests/:id/:action',async(q,r)=>{
  if(r.locals.authUser.role!=='CUSTOMER')fail(403,'Only the request owner can change this journey.');const action=String(q.params.action);if(!['start','point','stop','arrive','test-arrive'].includes(action))fail(404,'Journey action not found.');
  const result=await prisma.$transaction(async tx=>{
-  const id=String(q.params.id);await tx.$queryRaw`SELECT "id" FROM "ServiceRequest" WHERE "id"=${id} AND "customerId"=${r.locals.authUser.id} FOR UPDATE`;const request=await access(tx,r,id,true);
+  const id=String(q.params.id),customerId=String(r.locals.authUser.id);
+  if(action!=='stop'){
+   const owned=await tx.serviceRequest.findFirst({where:{id,customerId,mode:'WORKSHOP'},select:{mechanicId:true}});
+   if(!owned)fail(404,'Workshop request not found.');
+   if(!await lockWorkshopMechanicAccess(tx,owned.mechanicId))fail(409,'The workshop journey is only available for an accepted request.');
+  }
+  await tx.$queryRaw`SELECT "id" FROM "ServiceRequest" WHERE "id"=${id} AND "customerId"=${customerId} FOR UPDATE`;
+  const request=await access(tx,r,id,true);
   if((action==='test-arrive'||q.body?.indoor===true)&&!permitsIndoorTracking())fail(404,'Journey action not found.');const journey=await tx.workshopJourney.findUnique({where:{requestId:id}});
   if(action==='stop'){if(journey?.session&&q.body?.session!==journey.session)fail(409,'Journey session changed. Refresh before stopping.');if(journey)await tx.workshopJourney.update({where:{requestId:id},data:{state:journey.state==='ARRIVED'?'ARRIVED':'STOPPED',sharing:false,latitude:null,longitude:null,accuracy:null,positionAt:null,session:null}});return {stopped:true};}
   if(request.status!=='ACCEPTED'||request.mechanic.status!=='ACTIVE'||request.mechanic.mechanicProfile?.verificationStatus!=='VERIFIED')fail(409,'The workshop journey is only available for an accepted request.');

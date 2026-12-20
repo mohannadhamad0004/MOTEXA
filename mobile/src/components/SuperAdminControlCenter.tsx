@@ -1,3 +1,4 @@
+import {getApiOrigin} from './api-origin';
 import {useCallback,useRef,useState,type ReactNode} from 'react';
 import {Image,Modal,ScrollView,View,useWindowDimensions} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
@@ -19,7 +20,7 @@ async function readActivity(cursor?:string,signal?:AbortSignal,scope='all'):Prom
  if(signal?.aborted)request.abort();
  const timeout=setTimeout(cancel,15000);
  try{
-  const token=await Session.getItemAsync('motexa_access_token'),base=process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/,'');
+  const token=await Session.getItemAsync('motexa_access_token'),base=getApiOrigin();
   if(!token||!base||request.signal.aborted)throw new Error('Activity unavailable');
   const response=await fetch(base+'/api/admin-management/activity?limit=6&scope='+scope+(cursor?'&cursor='+encodeURIComponent(cursor):''),{headers:{Authorization:'Bearer '+token},signal:request.signal});
   if(!response.ok)throw new Error('Activity unavailable');

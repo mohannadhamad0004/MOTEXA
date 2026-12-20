@@ -96,45 +96,64 @@ async function flip(){
  try {await sender.replaceTrack(track);}catch(error){stopTracks(next);throw error;}
  stream.removeTrack(old);old.stop();stream.addTrack(track);local.srcObject=stream;
 }
+function stopRecording(discard=false){
+ const state=record;
+ if(!state)return;
+ state.processor.disconnect();state.input.disconnect();state.processor.onaudioprocess=null;
+ clearRecorder();record=null;
+ if(discard){send('record-cancelled');return;}
+ if(!state.samples.length){send('error',{code:'record'});return;}
+ const buffer=new ArrayBuffer(44+state.samples.length*2),view=new DataView(buffer);
+ const ascii=(offset,text)=>{for(let i=0;i<text.length;i++)view.setUint8(offset+i,text.charCodeAt(i));};
+ ascii(0,'RIFF');view.setUint32(4,buffer.byteLength-8,true);ascii(8,'WAVE');ascii(12,'fmt ');
+ view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);
+ view.setUint32(24,16000,true);view.setUint32(28,32000,true);view.setUint16(32,2,true);view.setUint16(34,16,true);
+ ascii(36,'data');view.setUint32(40,state.samples.length*2,true);
+ for(let i=0;i<state.samples.length;i++)view.setInt16(44+i*2,state.samples[i],true);
+ const reader=new FileReader();
+ reader.onerror=()=>send('error',{code:'record'});
+ reader.onload=()=>send('recorded',{mime:'audio/wav',base64:String(reader.result).split(',')[1]});
+ reader.readAsDataURL(new Blob([buffer],{type:'audio/wav'}));
+}
 async function startRecording(){
- if(!window.MediaRecorder)throw Error('MediaRecorder unavailable');
+ if(record)return;
+ const Audio=window.AudioContext||window.webkitAudioContext;
+ if(!Audio)throw Error('AudioContext unavailable');
  remote.style.display=local.style.display='none';wave.style.display='block';
  microphone=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
- const supported=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(mime=>MediaRecorder.isTypeSupported(mime));
- const recorder=supported?new MediaRecorder(microphone,{mimeType:supported}):new MediaRecorder(microphone);
- const state={recorder,chunks:[],timer:0};
+ audioContext=new Audio();
+ await audioContext.resume();
+ const input=audioContext.createMediaStreamSource(microphone);
+ const processor=audioContext.createScriptProcessor(2048,1,1);
+ const meter=audioContext.createAnalyser();
+ meter.fftSize=512;
+ const ratio=audioContext.sampleRate/16000;
+ const state={processor,input,samples:[],offset:0,next:0,timer:0};
  record=state;
- recorder.ondataavailable=event=>{if(event.data.size)state.chunks.push(event.data);};
- recorder.onerror=()=>{clearRecorder();send('error',{code:'record'});};
- recorder.onstop=()=>{
-   clearRecorder();
-   record=null;
-   if(state.discard){send('record-cancelled');return;}
-   const mime=(recorder.mimeType||state.chunks[0]?.type||'audio/webm').split(';')[0];
-   const blob=new Blob(state.chunks,{type:mime});
-   if(blob.size>5*1024*1024||!blob.size){send('error',{code:'record'});return;}
-   const reader=new FileReader();
-   reader.onerror=()=>send('error',{code:'record'});
-   reader.onload=()=>send('recorded',{mime,base64:String(reader.result).split(',')[1]});
-   reader.readAsDataURL(blob);
- };
- recorder.start(1000);
- state.timer=setTimeout(()=>{if(recorder.state!=='inactive')recorder.stop();},119000);
- send('recording');
- const Audio=window.AudioContext||window.webkitAudioContext;
- if(Audio){
-   audioContext=new Audio(); const meter=audioContext.createAnalyser();
-   meter.fftSize=512;audioContext.createMediaStreamSource(microphone).connect(meter);
-   const values=new Uint8Array(meter.fftSize),ctx=wave.getContext('2d');
-   if(ctx){
-    const draw=()=>{
-      meter.getByteTimeDomainData(values);ctx.fillStyle=canvasColor;ctx.fillRect(0,0,wave.width,wave.height);
-      ctx.strokeStyle=bronzeColor;ctx.lineWidth=2;ctx.beginPath();
-      values.forEach((value,i)=>ctx.lineTo(i*wave.width/values.length,value*wave.height/256));
-      ctx.stroke();drawing=requestAnimationFrame(draw);
-    };draw();
+ processor.onaudioprocess=event=>{
+   if(record!==state)return;
+   const pcm=event.inputBuffer.getChannelData(0);
+   const end=state.offset+pcm.length;
+   while(state.next<end&&state.samples.length<16000*119){
+     const sample=Math.max(-1,Math.min(1,pcm[Math.floor(state.next-state.offset)]));
+     state.samples.push(Math.round(sample*(sample<0?32768:32767)));
+     state.next+=ratio;
    }
+   state.offset=end;
+   if(state.samples.length>=16000*119)stopRecording();
+ };
+ input.connect(meter);input.connect(processor);processor.connect(audioContext.destination);
+ state.timer=setTimeout(()=>stopRecording(),119000);
+ const values=new Uint8Array(meter.fftSize),ctx=wave.getContext('2d');
+ if(ctx){
+  const draw=()=>{
+    meter.getByteTimeDomainData(values);ctx.fillStyle=canvasColor;ctx.fillRect(0,0,wave.width,wave.height);
+    ctx.strokeStyle=bronzeColor;ctx.lineWidth=2;ctx.beginPath();
+    values.forEach((value,i)=>ctx.lineTo(i*wave.width/values.length,value*wave.height/256));
+    ctx.stroke();drawing=requestAnimationFrame(draw);
+  };draw();
  }
+ send('recording');
 }
 async function handle(command){
  switch(command.action){
@@ -152,8 +171,8 @@ async function handle(command){
     }else send('error',{code:'speaker'});
     break;
    case 'record-start':await startRecording();break;
-   case 'record-stop':if(record?.recorder.state==='recording')record.recorder.stop();break;
-   case 'record-cancel':if(record?.recorder.state==='recording'){record.discard=true;record.recorder.stop();}break;
+   case 'record-stop':stopRecording();break;
+   case 'record-cancel':stopRecording(true);break;
  }
 }
 window.motexaPeer=command=>{
@@ -168,7 +187,7 @@ window.motexaPeer=command=>{
  }
  serial=serial.then(()=>handle(command)).catch(error=>{
    if(command.action==='start')closeCall();
-   if(command.action==='record-start')clearRecorder();
+   if(command.action==='record-start'){clearRecorder();record=null;}
    send('error',{code:['NotAllowedError','SecurityError','PermissionDeniedError'].includes(error.name)?'permission':command.action});
  });
 };

@@ -13,6 +13,7 @@ import ApplicationReviewCard from './ApplicationReviewCard';
 import MechanicReviewBrief from './MechanicReviewBrief';
 import {ServiceModeOverview,ServiceModeDossier,type ServiceModeKey} from './MechanicServiceModes';
 import SignOutAction from './SignOutAction';
+import SignOutDialog from './SignOutDialog';
 
 import Pressable from "./MotionPressable";
 import { useCallback, useRef, useState } from "react";
@@ -59,6 +60,7 @@ import {
 import MechanicDocuments from "./MechanicDocuments";
 import MechanicVerificationSimulation from "./MechanicVerificationSimulation";
 import MechanicAcademicVerification from "./MechanicAcademicVerification";
+import AcademicVerificationQueue from "./AcademicVerificationQueue";
 
 type Page =
   | "home"
@@ -192,6 +194,8 @@ export default function MechanicReviewScreen() {
       setBusy(false);
     }
   }, [m.ar]);
+  const [academicQueueLimit,setAcademicQueueLimit]=useState(0);
+  const [academicBulkLimit,setAcademicBulkLimit]=useState(0);
   const [academicSelection, setAcademicSelection] = useState<string[]>([]);
   const [academicResults, setAcademicResults] = useState<{ userId: string; name: string; verification: AcademicVerification }[]>([]);
   const refresh = useCallback(async () => {
@@ -204,12 +208,16 @@ export default function MechanicReviewScreen() {
         serviceCounts?:Partial<Record<ServiceModeKey,number>>;
         registeredServiceCounts?:Partial<Record<ServiceModeKey,number>>;
         totalMechanics?:number;
+        academicQueueLimit?:number;
+        academicBulkLimit?:number;
       }>("/api/mechanics/admin?mode="+serviceMode),
       mechanicApi<{ notifications: WorkflowNotice[] }>(
         "/api/mechanics/notifications",
       ),
     ]);
     setRows(data.profiles);
+    setAcademicQueueLimit(data.academicQueueLimit??0);
+    setAcademicBulkLimit(data.academicBulkLimit??0);
     setAcademicSelection(previous => previous.filter(id => data.profiles.some(p => p.userId === id && p.academicBulkEligible)));
     loadedMore.current=false;
     setCursor(data.nextCursor);
@@ -332,7 +340,8 @@ export default function MechanicReviewScreen() {
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
-  const academicTargets = matches.filter(p => p.academicBulkEligible && academicSelection.includes(p.userId));
+  const academicCandidates=matches.filter(p=>p.academicBulkEligible);
+  const academicTargets=academicCandidates.filter(p=>academicSelection.includes(p.userId));
   const actions: Record<string, [string, string]> = {
     BULK_AI: ["Run academic license verification", "تشغيل التحقق الأكاديمي من الرخص"],
     APPROVE: ["Approve application", "اعتماد الطلب"],
@@ -495,21 +504,31 @@ export default function MechanicReviewScreen() {
         <ServiceModeOverview total={totalMechanics} counts={serviceCounts} selected={serviceMode} disabled={busy} onSelect={mode=>{if(mode!==serviceMode){setRows([]);setServiceMode(mode);}}}/>
         <ApplicationSearchTools query={query} onQuery={setQuery} statusLabel={label(filter)} onStatus={()=>setFilterOpen(true)} filtered={!!query||filter!=='ALL'||serviceMode!=='ALL'} onReset={()=>{setFilter('ALL');setQuery('');setServiceMode('ALL');}}/>
         {page === "applications" && process.env.EXPO_PUBLIC_MOTEXA_ACADEMIC_VERIFICATION === "1" && <MechanicVerificationSimulation />}
-        {page === "applications" && (academicResults.length > 0 || matches.some(p => p.academicBulkEligible)) && (
+        {page==="applications"&&academicQueueLimit>0&&<AcademicVerificationQueue applications={matches}
+          limit={academicQueueLimit} onChanged={refresh}/>}
+        {page === "applications" && !academicQueueLimit && summaryLoaded && (
           <WorkspaceCard>
-            <WorkspaceHeading title={m.t("AI Bulk Approval", "الاعتماد الجماعي بالذكاء الاصطناعي")}/>
-            {matches.some(p => p.academicBulkEligible) && <MechanicNote>{m.t("Select up to four applications for license-only review.", "اختر حتى أربعة طلبات لمراجعة الرخص فقط.")}</MechanicNote>}
-            {matches.filter(p => p.academicBulkEligible).map(p => {
+            <WorkspaceHeading title={m.t("AI Batch OCR", "الفحص الذكي الجماعي للرخص")}/>
+            <MechanicNote>{!academicBulkLimit?m.t(
+              "License OCR is available in the isolated academic environment.",
+              "يتاح فحص الرخص في البيئة الأكاديمية المعزولة.",
+            ):academicCandidates.length?m.t(
+              "Select one to four eligible applications for license-only review.",
+              "حدّد من طلب واحد إلى أربعة طلبات مؤهلة لمراجعة الرخص.",
+            ):m.t("No eligible applications match this view.", "لا توجد طلبات مؤهلة في العرض الحالي.")}</MechanicNote>
+            {academicCandidates.map(p => {
               const checked = academicSelection.includes(p.userId);
               return <MechanicChoice key={p.userId} label={p.user.fullName} selected={checked}
-                disabled={busy || (!checked && academicSelection.length >= 4)}
-                onPress={() => setAcademicSelection(previous => previous.includes(p.userId)
-                  ? previous.filter(id => id !== p.userId) : previous.length < 4 ? [...previous, p.userId] : previous)}/>;
+                disabled={busy || (!checked && academicTargets.length >= academicBulkLimit)}
+                onPress={() => setAcademicSelection(previous => {
+                  const visible=previous.filter(id=>academicCandidates.some(candidate=>candidate.userId===id));
+                  if(visible.includes(p.userId))return visible.filter(id=>id!==p.userId);
+                  return visible.length<academicBulkLimit?[...visible,p.userId]:visible;
+                })}/>;
             })}
-            {matches.some(p => p.academicBulkEligible) && (
-              <WorkspaceButton label={m.t("Run AI Bulk Approval", "تشغيل الاعتماد الجماعي بالذكاء الاصطناعي")}
-                disabled={busy || !academicTargets.length} onPress={() => setConfirm("BULK_AI")}/>
-            )}
+            <WorkspaceButton label={m.t("Verify with AI", "افحص بالذكاء الاصطناعي")}
+              disabled={busy || !academicBulkLimit || !academicTargets.length}
+              onPress={() => setConfirm("BULK_AI")}/>
             {academicResults.map(({ userId, name, verification }) => (
               <View key={userId} style={{ gap: 6 }}>
                 <WorkspaceHeading title={name}/>
@@ -1489,14 +1508,13 @@ export default function MechanicReviewScreen() {
           }}
         />
       </WorkspaceSheet>
+      <SignOutDialog visible={confirm==="LOGOUT"} loading={busy}
+        onCancel={() => setConfirm("")} onConfirm={() => void confirmAction()}/>
       <MotexaDialog
-        icon={confirm==="LOGOUT"?"log-out-outline":undefined}
-        visible={!!confirm}
+        visible={!!confirm&&confirm!=="LOGOUT"}
         title={confirm ? m.t(...actions[confirm]) : ""}
         message={
-          confirm === "LOGOUT"
-            ? m.t("Sign out of your current account? You can sign in again at any time.","هل تريد إنهاء جلستك الحالية؟ يمكنك تسجيل الدخول مجددًا في أي وقت.")
-            : confirm === "BULK_AI"
+          confirm === "BULK_AI"
             ? m.t(
                 "Confirm license-only decisions for the selected academic applications. A match activates the mechanic without an exam or interview.",
                 "أكّد اتخاذ القرار للطلبات الأكاديمية المحددة بناءً على الرخصة. المطابقة تفعّل الميكانيكي دون اختبار أو مقابلة.",

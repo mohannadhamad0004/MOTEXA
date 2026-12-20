@@ -1,49 +1,27 @@
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
-import {ActivityIndicator,Linking,ScrollView,View} from 'react-native';
+import {ActivityIndicator,Image,Linking,Platform,ScrollView,View} from 'react-native';
+import {File,Paths} from 'expo-file-system';
+import {isAvailableAsync,shareAsync} from 'expo-sharing';
 import {Ionicons} from '@expo/vector-icons';
 import {MechanicApiError} from './mechanic-api';
 import {MechanicNote,useMechanicTheme} from './MechanicUI';
 import {Text} from './MotexaVisual';
 import {OwnerButton,OwnerSurface} from './OwnerControls';
-import {IntelligenceAction,IntelligenceHero,type IntelligenceIcon} from './IntelligenceVisuals';
+import {DecisionDetails,SafetyNotice,isUrgent,fuelLabel} from './IntelligenceEvidence';
+import {IntelligenceAction,IntelligenceMark,type IntelligenceIcon} from './IntelligenceVisuals';
 import {vehicleName,type OwnerVehicle} from './OwnerTypes';
-import {getVehicleAssessment,generateVehicleAssessment,type Language,type Report,type Safety,type VehicleAssessment} from './intelligence-api';
+import {getVehicleAssessment,generateVehicleAssessment,getVehicleAssessmentPdf,type Language,type Report,type Safety,type VehicleAssessment} from './intelligence-api';
 
-const sectionOrder=['next','towing','mechanic','inspections','missing','explanation','findings','causes','parts','maintenance','prevention','cost'];
+const sectionOrder=['comparison','discussion','findings','next','towing','causes','inspections','missing','explanation','mechanic','parts','maintenance','prevention','cost'];
 const sectionIcons:Record<string,IntelligenceIcon>={
   next:'list-outline',towing:'trail-sign-outline',mechanic:'construct-outline',inspections:'search-outline',
   missing:'help-circle-outline',explanation:'book-outline',findings:'clipboard-outline',causes:'pulse-outline',
   parts:'cog-outline',maintenance:'calendar-outline',prevention:'shield-checkmark-outline',cost:'wallet-outline',
 };
 const serviceSections:Record<string,string>={MECHANIC:'mechanic',PARTS:'parts',ROADSIDE:'towing'};
-const isUrgent=(safety?:Safety)=>safety?.level==='EMERGENCY'||safety?.level==='STOP_DRIVING';
-
-function ReportSafety({safety}:{safety:Safety}){
-  const m=useMechanicTheme(),urgent=isUrgent(safety);
-  const color=urgent?(m.dark?'#FFC3AC':'#842F23'):m.bronze;
-  const title=safety.level==='EMERGENCY'?m.t('Emergency','حالة طارئة')
-    :safety.level==='STOP_DRIVING'?m.t('Stop driving','توقّف عن القيادة')
-    :safety.level==='CAUTION'?m.t('Use caution','يلزم الحذر')
-    :m.t('Driving safety unassessed','سلامة القيادة غير محددة');
-  return <View style={{gap:6,padding:12,borderRadius:14,borderWidth:1,borderColor:color,
-    backgroundColor:urgent?(m.dark?'#38241F':'#FFF1E9'):m.soft}}>
-    <View style={{flexDirection:m.row,alignItems:'center',gap:8}}>
-      <Ionicons name="warning-outline" size={19} color={color} accessible={false}/>
-      <Text accessibilityRole={urgent?'alert':'header'} style={{flex:1,textAlign:m.align,color,fontWeight:'700',lineHeight:24}}>
-        {title}
-      </Text>
-    </View>
-    {!!safety.warning&&<Text selectable style={{textAlign:m.align,color:m.ink,lineHeight:23}}>{safety.warning}</Text>}
-    {safety.actions.map((action,index)=><View key={action} style={{flexDirection:m.row,gap:8}}>
-      {urgent&&<Text style={{color,fontWeight:'700',lineHeight:23}}>{new Intl.NumberFormat(m.ar?'ar':'en').format(index+1)}</Text>}
-      <Text selectable style={{flex:1,textAlign:m.align,color:m.ink,lineHeight:23}}>{action}</Text>
-    </View>)}
-  </View>;
-}
-
 export default function VehicleAssessmentPanel({caseId,revision,photo,vehicle,latestReport,bookingOffer,consultation}:{
   caseId:string;revision:number;photo?:string|null;
-  vehicle?:Pick<OwnerVehicle,'make'|'model'|'year'>|null;latestReport?:Report|null;bookingOffer?:ReactNode;
+  vehicle?:Pick<OwnerVehicle,'make'|'model'|'year'|'fuel'>|null;latestReport?:Report|null;bookingOffer?:ReactNode;
   consultation?:{reason:string;disabled:boolean;onOpen:()=>void};
 }){
   const m=useMechanicTheme(),{t}=m;
@@ -51,6 +29,9 @@ export default function VehicleAssessmentPanel({caseId,revision,photo,vehicle,la
   const active=useRef<AbortController|null>(null);
   const [report,setReport]=useState<VehicleAssessment|null>(null);
   const [currentRevision,setCurrentRevision]=useState(0);
+  const [serverSafety,setServerSafety]=useState<Safety>();
+  const [exporting,setExporting]=useState(false);
+  const [exportError,setExportError]=useState(false);
   const [status,setStatus]=useState<'reading'|'saving'|'ready'|'read-error'>('reading');
   const [error,setError]=useState('');
   const [references,setReferences]=useState<string[]>([]);
@@ -65,6 +46,7 @@ export default function VehicleAssessmentPanel({caseId,revision,photo,vehicle,la
       if(controller.signal.aborted)return;
       setReport(response.assessment);
       setCurrentRevision(response.currentRevision??0);
+      if(response.currentSafety)setServerSafety(response.currentSafety);
       setStatus('ready');
     }catch(cause){
       if(controller.signal.aborted)return;
@@ -82,38 +64,86 @@ export default function VehicleAssessmentPanel({caseId,revision,photo,vehicle,la
 
   const stale=!!report&&report.revision<Math.max(revision,currentRevision);
   const latestSafety=latestReport?.safety;
-  const urgent=isUrgent(report?.safety);
-  const currentUrgent=!!latestSafety&&isUrgent(latestSafety)&&(!report||stale)
-    &&(latestSafety.level!==report?.safety.level||latestSafety.warning!==report?.safety.warning);
+  const activeSafety=isUrgent(serverSafety)?serverSafety:isUrgent(latestSafety)?latestSafety:
+    report?.safety??latestSafety;
+  const knowledge=report?.kind==='KNOWLEDGE';
+  const urgent=isUrgent(activeSafety);
   const reportVehicle=report?.vehicle??vehicle;
   const currentReport=!!report&&report.revision===revision&&!stale&&!urgent&&status==='ready';
   const date=report?new Intl.DateTimeFormat(language,{dateStyle:'medium',timeStyle:'short'}).format(new Date(report.createdAt)):'';
   const matchingNeeds=report?.revision===revision&&!stale&&!urgent&&latestReport?.language===language?latestReport?.vehicleNeeds:undefined;
-  const noService=matchingNeeds?.filter(need=>need.status==='NOT_CURRENTLY_INDICATED'
+  const serviceGuidance=!stale&&!knowledge&&!report?.services?report?.serviceGuidance:undefined;
+  const noService=knowledge||serviceGuidance?undefined:matchingNeeds?.filter(need=>need.status==='NOT_CURRENTLY_INDICATED'
     &&serviceSections[need.kind]&&!report?.sections.some(section=>section.id===serviceSections[need.kind]));
-  const safetyActions=new Set(report?.safety.actions);
+  const safetyActions=new Set(activeSafety?.actions);
+  const trace=knowledge?undefined:currentReport?report?.decisionTrace??latestReport?.decisionTrace:!report?latestReport?.decisionTrace:report.decisionTrace;
   const sections=sectionOrder.flatMap(id=>report?.sections.filter(section=>section.id===id)??[])
     .concat(report?.sections.filter(section=>!sectionOrder.includes(section.id))??[]);
-  const body={color:m.ink,textAlign:m.align,lineHeight:24,fontSize:15};
+  const findings=new Map(sections.find(section=>section.id==='findings')?.items.map(item=>[
+    item.text.trim().replace(/[.!؟?]+$/u,''),item,
+  ]));
+  async function exportPdf(){
+    if(!report?.kind||exporting)return;
+    setExporting(true);setExportError(false);
+    try{
+      const {base64}=await getVehicleAssessmentPdf(caseId,language,report.revision);
+      const name='MOTEXA-assessment-'+report.revision+'.pdf';
+      if(Platform.OS==='web'){
+        const bytes=Uint8Array.from(atob(base64),character=>character.charCodeAt(0));
+        const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+        const link=document.createElement('a');
+        link.href=url;link.download=name;
+        document.body.appendChild(link);link.click();link.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),5000);
+      }else{
+        if(!await isAvailableAsync())throw new Error('PDF sharing unavailable');
+        const file=new File(Paths.cache,'motexa-'+caseId+'-'+Date.now()+'.pdf');
+        try{
+          file.create();
+          file.write(base64,{encoding:'base64'});
+          await shareAsync(file.uri,{mimeType:'application/pdf',UTI:'com.adobe.pdf',dialogTitle:t('Save or share report','احفظ التقرير أو شاركه')});
+        }finally{if(file.exists)file.delete();}
+      }
+    }catch{
+      setExportError(true);
+    }finally{setExporting(false);}
+  }
+  const body={color:m.ink,textAlign:m.align,writingDirection:m.ar?'rtl' as const:'ltr' as const,lineHeight:24,fontSize:15};
   const heading={...body,fontWeight:'700' as const,fontSize:16};
   const notes={...body,color:m.muted,fontSize:12,lineHeight:19};
   return <ScrollView style={{flex:1,minHeight:0}} keyboardShouldPersistTaps="handled"
-    contentContainerStyle={{gap:10,paddingVertical:6,paddingHorizontal:1}}>
-    {currentUrgent&&<ReportSafety safety={latestSafety}/>}
-    {report&&urgent&&<ReportSafety safety={report.safety}/>}
-    <IntelligenceHero compact photo={photo}
-      eyebrow={t('VEHICLE ASSESSMENT','تقييم المركبة')}
-      title={reportVehicle?vehicleName(reportVehicle):t('Assessment report','تقرير التقييم')}/>
-    {report&&<OwnerSurface padding={13} frosted>
+    contentContainerStyle={{gap:16,paddingVertical:10,paddingHorizontal:2}}>
+    {activeSafety&&(urgent||!knowledge)&&<SafetyNotice safety={activeSafety} language={language} showUnknown={!!report&&!knowledge}/>}
+    <OwnerSurface padding={14} style={{gap:10}}>
+      <View style={{flexDirection:m.row,alignItems:'center',gap:9}}>
+        <IntelligenceMark size={31}/>
+        <Text style={{...notes,flex:1,color:m.bronze,fontWeight:'700'}}>{t('MOTEXA Intelligence','موتكسا إنتليجنس')}</Text>
+      </View>
+      <Text accessibilityRole="header" style={{...heading,fontFamily:m.ar?undefined:'MotexaCormorant',fontSize:m.ar?22:33,lineHeight:38}}>
+        {urgent?t('Emergency report','تقرير الطوارئ'):knowledge?t('Knowledge report','تقرير معرفي'):t('Vehicle assessment','تقييم المركبة')}
+      </Text>
+      <View style={{flexDirection:m.row,alignItems:'center',gap:9}}>
+        {!!photo&&!!reportVehicle&&<Image source={{uri:photo}} accessible={false} style={{width:78,height:54,borderRadius:10}}/>}
+        <View style={{flex:1,minWidth:0}}>
+          <Text style={body}>{reportVehicle?[vehicleName(reportVehicle),fuelLabel(reportVehicle.fuel,m)].filter(Boolean).join(' · '):t('General automotive case','حالة مركبات عامة')}</Text>
+          <Text style={notes}>{t('Revision','الإصدار')} {new Intl.NumberFormat(language).format(report?.revision??revision)}</Text>
+        </View>
+      </View>
+    </OwnerSurface>
+    {report&&<View style={{gap:7,paddingVertical:4}}>
       <View style={{gap:5}}>
         <Text accessibilityRole="header" style={heading}>{t('Assessment summary','ملخّص التقييم')}</Text>
-        <Text selectable style={body}>{report.summary}</Text>
+        <Text selectable style={body}>{urgent&&stale?activeSafety?.warning:report.summary}</Text>
         <Text style={notes}>{t('Saved','تم الحفظ')} · {date} · {t('Messages reviewed','الرسائل المراجَعة')} {new Intl.NumberFormat(language).format(report.turnsReviewed)}</Text>
       </View>
       {stale&&<MechanicNote>{t('This saved report predates the latest messages. Update it to include them.',
         'حُفظ هذا التقرير قبل الرسائل الأخيرة. حدّثه لتضمينها.')}</MechanicNote>}
-      {stale&&status==='ready'&&<OwnerButton compact tone="copper" label={t('Update report','حدّث التقرير')} onPress={()=>void load(true)}/>}
-    </OwnerSurface>}
+      {(stale||report.formatVersion!==2)&&status==='ready'&&<OwnerButton compact tone="copper" label={t('Update report','حدّث التقرير')} onPress={()=>void load(true)}/>}
+      {!stale&&report.formatVersion===2&&status==='ready'&&<IntelligenceAction icon="download-outline" disabled={exporting}
+        label={exporting?t('Preparing PDF…','جارٍ إعداد PDF…'):Platform.OS==='web'?t('Download PDF','نزّل PDF'):t('Save or share PDF','احفظ PDF أو شاركه')}
+        onPress={()=>void exportPdf()}/>}
+      {exportError&&<MechanicNote error>{t('Could not export the current report. Refresh the report and try again.','تعذّر تصدير التقرير الحالي. حدّث التقرير وحاول مجددًا.')}</MechanicNote>}
+    </View>}
     {!report&&status==='ready'&&<OwnerSurface padding={13} frosted>
       <Text style={body}>{t('Create a report from this conversation and the vehicle details on file.',
         'أنشئ تقريرًا يستند إلى هذه المحادثة وبيانات المركبة المحفوظة.')}</Text>
@@ -128,9 +158,44 @@ export default function VehicleAssessmentPanel({caseId,revision,photo,vehicle,la
       ?t('The conversation is updating. Try again once it is ready.','المحادثة قيد التحديث. حاول مجددًا عند اكتمالها.')
       :t('Could not load the vehicle assessment.','تعذّر تحميل تقييم المركبة.')}</MechanicNote>}
     {status==='read-error'&&<IntelligenceAction icon="refresh-outline" label={t('Retry opening report','أعِد فتح التقرير')} onPress={()=>void load()}/>}
-    {report&&!urgent&&(report.safety.level==='CAUTION'||sections.some(section=>section.id==='causes'||section.id==='missing'))&&
-      <ReportSafety safety={report.safety}/>}
-    {sections.map(section=>{
+    {!urgent&&!!findings.size&&<View style={{gap:6,paddingTop:10,borderTopWidth:1,borderColor:m.border}}>
+      <Text accessibilityRole="header" style={heading}>{t('Reported observations','الملاحظات المُبلّغ عنها')}</Text>
+      {Array.from(findings,([key, item])=><Text selectable key={key} style={body}>{item.text}</Text>)}
+    </View>}
+    {!!trace&&(!urgent||trace.outcome==='SAFETY_ONLY')&&
+      <DecisionDetails key={(trace.revision??revision)+':'+language} trace={trace}/>}
+    {!stale&&report?.services?.some(service=>service.status!=='INSUFFICIENT_EVIDENCE')&&(!urgent||report.kind==='EMERGENCY')&&<OwnerSurface padding={13} style={{gap:9}}>
+      <Text accessibilityRole="header" style={heading}>{t('Service guidance','توجيهات الخدمات')}</Text>
+      {report.services.map(service=>{
+        const names={ONLINE:t('Online mechanic consultation','استشارة ميكانيكي عن بُعد'),ON_SITE:t('Mobile mechanic','ميكانيكي متنقل'),
+          WORKSHOP:t('Workshop inspection','فحص في ورشة'),PARTS:t('Spare parts','قطع الغيار'),
+          TOWING:t('Roadside assistance / towing','مساعدة على الطريق / سحب'),EMERGENCY:t('Local emergency services','الطوارئ المحلية')};
+        const states={REQUIRED:t('Required','مطلوبة'),RECOMMENDED:t('Recommended','موصى بها'),
+          CONDITIONAL:t('Conditional','مشروطة'),INSUFFICIENT_EVIDENCE:t('Insufficient evidence','أدلة غير كافية')};
+        return <View key={service.mode} style={{gap:2,paddingVertical:4}}>
+          <Text style={heading}>{names[service.mode]}</Text>
+          <Text style={{...notes,color:m.bronze,fontWeight:'700'}}>{states[service.status]}</Text>
+          {service.status!=='INSUFFICIENT_EVIDENCE'&&<Text selectable style={body}>{service.reason}</Text>}
+        </View>;
+      })}
+    </OwnerSurface>}
+    {!urgent&&!!serviceGuidance?.length&&<OwnerSurface padding={13} style={{gap:10}}>
+      <Text accessibilityRole="header" style={heading}>{t('Which service do I need?','شو الخدمة اللي بحتاجها؟')}</Text>
+      {serviceGuidance.map(need=>{
+        const title=need.kind==='MECHANIC'?t('Mechanic inspection','فحص ميكانيكي'):
+          need.kind==='PARTS'?t('Spare parts','قطع غيار'):t('Roadside assistance or towing','مساعدة على الطريق أو ونش');
+        const states={REQUIRED:t('Required','مطلوب'),POTENTIALLY_REQUIRED:t('May be needed','قد يلزم'),
+          INSUFFICIENT_EVIDENCE:t('More details needed','بحاجة لمعلومات إضافية'),
+          NOT_CURRENTLY_INDICATED:t('Currently unindicated','ما في مؤشر حاليًا')};
+        return <View key={need.kind} style={{gap:3,borderTopWidth:1,borderTopColor:m.border,paddingTop:7}}>
+          <Text style={heading}>{title}</Text>
+          <Text style={{...notes,fontWeight:'700'}}>{states[need.status]}</Text>
+          <Text selectable style={body}>{need.reason}</Text>
+        </View>;
+      })}
+    </OwnerSurface>}
+    {(!urgent||!stale?sections:[]).filter(section=>(urgent||section.id!=='findings')&&!(trace?.hypotheses.length&&['causes','inspections','missing'].includes(section.id))&&
+      !(urgent&&!['next','findings','towing'].includes(section.id))).map(section=>{
       const ordered=section.id==='next';
       const items=urgent&&ordered?section.items.filter(item=>!safetyActions.has(item.text)):section.items;
       if(!items.length)return null;
@@ -156,7 +221,7 @@ export default function VehicleAssessmentPanel({caseId,revision,photo,vehicle,la
             {new Intl.NumberFormat(language).format(index+1+(urgent?safetyActions.size:0))}
           </Text>}
           <View style={{flex:1,minWidth:0}}>
-            <Text selectable style={body}>{item.text}</Text>
+            <Text selectable style={item.language?{...body,writingDirection:item.language==='ar'?'rtl':'ltr',textAlign:item.language==='ar'?'right':'left'}:body}>{item.text}</Text>
             {open&&item.sources.map(citation=><Text key={citation.id} accessibilityRole="link"
               style={{...notes,color:m.bronze,textDecorationLine:'underline',paddingVertical:8}}
               onPress={()=>{setReferenceError('');void Linking.openURL(citation.url).catch(()=>setReferenceError(section.id));}}>
@@ -172,7 +237,7 @@ export default function VehicleAssessmentPanel({caseId,revision,photo,vehicle,la
         </View>}
       </OwnerSurface>;
     })}
-    {!!noService?.length&&<OwnerSurface padding={13} frosted>
+    {!urgent&&!!noService?.length&&<OwnerSurface padding={13} frosted>
       <Text accessibilityRole="header" style={heading}>{t('Services not currently indicated','خدمات لا تبدو لازمة حاليًا')}</Text>
       {noService.map(need=><View key={need.kind} style={{gap:2}}>
         <Text style={{...notes,fontWeight:'700'}}>{need.kind==='MECHANIC'?t('Mechanic inspection','فحص ميكانيكي')
@@ -180,7 +245,7 @@ export default function VehicleAssessmentPanel({caseId,revision,photo,vehicle,la
         <Text selectable style={body}>{need.reason}</Text>
       </View>)}
     </OwnerSurface>}
-    {currentReport&&consultation&&<OwnerSurface padding={13} frosted>
+    {currentReport&&!knowledge&&consultation&&<OwnerSurface padding={13} frosted>
       <Text accessibilityRole="header" style={heading}>{t('Professional advice','رأي مختص')}</Text>
       <Text selectable style={body}>{consultation.reason}</Text>
       <MechanicNote>{t('Opening Online Consultation takes you to the separate service. Your report stays private.',
@@ -188,6 +253,9 @@ export default function VehicleAssessmentPanel({caseId,revision,photo,vehicle,la
       <IntelligenceAction icon="chatbubble-ellipses-outline" label={t('Open Online Consultation','افتح الاستشارة أونلاين')}
         disabled={consultation.disabled} onPress={consultation.onOpen}/>
     </OwnerSurface>}
-    {currentReport&&bookingOffer}
+    {currentReport&&!knowledge&&bookingOffer}
+    {report&&!knowledge&&<Text style={notes}>{t('This remote assessment cannot confirm a fault. A qualified inspection may be needed.',
+      'التقييم عن بُعد لا يؤكد وجود عطل. قد يلزم فحص لدى مختص.')}</Text>}
   </ScrollView>;
 }
+

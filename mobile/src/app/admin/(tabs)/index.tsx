@@ -1,3 +1,4 @@
+import {getApiOrigin} from '../../../components/api-origin';
 import SuperAdminMetricWheel from '../../../components/SuperAdminMetricWheel';
 import SuperAdminControlCenter,{type SuperAdminSummary} from '../../../components/SuperAdminControlCenter';
 import { useFonts } from 'expo-font';
@@ -53,7 +54,7 @@ export default function SuperAdminDashboardScreen() {
         try {
           const token = await SecureStore.getItemAsync("motexa_access_token");
 
-          const apiUrl = process.env.EXPO_PUBLIC_API_URL;
+          const apiUrl = getApiOrigin();
 
           if (!token || !apiUrl) {
             throw new Error("Missing authentication or API URL");

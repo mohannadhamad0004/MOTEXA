@@ -39,8 +39,35 @@ const fuels = [
   { key: "PETROL", icon: "flame-outline", en: "Petrol", ar: "بنزين" },
   { key: "DIESEL", icon: "water-outline", en: "Diesel", ar: "ديزل" },
   { key: "HYBRID", icon: "leaf-outline", en: "Hybrid", ar: "هايبرد" },
+  { key: "PHEV", icon: "battery-charging-outline", en: "Plug-in hybrid", ar: "هجين قابل للشحن" },
   { key: "ELECTRIC", icon: "flash-outline", en: "Electric", ar: "كهرباء" },
 ] as const;
+
+const engineOptions=[["TURBO","Turbo","تيربو"],["NATURALLY_ASPIRATED","Naturally aspirated","سحب طبيعي"]] as const;
+const transmissionOptions=[["MANUAL","Manual","يدوي"],["AUTOMATIC","Automatic","أوتوماتيك"],["CVT","CVT","CVT"],
+  ["DCT","Dual clutch","قابض مزدوج"],["SINGLE_SPEED","Single speed","سرعة واحدة"],["POWER_SPLIT","Power split","تقسيم القدرة"]] as const;
+const drivetrainOptions=[["FWD","Front-wheel","أمامي"],["RWD","Rear-wheel","خلفي"],["AWD","All-wheel","كلي"],["4WD","Four-wheel","رباعي"]] as const;
+
+function Specification({label,value,onChange,options,disabled}:{
+  label:string;value:string|null;onChange:(value:string|null)=>void;
+  options:readonly (readonly [string,string,string])[];disabled:boolean;
+}){
+  const m=useMechanicTheme();
+  return <View style={{gap:5}} accessibilityRole="radiogroup" accessibilityLabel={label}>
+    <Text style={{color:m.ink,textAlign:m.align}}>{label}</Text>
+    <View style={{flexDirection:m.row,flexWrap:"wrap",gap:6}}>
+      {([["","Unknown","غير معروف"],...options] as const).map(([id,en,ar])=>{
+        const checked=(value??"")===id;
+        return <Pressable key={id} accessibilityRole="radio" accessibilityState={{checked,disabled}}
+          disabled={disabled} onPress={()=>onChange(id||null)}
+          style={{minHeight:44,paddingHorizontal:10,justifyContent:"center",borderWidth:1,borderRadius:12,
+            borderColor:checked?m.bronze:m.border,backgroundColor:checked?m.soft:m.surface}}>
+          <Text style={{color:m.ink}}>{m.t(en,ar)}</Text>
+        </Pressable>;
+      })}
+    </View>
+  </View>;
+}
 
 export default function OwnerVehicleEditor({
   initial,
@@ -59,6 +86,11 @@ export default function OwnerVehicleEditor({
   const [fuel, setFuel] = useState<OwnerVehicle["fuel"] | null>(
     initial?.fuel || null
   );
+  const [engineType,setEngineType]=useState(initial?.engineType??null);
+  const [transmission,setTransmission]=useState(initial?.transmission??null);
+  const [drivetrain,setDrivetrain]=useState(initial?.drivetrain??null);
+  const [mileage,setMileage]=useState(initial?.mileageKm==null?"":String(initial.mileageKm));
+  const [specificationsOpen,setSpecificationsOpen]=useState(false);
   const [photoBase64, setPhoto] = useState<string>();
   const [photoRemove, setPhotoRemove] = useState(false);
   const [error, setError] = useState("");
@@ -158,6 +190,13 @@ export default function OwnerVehicleEditor({
       setError(m.t("Complete your vehicle details.", "أكمل بيانات السيارة."));
       return;
     }
+    const odometer=mileage.trim().replace(/[٠-٩۰-۹]/g,digit=>String(digit.charCodeAt(0)%16));
+    if(odometer&&(!/^\d{1,7}$/.test(odometer)||Number(odometer)>5_000_000)){
+      setError(m.t("Enter a valid odometer reading in kilometres.","أدخل قراءة عداد صحيحة بالكيلومتر."));
+      setStage(2);
+      setSpecificationsOpen(true);
+      return;
+    }
 
     setSaving(true);
     setError("");
@@ -168,6 +207,8 @@ export default function OwnerVehicleEditor({
         model: model.trim(),
         year: Number(year),
         fuel,
+        engineType:fuel==="ELECTRIC"?null:engineType,
+        transmission,drivetrain,mileageKm:odometer?Number(odometer):null,
         ...(photoBase64
           ? { photoBase64 }
           : photoRemove
@@ -450,6 +491,7 @@ export default function OwnerVehicleEditor({
         )}
 
         {stage === 2 && (
+          <>
           <View style={{ flexDirection: m.row, flexWrap: "wrap", gap: 12 }}>
             {fuels.map((item) => (
               <CustomerFuelWheel
@@ -462,6 +504,19 @@ export default function OwnerVehicleEditor({
               />
             ))}
           </View>
+          <OwnerButton secondary label={m.t("Optional diagnostic details","بيانات تشخيصية اختيارية")}
+            onPress={()=>setSpecificationsOpen(open=>!open)} />
+          {specificationsOpen&&<View style={{gap:12}}>
+            {fuel!=="ELECTRIC"&&<Specification label={m.t("Engine","المحرك")} value={engineType}
+              onChange={setEngineType} options={engineOptions} disabled={locked}/>}
+            <Specification label={m.t("Transmission","ناقل الحركة")} value={transmission}
+              onChange={setTransmission} options={transmissionOptions} disabled={locked}/>
+            <Specification label={m.t("Drivetrain","نظام الدفع")} value={drivetrain}
+              onChange={setDrivetrain} options={drivetrainOptions} disabled={locked}/>
+            <OwnerField label={m.t("Odometer (km)","عداد المسافة (كم)")} keyboardType="number-pad"
+              maxLength={7} value={mileage} editable={!locked} onChangeText={setMileage}/>
+          </View>}
+          </>
         )}
 
         {stage === 3 && (

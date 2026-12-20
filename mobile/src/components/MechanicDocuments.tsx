@@ -48,12 +48,14 @@ export default function MechanicDocuments({
   editable = false,
   onUpload,
   previewOnly = false,
+  certificateOnly = false,
   requireCertificate = true,
   includeWorkshopProof = false,
 }: {
   documents: MechanicDocument[];
   editable?: boolean;
   previewOnly?: boolean;
+  certificateOnly?: boolean;
   requireCertificate?: boolean;
   includeWorkshopProof?: boolean;
   onUpload?: (kind: string) => void;
@@ -119,14 +121,14 @@ export default function MechanicDocuments({
   return (
     <>
       {error && <MechanicNote error>{error}</MechanicNote>}
-      {[
+      {(certificateOnly ? ["CERTIFICATE"] : [
         "IDENTITY",
         "CERTIFICATE",
         ...(includeWorkshopProof ||
         documents.some((d) => d.kind === "WORKSHOP_PROOF")
           ? ["WORKSHOP_PROOF"]
           : []),
-      ].map((kind,index) => {
+      ]).map((kind,index) => {
         const doc = documents.find((d) => d.kind === kind);
         const title=kind==='IDENTITY'?m.t('Identity document','الهوية الشخصية'):kind==='WORKSHOP_PROOF'?m.t('Workshop ownership / use','ملكية الورشة أو حق استخدامها'):m.t('Experience / training certificate','شهادة خبرة أو تدريب');
         const required=kind!=='CERTIFICATE'||requireCertificate;

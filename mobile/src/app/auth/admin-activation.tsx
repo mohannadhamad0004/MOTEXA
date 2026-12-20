@@ -1,10 +1,11 @@
+import {getApiOrigin} from '../../components/api-origin';
 import ActivationExperience from '../../components/ActivationExperience';
 import {VisualProvider} from '../../components/MotexaVisual';
 import {useLanguage} from '../../i18n/LanguageContext';
 import {useEffect,useState} from 'react';
 import {router,useLocalSearchParams} from 'expo-router';
 import MotexaDialog from '../../components/MotexaDialog';
-const API = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
+const API = getApiOrigin();
 
 type Invitation = {
   fullName: string;
@@ -27,6 +28,7 @@ export default function AdminActivationScreen() {
 
   const [step, setStep] = useState<Step>("request");
   const [otp, setOtp] = useState("");
+  const [activation, setActivation] = useState<{token: string; proof: string} | null>(null);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -98,6 +100,8 @@ export default function AdminActivationScreen() {
           email: details.email,
           permission: details.permission || "",
         });
+        setStep("request");
+        setActivation(null);
       } catch {
         if (active) {
           setVerifyError("Unable to connect to the server.");
@@ -129,7 +133,7 @@ export default function AdminActivationScreen() {
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.message || data.error || "Request failed.");
+      throw Object.assign(new Error(data.message || data.error || "Request failed."), { status: response.status });
     }
 
     return data;
@@ -153,6 +157,7 @@ export default function AdminActivationScreen() {
 
       await post("request-otp", { token });
 
+      setActivation(null);
       setOtp("");
       setLastSentAt(Date.now());
       setStep("verify");
@@ -190,8 +195,12 @@ export default function AdminActivationScreen() {
     try {
       setLoading(true);
 
-      await post("verify-otp", { token, otp });
+      const { activationProof } = await post("verify-otp", { token, otp });
+      if (typeof activationProof !== "string" || !/^[a-f0-9]{64}$/.test(activationProof)) {
+        throw new Error(t("Verification failed.", "فشل التحقق من الرمز."));
+      }
 
+      setActivation({ token, proof: activationProof });
       setStep("password");
       setOtp("");
     } catch (error) {
@@ -206,7 +215,7 @@ export default function AdminActivationScreen() {
   };
 
   const activate = async () => {
-    if (!token || loading) return;
+    if (!token || loading || activation?.token !== token) return;
 
     if (
       password.length < 12 ||
@@ -237,8 +246,9 @@ export default function AdminActivationScreen() {
     try {
       setLoading(true);
 
-      await post("activate", { token, password });
+      await post("activate", { token, password, activationProof: activation.proof });
 
+      setActivation(null);
       setPassword("");
       setConfirmPassword("");
       setStep("complete");
@@ -251,6 +261,10 @@ export default function AdminActivationScreen() {
         true
       );
     } catch (error) {
+      if (error instanceof Error && "status" in error && error.status === 403) {
+        setActivation(null);
+        setStep("verify");
+      }
       showDialog(
         error instanceof Error
           ? error.message

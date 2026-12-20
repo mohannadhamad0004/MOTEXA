@@ -1,16 +1,26 @@
-import {asksForEquipment} from './automotive-assistant.js';
+import {asksForEquipment,assessVehicleNeeds,type VehicleNeed} from './automotive-assistant.js';
 import {guidance,type Guidance} from './automotive-guidance.js';
-import {detectHazards,safetyFinding} from './automotive-safety.js';
+import {evaluateSafetyEvidence,requiresEmergencyResponders,safetyFinding} from './automotive-safety.js';
 import type {DiagnosticLanguage,DiagnosticResult,SafetyFinding,VehicleSnapshot} from './contracts.js';
 import {knowledgeRecords,type Citation} from './knowledge-base.js';
+import {socialIntent,startsIndependentIssue} from './diagnostic-engine.js';
+import {extractStructuredEvidence} from './structured-evidence.js';
+import {decideService} from './service-decision.js';
+import {reportLayoutEvidence} from './report-layout-evidence.js';
+import {normalizeSignal} from './knowledge-cues.js';
+import type {DecisionTrace} from './diagnostic-explanation.js';
 
 type Copy = readonly [en:string,ar:string];
-type SectionId = 'findings'|'explanation'|'causes'|'inspections'|'maintenance'|'mechanic'|'parts'|'towing'|'missing'|'next'|'prevention'|'cost';
-type ReportItem = {text:string; citations?:Citation[]};
+type SectionId = 'findings'|'explanation'|'causes'|'inspections'|'maintenance'|'mechanic'|'parts'|'towing'|'missing'|'next'|'prevention'|'cost'|'earlier'|'discussion'|'comparison';
+type ReportItem = {text:string; citations?:Citation[]; language?:DiagnosticLanguage};
+export const assessmentFormatVersion=2;
 export type VehicleAssessment = {
+ formatVersion?:number;
+ kind?:'KNOWLEDGE'|'DIAGNOSTIC'|'EMERGENCY';
+ services?:{mode:'ONLINE'|'ON_SITE'|'WORKSHOP'|'PARTS'|'TOWING'|'EMERGENCY';status:'REQUIRED'|'RECOMMENDED'|'CONDITIONAL'|'INSUFFICIENT_EVIDENCE';reason:string}[];
  language:DiagnosticLanguage; revision:number; turnsReviewed:number; createdAt:string;
  vehicle?:Pick<VehicleSnapshot,'make'|'model'|'year'|'fuel'>; safety:SafetyFinding;
- summary:string; sections:{id:SectionId;title:string;items:ReportItem[]}[];
+ summary:string; decisionTrace?:DecisionTrace; serviceGuidance?:VehicleNeed[]; sections:{id:SectionId;title:string;items:ReportItem[]}[];
 };
 type AssessmentTurn = {message:string; report:DiagnosticResult|null};
 export type AssessmentInput = {
@@ -23,6 +33,9 @@ export type AssessmentRanker = (input:{
 
 const labels:Record<SectionId,Copy>={
  findings:['Reported observations','الملاحظات المبلّغ عنها'],
+ earlier:['Earlier, separate concerns','مسائل سابقة ومنفصلة'],
+ discussion:['Questions and saved answers','الأسئلة والإجابات المحفوظة'],
+ comparison:['Engine layout comparison','مقارنة ترتيب المحركات'],
  explanation:['What this may mean','ماذا قد يعني ذلك'],
  causes:['Possible causes','الأسباب المحتملة'],
  inspections:['What to have checked','ما يستحق الفحص'],
@@ -40,6 +53,25 @@ const specialtyLabels:Record<string,Copy>={
  ELECTRIC_VEHICLES:['Electric vehicles','المركبات الكهربائية'],TRANSMISSION:['Transmission','ناقل الحركة'],
  AUTO_ELECTRICAL:['Auto electrical','كهرباء السيارات'],SUSPENSION:['Suspension and chassis','التعليق والهيكل'],
 };
+const symptomLabels:Record<string,Copy>={
+ roughIdle:['Uneven engine idle','خمول غير منتظم للمحرك'],
+ brakeVibration:['Vibration during braking','اهتزاز عند الفرملة'],
+ roadVibration:['Vibration while moving','اهتزاز أثناء السير'],
+ misfire:['Engine misfire symptoms','تقطّع في عمل المحرك'],
+ crankNoStart:['Engine cranks without starting','المحرك يدور دون أن يشتغل'],
+ noCrank:['Engine does not crank','المحرك لا يدور عند التشغيل'],
+ slowCrank:['Slow cranking','دوران بطيء عند التشغيل'],
+ fuelOdor:['Fuel odor','رائحة وقود'],
+ overheating:['Engine overheating','ارتفاع حرارة المحرك'],
+ powerLoss:['Loss of engine power','فقدان قوة المحرك'],
+ chargingWarning:['Charging warning','تحذير نظام الشحن'],
+};
+const conditionLabels:Record<string,Copy>={
+ idle:['at idle','عند الخمول'],braking:['under braking','عند الفرملة'],
+ accelerating:['under acceleration','عند التسارع'],coasting:['while coasting','أثناء السير دون تسارع'],
+ stationary:['at a standstill','أثناء الوقوف'],cold:['when cold','والمحرك بارد'],hot:['when hot','والمحرك ساخن'],
+ highway:['at highway speed','على سرعة الطريق السريع'],
+};
 const records=new Map(knowledgeRecords.map(record=>[record.id,record]));
 const guidanceById=new Map(guidance.map(fact=>[fact.id,fact]));
 const phraseKey=(text:string)=>text.trim().replace(/\s+/gu,' ').toLowerCase();
@@ -47,17 +79,27 @@ function unique(items:ReportItem[]) {
  return [...new Map(items.map(item=>[phraseKey(item.text),item])).values()];
 }
 
+function isKnowledgeComparison(message:string){
+ const text=normalizeSignal(message.trim());
+ const compares=/^(?:(?:please )?(?:compare|contrast)\b|(?:what is|what's|explain) the difference between\b|(?:قارن|ما الفرق بين|شو الفرق بين|ايش الفرق بين|اشرح الفرق بين)(?=\s))/u;
+ const personalObservation=/\b(?:my|our) (?:car|vehicle|engine|brakes?|gearbox)|\b(?:i|we) (?:noticed|heard|felt|feel|smell|saw)\b|سيارتي|مركبتي|محرك سيارتي|لاحظت|سمعت|شفت|عندي/u;
+ return compares.test(text)&&!personalObservation.test(text);
+}
+
 export async function buildVehicleAssessment(input:AssessmentInput, rank?:AssessmentRanker):Promise<VehicleAssessment> {
  const {language,turns,vehicle}=input;
  const local=([en,ar]:Copy)=>language==='ar'?ar:en;
  const item=(copy:Copy):ReportItem=>({text:local(copy)});
- const latest=turns.at(-1);
- const diagnostics=turns.filter(turn=>turn.report?.assistant?.intent!=='ADVISORY');
+ const relevant=turns.filter(turn=>!socialIntent(turn.message));
+ const latest=relevant.at(-1);
+ const issueStart=relevant.map(turn=>startsIndependentIssue(turn.message)).lastIndexOf(true);
+ const knowledgeTurn=(turn:AssessmentTurn)=>turn.report?.assistant?.intent==='ADVISORY'||isKnowledgeComparison(turn.message);
+ const diagnostics=relevant.slice(Math.max(issueStart,0)).filter(turn=>turn.report&&!knowledgeTurn(turn));
  const lastDiagnostic=diagnostics.at(-1);
- const earlierSafety=turns.flatMap(turn=>turn.report?.safety?.codes??[]);
- const detected=turns.flatMap(turn=>detectHazards(turn.message));
- const hazards=new Set([...input.hazardCodes,...earlierSafety,...detected]);
- const storedUrgencies=turns.map(turn=>turn.report?.safety?.level);
+ const hasCurrentTrace=!!latest?.report?.decisionTrace;
+ const olderSafety=hasCurrentTrace?[]:turns.flatMap(turn=>turn.report?.safety?.codes??[]);
+ const hazards=new Set(evaluateSafetyEvidence(turns.map(turn=>turn.message),[...input.hazardCodes,...olderSafety]).codes);
+ const storedUrgencies=turns.flatMap(turn=>turn.report?.safety?.source==='MODEL_SCREENING'||!hasCurrentTrace?[turn.report?.safety?.level]:[]);
  const modelUrgency=input.modelUrgency??(storedUrgencies.includes('EMERGENCY')?'EMERGENCY':
    storedUrgencies.includes('STOP_DRIVING')?'STOP_DRIVING':
    lastDiagnostic?.report?.safety?.level==='CAUTION'?'CAUTION':undefined);
@@ -75,7 +117,9 @@ export async function buildVehicleAssessment(input:AssessmentInput, rank?:Assess
  const confirmedNormal=latest?.report?.assistant?.normalCondition===true;
  const normal=confirmedNormal&&!urgent&&diagnostics.length===0;
  const uncertain=!!lastDiagnostic&&!candidates.length&&!urgent;
- const advisory=turns.filter(turn=>turn.report?.assistant?.intent==='ADVISORY');
+ const advisory=relevant.filter(knowledgeTurn);
+ const kind=urgent?'EMERGENCY':lastDiagnostic?'DIAGNOSTIC':'KNOWLEDGE';
+ const matchesLanguage=(value:string)=>/\p{Script=Arabic}/u.test(value)===(language==='ar');
  const facts=new Map<string,Guidance>();
  for(const turn of advisory){
   const labels=turn.report?.assistant?.topics??[];
@@ -90,7 +134,7 @@ export async function buildVehicleAssessment(input:AssessmentInput, rank?:Assess
  }
  const allFacts=[...facts.values()].reverse();
  // Consider every completed turn, then keep the input and output bounded for the local model.
- const options=allFacts.slice(0,10);
+ const options=kind==='KNOWLEDGE'?allFacts.slice(0,10):[];
  let selected=options.slice(0,6);
  let summary:Copy;
  if(urgent){
@@ -123,16 +167,33 @@ export async function buildVehicleAssessment(input:AssessmentInput, rank?:Assess
    }
  }
  const textFor=(fact:Guidance):ReportItem=>({text:fact[language],citations:[fact.citation]});
- const findings=candidates.flatMap(({cause})=>cause.supportingEvidence.map(({excerpt})=>({text:excerpt})));
- const observations=diagnostics.filter(turn=>!turn.report?.answeredQuestion);
- if(observations.length){
-   findings.push({text:observations.at(-1)!.message});
-   if(observations.length>1)findings.push({text:observations[0].message});
+ const observed=(messages:string[])=>[...new Map(extractStructuredEvidence(messages)
+   .filter(entry=>entry.attribution!=='OTHER_VEHICLE'&&['PRESENT','ABSENT'].includes(entry.assertion))
+   .map(entry=>[[entry.id,entry.timing,entry.triggeringConditions?.join(',')].join(':'),entry])).values()];
+ const formatObservation=(entry:ReturnType<typeof observed>[number]):ReportItem[]=>{
+   if(entry.kind==='DTC')return [{text:local(['Reported code','الرمز المبلّغ عنه'])+' · '+entry.id}];
+   const name=symptomLabels[entry.id];
+   if(!name&&!matchesLanguage(entry.excerpt))return [];
+   const label=entry.assertion==='ABSENT'?local(['Reported absent','أفاد المستخدم بعدم حدوثه']):
+     entry.timing==='HISTORICAL'?local(['Previously reported','أُبلغ عنه سابقًا']):local(['Reported present','أفاد المستخدم بحدوثه']);
+   const conditions=[...new Set(entry.conditions)].flatMap(id=>conditionLabels[id]?[local(conditionLabels[id])]:[]);
+   return [{text:[label,name?local(name):entry.excerpt,...conditions].join(' · ')}];
+ };
+ const observations=observed(diagnostics.map(turn=>turn.message));
+ const findings=urgent?safety.codes.flatMap(code=>{
+   const warning=safetyFinding(new Set([code]),language).warning;
+   return warning?[{text:warning}]:[];
+ }):observations.flatMap(formatObservation);
+ if(!urgent&&lastDiagnostic?.report?.answeredQuestion&&matchesLanguage(lastDiagnostic.message)&&
+   matchesLanguage(lastDiagnostic.report.answeredQuestion)){
+   findings.push({text:lastDiagnostic.report.answeredQuestion+' · '+lastDiagnostic.message});
  }
- add('findings',findings.slice(0,4));
+ add('findings',findings.slice(-12));
+ if(!urgent&&issueStart>0)add('earlier',observed(relevant.slice(0,issueStart)
+   .filter(turn=>!knowledgeTurn(turn)).map(turn=>turn.message)).flatMap(formatObservation).slice(-6));
  const next:ReportItem[]=[];
  if(urgent){
-   add('towing',[item(['Once safely stopped, arrange roadside assistance or professional towing. Contact emergency services if there is immediate danger.',
+   if(!requiresEmergencyResponders(safety.codes))add('towing',[item(['Once safely stopped, arrange roadside assistance or professional towing. Contact emergency services if there is immediate danger.',
      'بعد التوقف بأمان، اطلب مساعدة على الطريق أو سحبًا مهنيًا. اتصل بالطوارئ إذا كان هناك خطر مباشر.'])]);
    if(safety.codes.includes('TYRE_STRUCTURAL_DAMAGE')){
      add('parts',[item(['A tire may need replacement. Have the damage assessed before choosing a tire.',
@@ -140,6 +201,21 @@ export async function buildVehicleAssessment(input:AssessmentInput, rank?:Assess
    }
    next.push(...safety.actions.map(text=>({text})));
  }else{
+   if(kind==='KNOWLEDGE'){
+     add('comparison',reportLayoutEvidence(advisory.map(turn=>turn.message),language,vehicle));
+     const discussion=advisory.flatMap(turn=>{
+       const answer=turn.report?.assistant;
+       const originalLanguage=turn.report?.language??(matchesLanguage(turn.message)?language:language==='ar'?'en':'ar');
+       const question=turn.message.trim();
+       const text=answer?.intent==='ADVISORY'&&answer.source!=='INSUFFICIENT_EVIDENCE'&&answer.text.trim();
+       if(text&&answer)return [{text:question+'\n\n'+text,citations:answer.citations,language:originalLanguage}];
+       return question?[{text:question+'\n\n'+local([
+         'No verified answer was saved for this question.',
+         'لم تُحفظ إجابة موثّقة لهذا السؤال.',
+       ]),language:originalLanguage}]:[];
+     });
+     add('discussion',discussion);
+   }
    add('explanation',selected.filter(fact=>!['maintenance','transport','parts'].includes(fact.hint??'')).map(textFor));
    const maintenance=selected.filter(fact=>fact.hint==='maintenance').map(textFor);
    if(maintenance.length||candidates.length){
@@ -158,12 +234,27 @@ export async function buildVehicleAssessment(input:AssessmentInput, rank?:Assess
    add('maintenance',maintenance);
    add('parts',selected.filter(fact=>fact.hint==='parts').map(textFor));
    add('towing',selected.filter(fact=>fact.hint==='transport').map(textFor));
-   add('causes',candidates.map(({record})=>({text:record.name[language]+' · '+record.explanation[language],citations:record.references})));
+   const hypotheses=lastDiagnostic?.report?.decisionTrace?.hypotheses??[];
+   add('causes',candidates.map(({record})=>{
+     const hypothesis=hypotheses.find(entry=>entry.id===record.id);
+     const notes=(evidence:NonNullable<typeof hypothesis>['support'])=>[...new Set(evidence
+       .filter(entry=>matchesLanguage(entry.excerpt)).map(entry=>entry.excerpt.trim()))];
+     const support=hypothesis?notes(hypothesis.support):[];
+     const conflicts=hypothesis?notes(hypothesis.conflicts):[];
+     return {text:[record.name[language]+' · '+(hypothesis?.explanation[language]??record.explanation[language]),
+       support.length?local(['Supporting observations','الملاحظات الداعمة'])+': '+support.join(' / '):'',
+       conflicts.length?local(['Conflicting observations','الملاحظات المعارضة'])+': '+conflicts.join(' / '):'',
+     ].filter(Boolean).join('\n'),citations:hypothesis?.sources.map(source=>source.citation)??record.references};
+   }));
    const unanswered=new Set(candidates.flatMap(({cause})=>cause.missingInformation));
    const checks=candidates.flatMap(({record})=>record.questions.flatMap(question=>
      Object.values(question.prompt).some(text=>unanswered.has(text))&&!asksForEquipment(question.prompt[language])
       ?[{text:question.prompt[language],citations:record.references}]:[]));
-   add('inspections',checks.slice(0,3));
+   const trace=lastDiagnostic?.report?.decisionTrace;
+   const inspections=trace?.hypotheses.map(hypothesis=>({text:hypothesis.professionalInspection[language],
+     citations:hypothesis.sources.filter(source=>source.role==='SYSTEM_GUIDANCE').map(source=>source.citation)}));
+   add('inspections',inspections?.length?inspections:checks.slice(0,3));
+   add('missing',hypotheses.flatMap(hypothesis=>hypothesis.missing).map(missing=>({text:missing.question[language]})));
    const need=lastDiagnostic?.report?.vehicleNeeds?.find(need=>need.kind==='MECHANIC');
    const specialties=(need?.specialties??[]).flatMap(id=>specialtyLabels[id]?[local(specialtyLabels[id])]:[]);
    if(candidates.length){
@@ -175,9 +266,9 @@ export async function buildVehicleAssessment(input:AssessmentInput, rank?:Assess
      add('cost',[item(['Ask for the finding that supports replacing a part before authorizing the work.',
        'اطلب نتيجة الفحص التي تدعم استبدال القطعة قبل الموافقة على العمل.'])]);
    }
-   if(uncertain||latest?.report?.assistant?.source==='INSUFFICIENT_EVIDENCE'||!options.length&&!candidates.length){
+   if(kind==='DIAGNOSTIC'&&(uncertain||latest?.report?.assistant?.source==='INSUFFICIENT_EVIDENCE'||!options.length&&!candidates.length)){
      const question=latest?.report?.language===language?latest.report.followUpQuestions?.find(text=>!asksForEquipment(text)):undefined;
-     add('missing',question?[{text:question}]:[item(['The exact symptom, when it happens, or the wording of any warning would help narrow the assessment.',
+     if(!sections.some(section=>section.id==='missing'))add('missing',question?[{text:question}]:[item(['The exact symptom, when it happens, or the wording of any warning would help narrow the assessment.',
        'وصف العَرَض بدقة، وتوقيت حدوثه، أو نص أي تحذير يساعد على تضييق الاحتمالات.'])]);
    }
    if(selected.some(fact=>fact.hint==='maintenance')){
@@ -186,9 +277,58 @@ export async function buildVehicleAssessment(input:AssessmentInput, rank?:Assess
    }
  }
  add('next',next);
+ const latestReport=urgent?latest?.report:lastDiagnostic?.report;
+ const assessedNeeds=latestReport?assessVehicleNeeds({...latestReport,language,safety},
+   {language,message:(urgent?latest:lastDiagnostic)?.message??'',vehicle},selected.flatMap(fact=>fact.hint?[fact.hint]:[])):[];
+ const serviceKinds=['MECHANIC','PARTS','ROADSIDE'] as const;
+ const serviceGuidance:VehicleNeed[]=serviceKinds.map(kind=>{
+   const need=assessedNeeds.find(entry=>entry.kind===kind);
+   if(kind==='ROADSIDE'&&requiresEmergencyResponders(safety.codes)){
+     return {kind,status:'INSUFFICIENT_EVIDENCE',reason:local(['Follow the emergency instructions first. Arrange vehicle transport after responders address the immediate danger.',
+       'اتبع تعليمات الطوارئ أولًا. رتّب نقل المركبة بعد ما تتعامل الجهات المختصّة مع الخطر المباشر.'])};
+   }
+   if(need)return need;
+   return {kind,status:'INSUFFICIENT_EVIDENCE',reason:local(['The reported details do not establish this need yet.',
+     'التفاصيل المتاحة لسه ما بتحدد إذا هالخدمة لازمة.'])};
+ });
+ const services:NonNullable<VehicleAssessment['services']>=[];
+ if(latestReport&&kind!=='KNOWLEDGE'){
+   const decision=decideService({...latestReport,language,safety,vehicleNeeds:assessedNeeds},vehicle,
+     {messages:(urgent?relevant:diagnostics).map(turn=>turn.message)});
+   const modes=['ONLINE','ON_SITE','WORKSHOP','PARTS','TOWING'] as const;
+   if(decision.primary==='EMERGENCY')services.push({mode:'EMERGENCY',status:'REQUIRED',reason:decision.reason});
+   for(const mode of modes){
+     const next=decision.next.find(step=>step.mode===mode);
+     const parts=mode==='PARTS'?assessedNeeds.find(need=>need.kind==='PARTS'&&need.status==='POTENTIALLY_REQUIRED'):undefined;
+     services.push({mode,status:decision.primary===mode?(mode==='TOWING'?'REQUIRED':'RECOMMENDED'):
+       next||parts?'CONDITIONAL':'INSUFFICIENT_EVIDENCE',
+       reason:decision.primary===mode?[
+         decision.reason,
+         ...(['ONLINE','ON_SITE','WORKSHOP'].includes(mode)&&findings.length?[
+           local(['Have the vehicle details, symptom timing and any recorded warning or code ready for the provider.',
+             'جهّز بيانات المركبة وظروف ظهور الأعراض وأي تحذير أو رمز مسجّل قبل التواصل مع مقدم الخدمة.']),
+         ]:[]),
+       ].join(' '):next?.condition??parts?.reason??local([
+         'The current evidence does not establish a need for this service.',
+         'الأدلة الحالية لا تثبت الحاجة إلى هذه الخدمة.',
+       ])});
+   }
+ }
+ const concern=urgent?(findings[0]?.text??safety.warning):findings[0]?.text;
+ const comparison=sections.find(section=>section.id==='comparison');
+ const description=kind==='KNOWLEDGE'&&!normal
+   ?comparison?.items.at(-1)?.text.split('\n').slice(1).join('\n')||
+     advisory.find(turn=>turn.report?.assistant?.source!=='INSUFFICIENT_EVIDENCE'&&turn.report?.assistant?.text)
+       ?.report?.assistant?.text.split(/\n\s*\n/u)[0]||
+     local(['The available sources do not establish an answer to the questions in this conversation.',
+       'المراجع المتاحة لا تكفي للإجابة عن الأسئلة في هذه المحادثة.'])
+   :local(summary);
  return {
-   language,revision:input.revision,createdAt:new Date().toISOString(),turnsReviewed:turns.length,
+   formatVersion:assessmentFormatVersion,kind,services,language,revision:input.revision,createdAt:new Date().toISOString(),turnsReviewed:turns.length,
    vehicle:vehicle?{make:vehicle.make,model:vehicle.model,year:vehicle.year,fuel:vehicle.fuel}:undefined,
-   safety,summary:local(summary),sections,
+   safety,summary:concern?concern+'\n'+description:description,serviceGuidance:kind==='KNOWLEDGE'?[]:serviceGuidance,sections,
+   ...(kind!=='KNOWLEDGE'&&latest?.report?.decisionTrace?{decisionTrace:{...(urgent?latest.report.decisionTrace:lastDiagnostic?.report?.decisionTrace??latest.report.decisionTrace),
+     revision:input.revision,safety:{...latest.report.decisionTrace.safety,finding:safety,establishedBy:safety.source},
+     ...(urgent?{outcome:'SAFETY_ONLY' as const,hypotheses:[],followUpIds:[]}:{})}}:{}),
  };
 }

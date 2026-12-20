@@ -2,6 +2,7 @@ import accountProfileRouter from './account-profile.routes.js';
 import {requireAuth} from '../middleware/auth.middleware.js';
 import {accessToken, startSession, renewSession, revokeSession, validRefreshToken} from '../services/auth-session.service.js';
 import {createLoginLimiter} from '../services/login-limit.service.js';
+import {verifyAdminActivationProof} from '../services/otp.service.js';
 
 import { Router } from "express";
 import argon2 from "argon2";
@@ -11,6 +12,7 @@ import { prisma } from "../prisma.js";
 const router = Router();
 router.use("/profile",accountProfileRouter);
 const limitLogin = createLoginLimiter();
+const maximumPasswordLength = 1024;
 
 router.post("/login", async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -21,7 +23,7 @@ router.post("/login", async (req, res) => {
       typeof email !== "string" ||
       typeof password !== "string" ||
       !email.trim() || email.length > 254 ||
-      !password || password.length > 1024
+      !password || password.length > maximumPasswordLength
     ) {
       return res.status(400).json({
         success: false,
@@ -199,8 +201,9 @@ router.post("/admin/verify-invitation", async (req, res) => {
 });
 
 router.post("/admin/activate", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   try {
-    const { token, password } = req.body ?? {};
+    const { token, password, activationProof } = req.body ?? {};
 
     if (
       typeof token !== "string" ||
@@ -214,7 +217,7 @@ router.post("/admin/activate", async (req, res) => {
     }
 
     if (
-      password.length < 12 ||
+      password.length < 12 || password.length > maximumPasswordLength ||
       !/[A-Z]/.test(password) ||
       !/[a-z]/.test(password) ||
       !/[0-9]/.test(password) ||
@@ -226,11 +229,16 @@ router.post("/admin/activate", async (req, res) => {
       });
     }
 
+    if (typeof activationProof !== "string" || !/^[a-f0-9]{64}$/.test(activationProof)) {
+      return res.status(403).json({
+        success: false,
+        message: "A valid, verified OTP is required before activation.",
+      });
+    }
+
     const tokenHash = createHash("sha256")
       .update(token)
       .digest("hex");
-
-    const passwordHash = await argon2.hash(password);
 
     const result = await prisma.$transaction(async (tx) => {
       // Lock the invitation to prevent concurrent activation.
@@ -273,7 +281,8 @@ router.post("/admin/activate", async (req, res) => {
         latestOtp.verifiedAt === null ||
         latestOtp.consumedAt !== null ||
         latestOtp.expiresAt <= new Date() ||
-        latestOtp.attempts >= latestOtp.maxAttempts
+        latestOtp.attempts >= latestOtp.maxAttempts ||
+        !verifyAdminActivationProof(invitation.id, latestOtp.id, activationProof)
       ) {
         return { status: "OTP_REQUIRED" as const };
       }
@@ -288,6 +297,7 @@ router.post("/admin/activate", async (req, res) => {
         return { status: "ACCOUNT_EXISTS" as const };
       }
 
+      const passwordHash = await argon2.hash(password);
       const now = new Date();
 
       // Consume the verified OTP inside the transaction.

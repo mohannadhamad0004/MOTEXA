@@ -1,12 +1,13 @@
-import ExpertCommunity,{CommunityInbox,ExpertWhatsAppConsent,type ExpertConsultationSeed} from './ExpertCommunity';
-import {ExpertWhatsApp} from './ExpertCommunityContact';
+import ExpertCommunity,{CommunityInbox,type ExpertConsultationSeed} from './ExpertCommunity';
+import {Ionicons} from '@expo/vector-icons';
 import ExpertDirectory from './ExpertDirectory';
-import type {ServiceHandoff} from './intelligence-api';
+import type {IntelligenceServiceSeed,ServiceHandoff} from './intelligence-api';
 import IntelligenceServiceReport from './IntelligenceServiceReport';
 import MechanicIntelligenceFeedback from './MechanicIntelligenceFeedback';
 import {type ReactNode,useEffect,useRef,useState} from 'react';
-import {AppState,Image,Pressable,View} from 'react-native';
-import {HeroReveal,Text} from './MotexaVisual';
+import {AppState,Image,KeyboardAvoidingView,Modal,Platform,Pressable,View} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {HeroReveal,Text,useReducedMotion} from './MotexaVisual';
 import {MechanicField,MechanicNote,useMechanicTheme} from './MechanicUI';
 import {JourneyState} from './design-system';
 import {ServiceJourneyHeading,ServiceJourneyPanel,ServiceJourneySteps} from './ServiceJourneyPanel';
@@ -23,24 +24,27 @@ import {ConsultationAttachment,MediaComposer,chooseConsultationAvatar} from './C
 import {ConsultationChoices,ConsultationReview,ReportEditor,ReportView} from './ConsultationReport';
 import {ConsultationConversation} from './ConsultationConversation';
 import {ConsultationCalls} from './ConsultationCalls';
+import {ConsultationRingtone} from './ConsultationRingtone';
 
-type Feed={current:Summary[];history:Summary[];unread:Record<string,number>;next:string|null};
+type Feed={current:Summary[];history:Summary[];unread:Record<string,number>;next:string|null;incomingCall?:{id:string;kind:'AUDIO'|'VIDEO';consultationId:string}|null};
+export type MechanicConsultationView='all'|'requests'|'chats'|'community';
 const vehicleText=(car:VehicleInfo)=>car.make+' '+car.model+' · '+car.year;
 const specialtyOptions=Object.fromEntries(mechanicSpecializations.map(([id,en,ar])=>[id,[en,ar]])) as Record<string,[string,string]>;
 
-export default function OnlineConsultationWorkspace({mechanic=false,vehicles=[],initialId,initialCommunityThread,onGarage,onHandoff,onHistoryChange,assessment,onAssessmentUsed,onCommunityNavigate}:{
- mechanic?:boolean;vehicles?:OwnerVehicle[];initialId?:string;initialCommunityThread?:string;onGarage?:()=>void;onHandoff?:(handoff:Handoff)=>void;
- onHistoryChange?:()=>void;assessment?:ServiceHandoff;onAssessmentUsed?:()=>void;onCommunityNavigate?:()=>void;
+export default function OnlineConsultationWorkspace({mechanic=false,vehicles=[],initialId,initialMechanicView='all',onGarage,onHandoff,onHistoryChange,assessment,serviceSeed,onAssessmentUsed,onCommunityNavigate}:{
+ mechanic?:boolean;vehicles?:OwnerVehicle[];initialId?:string;initialMechanicView?:MechanicConsultationView;onGarage?:()=>void;onHandoff?:(handoff:Handoff)=>void;
+ onHistoryChange?:()=>void;assessment?:ServiceHandoff;serviceSeed?:IntelligenceServiceSeed;onAssessmentUsed?:()=>void;onCommunityNavigate?:()=>void;
 }){
  const theme=useMechanicTheme(),{t,ink,align,ar}=theme;
- const [id,setId]=useState(initialId??''),[compose,setCompose]=useState(false),[history,setHistory]=useState(false);
- const [tab,setTab]=useState<'experts'|'community'|'private'>(initialCommunityThread!==undefined?'community':mechanic||assessment||initialId?'private':'community');
- const [thread,setThread]=useState(initialCommunityThread??'');
- const [expert,setExpert]=useState<ExpertConsultationSeed>();
+ const [id,setId]=useState(initialId??''),[compose,setCompose]=useState(!!serviceSeed&&!mechanic&&!initialId),[history,setHistory]=useState(false);
+ const [tab,setTab]=useState<'experts'|'community'|'private'>(mechanic&&initialMechanicView==='community'?'community':mechanic||assessment||initialId?'private':'experts');
+ const [view,setView]=useState<'all'|'requests'|'chats'>(initialMechanicView==='community'?'all':initialMechanicView);
+ const [thread,setThread]=useState('');
+ const [opening,setOpening]=useState(false),[openError,setOpenError]=useState(''),[settings,setSettings]=useState(false);
+ const openingLock=useRef(false);
  const [feed,setFeed]=useState<Feed|null>(null),[offline,setOffline]=useState(false);
  const [older,setOlder]=useState<Summary[]>([]),[cursor,setCursor]=useState<string|null|undefined>();
  const [loading,setLoading]=useState(false),[revision,setRevision]=useState(0);
- const heading={fontSize:ar?22:29,lineHeight:34,fontFamily:ar?undefined:'MotexaCormorant',color:ink,textAlign:align};
  useEffect(()=>{
   if(id||compose)return;
   let live=true,working=false;
@@ -66,79 +70,128 @@ export default function OnlineConsultationWorkspace({mechanic=false,vehicles=[],
   }catch{setOffline(true);}
   finally{setLoading(false);}
  }
+ async function openChat(mechanicId:string,communityQuestionId?:string){
+  if(openingLock.current)return;
+  const vehicle=vehicles.find(item=>item.isActive)??vehicles[0];
+  openingLock.current=true;setOpening(true);setOpenError('');
+  try{
+    const result=await mechanicApi<{id:string}>(consultations+'/direct-chat','POST',{
+      mechanicId,communityQuestionId,vehicleId:vehicle?.id,
+    });
+    setId(result.id);setTab('private');onHistoryChange?.();onCommunityNavigate?.();
+  }catch(e){setOpenError(mobileError(e,t));}
+  finally{openingLock.current=false;setOpening(false);}
+ }
  if(id)return <ConsultationDetail key={id} id={id} mechanic={mechanic} onBack={()=>{setId('');onHistoryChange?.();}} onChange={onHistoryChange} onHandoff={onHandoff}/>;
- if(compose)return <ConsultationDraft vehicles={vehicles} assessment={expert?undefined:assessment} expert={expert}
-  onBack={()=>{setCompose(false);setExpert(undefined);onCommunityNavigate?.();}} onGarage={onGarage}
-  onOpen={id=>{if(!expert)onAssessmentUsed?.();setExpert(undefined);setTab('private');setCompose(false);setId(id);}}/>;
+ if(compose)return <ConsultationDraft vehicles={vehicles} assessment={assessment} serviceSeed={serviceSeed}
+  onBack={()=>{onAssessmentUsed?.();setCompose(false);onCommunityNavigate?.();}} onGarage={onGarage}
+  onOpen={id=>{onAssessmentUsed?.();setTab('private');setCompose(false);setId(id);}}/>;
  function list(items:Summary[]){
-  return items.map(item=>{
+  return [...items].sort((a,b)=>(b.lastMessage?.createdAt??b.createdAt).localeCompare(a.lastMessage?.createdAt??a.createdAt)).map(item=>{
    const unread=feed?.unread[item.id]??0;
    const status=mechanic&&item.invites[0]?.status!=='SELECTED'?item.invites[0]?.status??item.status:item.status;
-   return <OwnerSurface key={item.id}>
-    <Text style={heading}>{vehicleText(item.vehicleSnapshot)}</Text>
-    <OwnerLine label={t('Problem','المشكلة')} value={label(categoryLabels,item.category,t)}/>
-    <OwnerLine label={t('Status','الحالة')} value={label(consultationLabels,status,t)}/>
-    <OwnerLine label={t('Requested','وقت الطلب')} value={new Date(item.createdAt).toLocaleString(ar?'ar':'en')}/>
-    <MechanicButton label={t('Open consultation','افتح الاستشارة')+(unread?' · '+unread+' '+t('unread','غير مقروءة'):'')}
-      onPress={()=>setId(item.id)}/>
-   </OwnerSurface>;
+   const title=item.peerName??vehicleText(item.vehicleSnapshot);
+   const last=item.lastMessage;
+   const emphasized=mechanic&&(status==='INVITED'||unread>0);
+   return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={title}
+      accessibilityHint={t('Opens this consultation','يفتح هذه الاستشارة')} onPress={()=>setId(item.id)}
+      style={({pressed})=>({flexDirection:theme.row,gap:11,alignItems:'center',minHeight:72,padding:10,
+        borderWidth:1,borderColor:emphasized?theme.bronze:theme.border,borderRadius:17,
+        backgroundColor:pressed?theme.soft:theme.surface})}>
+    <View style={{width:44,height:44,borderRadius:15,backgroundColor:theme.soft,alignItems:'center',justifyContent:'center'}}>
+      <Ionicons name={mechanic&&status==='INVITED'?'mail-outline':item.peerName?'person-outline':'chatbubble-outline'} size={20} color={theme.bronze}/>
+    </View>
+    <View style={{flex:1,minWidth:0,gap:3}}>
+      <Text numberOfLines={1} style={{color:ink,textAlign:align,fontSize:16,fontWeight:'700'}}>{title}</Text>
+      <Text numberOfLines={1} style={{color:theme.muted,textAlign:align,fontSize:13,lineHeight:19}}>
+        {last?(last.body||t('Attachment','مرفق')):mechanic?label(categoryLabels,item.category,t):label(consultationLabels,status,t)}
+      </Text>
+      {mechanic&&<Text style={{color:theme.bronze,textAlign:align,fontSize:11,lineHeight:18,fontWeight:'600'}}>
+        {status==='INVITED'?t('Awaiting your response','بانتظار ردّك'):label(consultationLabels,status,t)}
+      </Text>}
+    </View>
+    <View style={{gap:4,alignItems:'center'}}>
+      <Text style={{fontSize:10,color:theme.muted}}>{new Date(last?.createdAt??item.createdAt).toLocaleTimeString(ar?'ar':'en',{hour:'numeric',minute:'2-digit'})}</Text>
+      {!!unread&&<Text accessibilityLabel={t('Unread messages','رسائل غير مقروءة')+' '+number.format(unread)}
+        style={{backgroundColor:theme.soft,color:theme.bronze,fontWeight:'700',borderRadius:9,paddingHorizontal:6}}>{number.format(unread)}</Text>}
+    </View>
+   </Pressable>;
   });
  }
  const current=feed?.current??[];
+ const incoming=feed?.incomingCall;
  const privateCount=current.length;
  const number=new Intl.NumberFormat(ar?'ar':'en');
- const inboxCounts=[
-  {label:t('New requests','طلبات جديدة'),count:current.filter(item=>item.invites[0]?.status==='INVITED').length},
-  {label:t('Open chats','محادثات مفتوحة'),count:current.filter(item=>item.status==='ACTIVE'&&item.invites[0]?.status==='SELECTED').length},
-  {label:t('Unread messages','رسائل غير مقروءة'),count:current.reduce((total,item)=>total+(feed?.unread[item.id]??0),0)},
- ];
+ const waiting=current.filter(item=>item.status==='MATCHING');
+ const active=current.filter(item=>item.status!=='MATCHING');
+ const groups=[
+  {key:'requests',title:t('Consultation requests','طلبات الاستشارة'),items:waiting},
+  {key:'chats',title:t('Active consultations','الاستشارات الجارية'),items:active},
+ ].filter(group=>view==='all'||group.key===view);
+ const inboxTabs=[
+  {key:'all',label:t('All','الكل')},
+  {key:'requests',label:t('Requests','الطلبات')},
+  {key:'chats',label:t('Chats','المحادثات')},
+ ] as const;
  const activeCount=privateCount?' · '+new Intl.NumberFormat(ar?'ar':'en').format(privateCount):'';
  const past=Array.from(new Map([...(feed?.history??[]),...older].map(item=>[item.id,item])).values());
  const tabs:{key:typeof tab;caption:string}[]=[{key:'community',caption:t('Community','المجتمع')}];
  if(!mechanic)tabs.push({key:'experts',caption:t('Experts','الخبراء')});
  tabs.push({key:'private',caption:(mechanic?t('Incoming requests','الطلبات الواردة'):t('Private','الاستشارات الخاصة'))+activeCount});
  return <View style={{direction:'ltr',gap:14}} testID="online-consultation-workspace">
-  <View style={{gap:12}}>
-    <ServiceJourneyHeading icon="chatbubbles-outline" title={mechanic?t('Online consultation inbox','وارد الاستشارات الأونلاين'):t('Mechanic community','مجتمع الميكانيكيين')}/>
-    <View accessibilityRole="tablist" style={{flexDirection:theme.row,flexWrap:'wrap',gap:5,padding:4,borderRadius:16,backgroundColor:theme.soft}}>
+  {(!mechanic||tab==='community')&&<View style={{gap:12}}>
+    {!mechanic&&<ServiceJourneyHeading icon="chatbubbles-outline" title={t('Online consultations','الاستشارات الأونلاين')}/>}
+    {mechanic&&tab==='community'&&<MechanicButton compact secondary label={t('Back to chats','العودة للمحادثات')} onPress={()=>setTab('private')}/>}
+    {!mechanic&&<View accessibilityRole="tablist" style={{flexDirection:theme.row,flexWrap:'wrap',gap:5,padding:4,borderRadius:16,backgroundColor:theme.soft}}>
       {tabs.map(({key,caption})=><Pressable key={key} accessibilityRole="tab" accessibilityState={{selected:key===tab}}
         onPress={()=>setTab(key)} style={({pressed})=>({flexGrow:1,minHeight:42,paddingHorizontal:8,paddingVertical:8,
           justifyContent:'center',alignItems:'center',borderRadius:12,borderWidth:1,borderColor:key===tab?theme.bronze:'transparent',
           backgroundColor:key===tab?theme.surface:'transparent',opacity:pressed?.7:1})}>
         <Text style={{textAlign:'center',color:key===tab?theme.ink:theme.muted,fontSize:12,lineHeight:20,fontWeight:'700'}}>{caption}</Text>
       </Pressable>)}
-    </View>
-  </View>
-  {tab==='experts'?<ExpertDirectory onRequest={profile=>{
-    if(feed?.current.length){setTab('private');onCommunityNavigate?.();return;}
-    setExpert({expertId:profile.id,name:profile.name,category:'UNKNOWN',specialization:profile.specializations[0]??null,description:''});
-    setCompose(true);onCommunityNavigate?.();
-  }}/>:tab==='community'?<ExpertCommunity mechanic={mechanic} thread={thread} onThread={id=>{setThread(id);onCommunityNavigate?.();}}
-    canConsult={!!feed&&!offline&&feed.current.length===0} onFindExperts={()=>{setTab('experts');onCommunityNavigate?.();}}
-    onConsult={seed=>{setExpert(seed);setCompose(true);}}/>:<>
+    </View>}
+  </View>}
+  {incoming&&!offline&&<ServiceJourneyPanel highlighted padding={12}>
+    <ConsultationRingtone key={incoming.id} incoming/>
+    <ServiceJourneyHeading icon="call-outline"
+      title={incoming.kind==='VIDEO'?t('Incoming video call','مكالمة فيديو واردة'):t('Incoming voice call','مكالمة صوتية واردة')}
+      subtitle={current.find(item=>item.id===incoming.consultationId)?.peerName??undefined}/>
+    <MechanicButton tone="copper" label={t('Open incoming call','افتح المكالمة الواردة')} onPress={()=>setId(incoming.consultationId)}/>
+  </ServiceJourneyPanel>}
+  {opening&&<JourneyState kind="loading" title={t('Opening conversation…','جارٍ فتح المحادثة…')}/>}
+  {!!openError&&<MechanicNote error>{openError}</MechanicNote>}
+  {openError&&!vehicles.length&&!!onGarage&&<MechanicButton compact secondary label={t('Open my garage','افتح مرآبي')} onPress={onGarage}/>}
+  {tab==='experts'?<ExpertDirectory onRequest={profile=>void openChat(profile.id)}/>:tab==='community'?<ExpertCommunity mechanic={mechanic} thread={thread} onThread={id=>{setThread(id);onCommunityNavigate?.();}}
+    canConsult={!!feed&&!offline&&!opening} onFindExperts={()=>{setTab('experts');onCommunityNavigate?.();}}
+    onConsult={seed=>void openChat(seed.expertId,seed.questionId)}/>:<>
+  {mechanic&&<View accessibilityRole="tablist" style={{flexDirection:theme.row,gap:4,padding:4,borderRadius:15,backgroundColor:theme.soft}}>
+    {inboxTabs.map(item=><Pressable key={item.key} accessibilityRole="tab" accessibilityState={{selected:view===item.key}}
+      onPress={()=>setView(item.key)} style={{flex:1,minHeight:44,justifyContent:'center',alignItems:'center',
+        paddingHorizontal:4,borderRadius:11,backgroundColor:view===item.key?theme.surface:'transparent'}}>
+      <Text style={{color:view===item.key?ink:theme.muted,textAlign:'center',fontSize:12,lineHeight:19,fontWeight:view===item.key?'700':'500'}}>{item.label}</Text>
+    </Pressable>)}
+  </View>}
   {!mechanic&&<MechanicButton compact tone="copper" arrow label={t('Find a specialist','ابحث عن مختص')}
-    disabled={!feed||offline||feed.current.length>0} onPress={()=>{setExpert(undefined);setCompose(true);}}/>}
+    disabled={!feed||offline||feed.current.length>0} onPress={()=>setCompose(true)}/>}
   {offline&&<>
    <MechanicNote error>{t('Live updates unavailable. Your consultation is saved.','التحديثات المباشرة غير متاحة. استشارتك محفوظة.')}</MechanicNote>
    <MechanicButton secondary label={t('Retry','حاول مجددًا')} onPress={()=>setRevision(value=>value+1)}/>
   </>}
   {!feed&&!offline&&<JourneyState kind="loading" title={t('Loading consultations…','جارٍ تحميل الاستشارات…')}/>}
 
-  {mechanic&&feed&&<View accessibilityLabel={t('Consultation inbox counts','أعداد وارد الاستشارات')}
-    style={{flexDirection:theme.row,gap:6}}>
-    {inboxCounts.map(item=><View key={item.label} style={{flex:1,minWidth:0,gap:2,padding:9,
-      borderRadius:14,borderWidth:1,borderColor:theme.border,backgroundColor:theme.soft}}>
-      <Text style={{fontSize:21,lineHeight:28,color:theme.bronze,textAlign:align,fontWeight:'700'}}>{number.format(item.count)}</Text>
-      <Text style={{fontSize:11,lineHeight:18,color:ink,textAlign:align}}>{item.label}</Text>
-    </View>)}
-  </View>}
-  {list(current)}
+  {mechanic?groups.filter(group=>group.items.length>0).map(group=><View key={group.title} style={{gap:8}}>
+    <Text accessibilityRole="header" style={{color:ink,textAlign:align,fontSize:16,lineHeight:24,fontWeight:'700'}}>
+      {group.title+' · '+number.format(group.items.length)}
+    </Text>
+    {list(group.items)}
+  </View>):list(current)}
+  {feed&&(mechanic?groups.every(group=>!group.items.length):!current.length)&&<JourneyState kind="empty"
+    title={mechanic&&view==='chats'?t('No active chats','ما في محادثات جارية'):mechanic
+    ?t('No direct consultation requests','ما في طلبات استشارة خاصة حاليًا'):t('No active consultation','لا توجد استشارة جارية')}/>}
   {mechanic&&<CommunityInbox onOpen={question=>{setThread(question);setTab('community');onCommunityNavigate?.();}}
     onViewAll={()=>{setThread('');setTab('community');onCommunityNavigate?.();}}/>}
-  {feed&&!current.length&&<JourneyState kind="empty" title={mechanic
-    ?t('No direct consultation requests','ما في طلبات استشارة خاصة حاليًا')
-    :t('No active consultation','لا توجد استشارة جارية')}/>}
-  {mechanic&&<><ConsultationAvailability/><ExpertWhatsAppConsent/></>}
+  {mechanic&&<MechanicButton compact secondary label={settings?t('Hide availability','أخفِ التوفّر'):t('Availability settings','إعدادات التوفّر')} onPress={()=>setSettings(value=>!value)}/>}
+  {mechanic&&settings&&<ConsultationAvailability/>}
   <MechanicButton secondary label={history?t('Hide history','أخفِ السجل'):t('Consultation history','سجل الاستشارات')} onPress={()=>setHistory(v=>!v)}/>
   {history&&<>
     {!past.length&&<MechanicNote>{t('No previous consultations.','لا توجد استشارات سابقة.')}</MechanicNote>}
@@ -214,7 +267,6 @@ function ConsultationSpecialistCard({profile,action,disabled,onPress}:{profile:S
   {!!profile.status&&<OwnerLine label={t('Completed consultations','الاستشارات المكتملة')} value={String(profile.completed)}/>}
   {profile.status&&profile.summary&&<Text style={{textAlign:m.align,color:m.ink}}>{profile.summary}</Text>}
   <MechanicButton compact label={action} disabled={disabled} onPress={onPress}/>
-  {!!profile.whatsapp&&<ExpertWhatsApp expertId={profile.id}/>}
  </ServiceJourneyPanel>;
 }
 
@@ -227,10 +279,10 @@ function SpecialistGrid({profiles,render}:{profiles:Specialist[];render:(profile
  </View>;
 }
 
-function ConsultationDraft({vehicles,onBack,onGarage,onOpen,assessment,expert}:{vehicles:OwnerVehicle[];expert?:ExpertConsultationSeed;assessment?:ServiceHandoff;onBack:()=>void;onGarage?:()=>void;onOpen:(id:string)=>void}){
+function ConsultationDraft({vehicles,onBack,onGarage,onOpen,assessment,expert,serviceSeed}:{vehicles:OwnerVehicle[];expert?:ExpertConsultationSeed;assessment?:ServiceHandoff;serviceSeed?:IntelligenceServiceSeed;onBack:()=>void;onGarage?:()=>void;onOpen:(id:string)=>void}){
  const {t}=useMechanicTheme();
- const [vehicleId,setVehicle]=useState(vehicles.find(car=>car.isActive)?.id??''),[category,setCategory]=useState(expert?.category??'');
- const [specialization,setSpecialty]=useState(expert?.specialization??''),[description,setDescription]=useState(expert?.description??(assessment?t('Private Intelligence assessment available once matched.','يتاح تقييم موتكسا الخاص بعد اختيار الميكانيكي.'):'')),[date,setDate]=useState('');
+ const [vehicleId,setVehicle]=useState(assessment?.vehicleId??serviceSeed?.vehicleId??vehicles.find(car=>car.isActive)?.id??''),[category,setCategory]=useState(expert?.category??(serviceSeed?'UNKNOWN':''));
+ const [specialization,setSpecialty]=useState(expert?.specialization??assessment?.draft?.specialty??serviceSeed?.specialty??''),[description,setDescription]=useState(expert?.description??(assessment?t('Private Intelligence assessment available once matched.','يتاح تقييم موتكسا الخاص بعد اختيار الميكانيكي.'):'')),[date,setDate]=useState('');
  const [media,setMedia]=useState<Media[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [mode,setMode]=useState<'broadcast'|'direct'>(expert?'direct':'broadcast');
  const [preferredId,setPreferredId]=useState(expert?.expertId??'');
@@ -324,7 +376,8 @@ function ConsultationDraft({vehicles,onBack,onGarage,onOpen,assessment,expert}:{
 export function ConsultationDetail({id,mechanic,onBack,onChange,onHandoff}:{
  id:string;mechanic:boolean;onBack?:()=>void;onChange?:()=>void;onHandoff?:(handoff:Handoff)=>void;
 }){
- const {t,ar}=useMechanicTheme();
+ const {t,ar,canvas}=useMechanicTheme();
+ const reduced=useReducedMotion();
  const [room,setRoom]=useState<Room|null>(null),[busy,setBusy]=useState(false);
  const [offline,setOffline]=useState(false),[error,setError]=useState(''),[callOpen,setCallOpen]=useState(false);
  const [closing,setClosing]=useState(false),[revision,setRevision]=useState(0);
@@ -368,6 +421,18 @@ export function ConsultationDetail({id,mechanic,onBack,onChange,onHandoff}:{
  const labels=consultationLabels;
  return <View style={{gap:12}} testID="online-consultation-detail">
   {onBack&&<MechanicButton secondary label={t('Back to consultations','العودة إلى الاستشارات')} onPress={onBack}/>}
+  {privateRoom&&<MechanicButton tone="copper" label={t('Open conversation','افتح المحادثة')} onPress={()=>setShowChat(true)}/>}
+  {privateRoom&&<Modal visible={showChat} animationType={reduced?'none':'slide'} presentationStyle="fullScreen"
+    onRequestClose={()=>{if(!callOpen)setShowChat(false);}}>
+    <SafeAreaView style={{flex:1,backgroundColor:canvas}}>
+      <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
+        <View style={{width:'100%',maxWidth:860,alignSelf:'center',flex:1,minHeight:0}}>
+          <ConsultationConversation key={room.id} room={room} callOpen={callOpen} onDetails={()=>setShowChat(false)}
+            renderHeader={identity=><ConsultationCalls compact identity={identity} id={id} self={room.self} writable={active} onLive={setCallOpen}/> }/>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  </Modal>}
   <ServiceJourneyPanel>
    <ServiceJourneyHeading icon="car-sport-outline" title={vehicleText(room.vehicleSnapshot)}
     subtitle={label(labels,mechanic&&!privateRoom&&room.invitation?room.invitation:room.status,t)}/>
@@ -407,18 +472,6 @@ export function ConsultationDetail({id,mechanic,onBack,onChange,onHandoff}:{
   {offline&&<MechanicNote error>{t('Connection lost. Reconnecting to your saved consultation…','انقطع الاتصال. جارٍ إعادة الاتصال بالاستشارة المحفوظة…')}</MechanicNote>}
   {mechanic&&room.requestId&&<IntelligenceServiceReport key={room.requestId} serviceId={room.requestId}/>}
   {mechanic&&room.requestId&&room.status==='COMPLETED'&&<MechanicIntelligenceFeedback serviceId={room.requestId}/>}
-  {privateRoom&&<ServiceJourneyPanel padding={12}>
-    <View accessibilityRole="tablist" style={{gap:6}}>
-      <Pressable accessibilityRole="tab" accessibilityState={{selected:showChat}} disabled={callOpen}
-        onPress={()=>setShowChat(value=>!value)} style={{minHeight:44,justifyContent:'center'}}>
-        <ServiceJourneyHeading icon="chatbubbles-outline" title={t('Consultation chat','محادثة الاستشارة')}/>
-      </Pressable>
-    </View>
-    {showChat&&<>
-      <ConsultationCalls id={id} self={room.self} writable={active} onLive={setCallOpen}/>
-      <ConsultationConversation room={room} callOpen={callOpen}/>
-    </>}
-  </ServiceJourneyPanel>}
   {mechanic&&active&&!callOpen&&<ReportEditor busy={busy||offline} submit={body=>void perform('/report',body)}/>}
   {room.report&&<ReportView report={room.report}/>}
   {room.status==='COMPLETED'&&(room.rating!==null||!mechanic)&&<ConsultationReview room={room} busy={busy||offline}

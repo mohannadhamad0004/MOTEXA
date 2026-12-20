@@ -1,4 +1,4 @@
-import type {ServiceHandoff} from './intelligence-api';
+import type {IntelligenceServiceSeed,ServiceHandoff} from './intelligence-api';
 import {useEffect,useRef,useState} from 'react';
 import {View} from 'react-native';
 import {Text,useReducedMotion} from './MotexaVisual';
@@ -27,8 +27,8 @@ const problems = [
 ] as const;
 const defaultCenter = {latitude:31.9,longitude:35.2};
 
-export default function MobileMechanicBooking({vehicles,activeVehicleId,onVehicle,onOpen,onExit,onStageChange,handoff,assessment}:{
-  vehicles:OwnerVehicle[]; activeVehicleId?:string; handoff?:Handoff; assessment?:ServiceHandoff;
+export default function MobileMechanicBooking({vehicles,activeVehicleId,onVehicle,onOpen,onExit,onStageChange,handoff,assessment,serviceSeed}:{
+  vehicles:OwnerVehicle[]; activeVehicleId?:string; handoff?:Handoff; assessment?:ServiceHandoff;serviceSeed?:IntelligenceServiceSeed;
   onVehicle:(vehicle:OwnerVehicle)=>void; onOpen:(id:string)=>void; onExit:()=>void; onStageChange:()=>void;
 }) {
   const {t,ar,align,ink,dark} = useMechanicTheme();
@@ -40,7 +40,7 @@ export default function MobileMechanicBooking({vehicles,activeVehicleId,onVehicl
   const [vehicleId,setVehicleId] = useState(handoff?.vehicleId ?? activeVehicleId ?? '');
   const [problem,setProblem] = useState<number|null>(handoff?3:null);
   const [description,setDescription] = useState(handoff?.description.slice(0,2000)??(assessment?(assessment.draft?.note||t('The Intelligence assessment will be available after acceptance.','سيكون تقييم موتكسا متاحاً بعد قبول الطلب.')):''));
-  const [specialization,setSpecialization] = useState(handoff?.specialization??assessment?.draft?.specialty??'');
+  const [specialization,setSpecialization] = useState(handoff?.specialization??assessment?.draft?.specialty??serviceSeed?.specialty??'');
   const [photos,setPhotos] = useState<string[]>([]);
   const [address,setAddress] = useState('');
   const [coordinates,setCoordinates] = useState({lat:'',lon:''});

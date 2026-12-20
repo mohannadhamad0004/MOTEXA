@@ -1,3 +1,8 @@
+import {existsSync, readFileSync} from 'node:fs';
+import {createServer} from 'node:https';
+import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {startAcademicVerificationWorker} from './services/academic-verification-queue.js';
 import consultationRoutes,{expireConsultations} from './routes/consultation.routes.js';
 import mobileServiceRoutes,{expireMobileRequests} from './routes/mobile-service.routes.js';
 import intelligenceRoutes from './routes/intelligence.routes.js';
@@ -63,6 +68,27 @@ app.use("/api/auth/password-reset", passwordResetRoutes);
 app.use("/api/admin-management", adminRoutes);
 app.use("/api/admin-invitations", adminInvitationRoutes);
 app.use("/api/auth/admin", adminOtpRoutes);
+if (process.argv.includes('--web') || process.env.MOTEXA_WEB_DIST) {
+  const dist = process.env.MOTEXA_WEB_DIST
+    ? resolve(process.env.MOTEXA_WEB_DIST)
+    : fileURLToPath(new URL('../../mobile/dist/', import.meta.url));
+  if (!existsSync(resolve(dist, 'index.html'))) throw new Error('Build the Expo web app with npm run build:web first.');
+  const serveWeb = express.static(dist, {extensions: ['html'], redirect: true});
+  app.get('/customer', (req, res, next) => {
+    if (req.path.endsWith('/')) return next();
+    const query = req.originalUrl.slice(req.path.length);
+    res.redirect(307, '/customer/' + query);
+  });
+  const mechanicDetailPage=resolve(dist,'admin/mechanics/[id].html');
+  app.get(/^\/admin\/mechanics\/[A-Za-z0-9_-]+\/?$/, (_req,res,next)=>{
+    if(!existsSync(mechanicDetailPage))return next();
+    res.sendFile(mechanicDetailPage);
+  });
+  app.use((req, res, next) => {
+    if (req.path === '/api' || req.path.startsWith('/api/')) return next();
+    serveWeb(req, res, next);
+  });
+}
 app.use(unexpectedErrorHandler());
 setInterval(() => {
   void expireMobileRequests().catch(() => console.error('Could not expire mobile service requests.'));
@@ -73,11 +99,16 @@ setInterval(() => {
 setInterval(() => {
   void expireWorkshopRequests().catch(() => console.error('Could not expire workshop requests.'));
 }, 30000).unref();
-const server = app.listen(port, host, () => {
+const tlsCert = process.env.MOTEXA_TLS_CERT_FILE;
+const tlsKey = process.env.MOTEXA_TLS_KEY_FILE;
+if (Boolean(tlsCert) !== Boolean(tlsKey)) throw new Error('Configure both MOTEXA_TLS_CERT_FILE and MOTEXA_TLS_KEY_FILE.');
+const httpsServer = tlsCert && tlsKey ? createServer({cert: readFileSync(tlsCert), key: readFileSync(tlsKey)}, app) : undefined;
+const server = (httpsServer ?? app).listen(port, host, () => {
+  startAcademicVerificationWorker();
   const address = server.address();
   if (address && typeof address !== 'string') {
     const ip = address.address.includes(':') ? '[' + address.address + ']' : address.address;
-    console.log('MOTEXA Server listening on http://' + ip + ':' + address.port);
+    console.log(`MOTEXA Server listening on ${httpsServer ? 'https' : 'http'}://` + ip + ':' + address.port);
   }
 });
 server.on('error', (error: NodeJS.ErrnoException) => {

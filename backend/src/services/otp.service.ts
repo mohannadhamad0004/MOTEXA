@@ -46,7 +46,10 @@ export function verifyOtpHash(
     return false;
   }
 
-  const expectedHash = hashOtp(invitationId, otp);
+  return matchesHexHash(hashOtp(invitationId, otp), storedHash);
+}
+
+function matchesHexHash(expectedHash: string, storedHash: string) {
 
   if (!/^[a-f0-9]{64}$/i.test(storedHash)) {
     return false;
@@ -56,6 +59,16 @@ export function verifyOtpHash(
     Buffer.from(expectedHash, "hex"),
     Buffer.from(storedHash, "hex")
   );
+}
+
+export function adminActivationProof(invitationId: string, challengeId: string) {
+  return createHmac("sha256", getOtpSecret())
+    .update(JSON.stringify(["administrator-activation", invitationId, challengeId]))
+    .digest("hex");
+}
+
+export function verifyAdminActivationProof(invitationId: string, challengeId: string, proof: string) {
+  return matchesHexHash(adminActivationProof(invitationId, challengeId), proof);
 }
 
 export function getOtpExpiryDate(): Date {

@@ -22,7 +22,7 @@ import { CanvasFill } from "../../../components/BrandSurfaces";
 import { Text } from "../../../components/MotexaVisual";
 import { EditorialTitle } from "../../../components/PremiumUI";
 import BrandWordmark from "../../../components/BrandWordmark";
-import MotexaDialog from "../../../components/MotexaDialog";
+import SignOutDialog from "../../../components/SignOutDialog";
 import { WorkspacePhotography } from "../../../components/WorkspacePhotography";
 import { useLanguage } from "../../../i18n/LanguageContext";
 
@@ -373,17 +373,8 @@ export default function MoreScreen() {
           </View>
         </View>
       </Modal>
-      <MotexaDialog
-        icon="log-out-outline"
+      <SignOutDialog
         visible={logoutVisible}
-        type="warning"
-        title={t("Sign Out?", "تسجيل الخروج؟")}
-        message={t(
-          "Sign out of your account? You can sign in again at any time.",
-          "هل تريد تسجيل الخروج من حسابك؟ يمكنك العودة في أي وقت.",
-        )}
-        confirmText={t("Sign Out", "تسجيل الخروج")}
-        cancelText={t("Cancel", "إلغاء")}
         loading={loggingOut}
         onConfirm={confirmLogout}
         onCancel={() => setLogoutVisible(false)}

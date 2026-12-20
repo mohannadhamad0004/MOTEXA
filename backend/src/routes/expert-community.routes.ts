@@ -75,7 +75,7 @@ router.post('/community/questions',async(req,res)=>{
   const category = choice(req.body?.category,categories);
   const specialization = req.body?.specialization==null ? null : choice(req.body.specialization,specialties);
   const clientKey = field(req.body?.clientKey,8,80);
-  const language = req.body?.perspectiveLanguage;
+  const language:unknown = req.body?.perspectiveLanguage;
   if(language!==undefined&&language!=='ar'&&language!=='en')fail(400,'Choose a reply language.');
   const question = await prisma.$transaction(async tx=>{
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id"=${who.id} FOR NO KEY UPDATE`;
@@ -90,8 +90,13 @@ router.post('/community/questions',async(req,res)=>{
     return tx.expertQuestion.create({data:{customerId:who.id,title,body,category,specialization,clientKey},select:questionFields});
   });
   if(language===undefined){res.status(201).json({success:true,id:question.id});return;}
-  const data=await communityPerspectives(question.body,question.category,language,false);
-  res.status(201).json({success:true,id:question.id,question,instant:{language,data}});
+  const [ar,en]=await Promise.all([
+    communityPerspectives(question.body,question.category,'ar',false),
+    communityPerspectives(question.body,question.category,'en',false),
+  ]);
+  const instantByLanguage={ar,en};
+  res.status(201).json({success:true,id:question.id,question,
+    instant:{language,data:instantByLanguage[language]},instantByLanguage});
 });
 
 router.get('/community/questions/:id/perspectives',async(req,res)=>{

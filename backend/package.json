@@ -7,6 +7,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "start:web": "node dist/server.js --web",
+    "start:academic": "node dist/server.js --web --academic",
     "postinstall": "prisma skills sync || exit 0"
   },
   "dependencies": {
@@ -18,6 +20,7 @@
     "express": "^5.0.0",
     "jsonwebtoken": "^9.0.3",
     "nodemailer": "^10.1.2",
+    "pdf-parse": "2.4.5",
     "pg": "^8.23.1",
     "resend": "^6.33.0",
     "sharp": "^0.35.5"

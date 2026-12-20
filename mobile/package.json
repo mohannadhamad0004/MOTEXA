@@ -8,6 +8,7 @@
     "@gorhom/bottom-sheet": "^5.2.14",
     "expo": "~57.0.26",
     "expo-asset": "~57.0.21",
+    "expo-audio": "~57.0.5",
     "expo-blur": "~57.0.3",
     "expo-clipboard": "~57.0.2",
     "expo-constants": "~57.0.20",
@@ -26,6 +27,7 @@
     "expo-secure-store": "~57.0.4",
     "expo-sensors": "~57.0.3",
     "expo-sharing": "~57.0.24",
+    "expo-speech-recognition": "57.0.0",
     "expo-splash-screen": "~57.0.9",
     "expo-status-bar": "~57.0.1",
     "expo-symbols": "~57.0.3",
@@ -58,6 +60,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
+    "build:web": "node scripts/export-motexa-web.cjs",
     "lint": "expo lint",
     "test:launch": "node tests/launch-experience.cjs"
   },

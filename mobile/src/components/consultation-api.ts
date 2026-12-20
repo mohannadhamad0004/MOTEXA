@@ -14,7 +14,7 @@ export type Room={id:string;self:string;selfRole:"CUSTOMER"|"MECHANIC";category:
  expiresAt:string;createdAt:string;beganAt:string|null;vehicleId:string|null;vehicleSnapshot:VehicleInfo;
  description:string;requestId:string|null;customer:string|null;mechanic:string|null;online:boolean;typing:boolean;
  report:Report|null;rating:number|null;feedback:string|null;attachments:Media[];profiles:Specialist[];totals:Record<string,number>};
-export type Summary=Pick<Room,'id'|'status'|'vehicleSnapshot'|'category'|'createdAt'|'expiresAt'> & {invites:{status:string}[]};
+export type Summary=Pick<Room,'id'|'status'|'vehicleSnapshot'|'category'|'createdAt'|'expiresAt'> & {invites:{status:string}[];peerName?:string|null;lastMessage?:{body:string;createdAt:string}|null};
 export type Message={id:string;senderId:string;body:string;createdAt:string;deliveredAt:string|null;readAt:string|null;attachments:Media[]};
 export type Call={id:string;callerId:string;kind:'AUDIO'|'VIDEO';status:string;createdAt:string;answeredAt:string|null;endedAt:string|null};
 export type Handoff={id:string;vehicleId:string;specialization:string|null;category:string;title:string;description:string;outcome:'WORKSHOP'|'ON_SITE';attachmentCount:number};

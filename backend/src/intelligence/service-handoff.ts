@@ -26,12 +26,14 @@ export async function createHandoff(ownerId: string, caseId: string, raw: unknow
     const {vehicleId, vehicle, revision, hazardCodes, modelUrgency, vehicleSnapshot} = diagnosticCase;
     if (!vehicleId || !vehicle || vehicle.customerId !== ownerId || vehicle.archivedAt || !vehicleSnapshot)
       throw new DiagnosticError(409, 'ATTACHED_VEHICLE_REQUIRED');
-    const turn = await tx.intelligenceTurn.findFirst({where:{id:turnId,caseId,revision,status:'COMPLETE'},select:{report:true}});
+    const turn = await tx.intelligenceTurn.findFirst({where:{id:turnId,caseId,revision,status:'COMPLETE'},select:{report:true,createdAt:true}});
     const report = turn?.report as DiagnosticResult | undefined;
-    if (!report || hazardCodes.length || modelUrgency || ['STOP_DRIVING','EMERGENCY'].includes(report.safety.level))
+    if (!turn || !report || hazardCodes.length || modelUrgency || ['STOP_DRIVING','EMERGENCY'].includes(report.safety.level))
       throw new DiagnosticError(409, 'HANDOFF_ASSESSMENT_UNAVAILABLE');
+    if(report.serviceDecision&&!report.recommendations?.some(option=>option.mode===mode&&option.action==='OPEN_SERVICE'))
+      throw new DiagnosticError(409,'HANDOFF_SERVICE_UNAVAILABLE');
     const symptoms = report.reportedSymptoms.join('\n');
-    const snapshot = {vehicle:vehicleSnapshot,symptoms,report:{
+    const snapshot = {vehicle:vehicleSnapshot,symptoms,createdAt:turn.createdAt.toISOString(),report:{
       language:report.language, generation:report.generation, safety:report.safety, possibleCauses:report.possibleCauses,
       ...(report.knowledge ? {knowledge:report.knowledge} : {}), confirmedDiagnosis:null,
     }} as Prisma.InputJsonValue;
@@ -62,7 +64,11 @@ export async function attachHandoff(tx: Prisma.TransactionClient, id: string | u
 
 export async function readHandoff(mechanicId: string, requestId: string) {
   const row = await prisma.intelligenceHandoff.findFirst({
-    where:{requestId,request:{mechanicId,status:{in:assignedStatuses},
+    where:{requestId,request:{mechanicId,OR:[
+      {status:{in:assignedStatuses}},
+      // The owner explicitly chose this workshop and consented to this snapshot.
+      {mode:'WORKSHOP',status:'NEW',responseExpiresAt:{gt:new Date()}},
+    ],
       mechanic:{role:'MECHANIC',status:'ACTIVE',mechanicProfile:{verificationStatus:'VERIFIED'}}}},
     select:{snapshot:true},
   });

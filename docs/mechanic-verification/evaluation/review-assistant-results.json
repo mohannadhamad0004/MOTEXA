@@ -1,0 +1,183 @@
+{
+  "train_cards": 48,
+  "test_cards": 24,
+  "training_pairs": 600,
+  "exact_suggestions": 24,
+  "false_consistent": 0,
+  "suggestions": {
+    "CONSISTENT_FIELDS": 4,
+    "CHECK_REGISTRATION": 12,
+    "CHECK_EXPIRY": 4,
+    "RETAKE_IMAGE": 4
+  },
+  "cases": [
+    {
+      "sample": "review-049",
+      "case": "matching",
+      "expected": "CONSISTENT_FIELDS",
+      "suggestion": "CONSISTENT_FIELDS",
+      "rule": "approve"
+    },
+    {
+      "sample": "review-050",
+      "case": "wrong_id",
+      "expected": "CHECK_REGISTRATION",
+      "suggestion": "CHECK_REGISTRATION",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-051",
+      "case": "wrong_name",
+      "expected": "CHECK_REGISTRATION",
+      "suggestion": "CHECK_REGISTRATION",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-052",
+      "case": "wrong_specialty",
+      "expected": "CHECK_REGISTRATION",
+      "suggestion": "CHECK_REGISTRATION",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-053",
+      "case": "expired",
+      "expected": "CHECK_EXPIRY",
+      "suggestion": "CHECK_EXPIRY",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-054",
+      "case": "unclear",
+      "expected": "RETAKE_IMAGE",
+      "suggestion": "RETAKE_IMAGE",
+      "rule": "manual_review"
+    },
+    {
+      "sample": "review-055",
+      "case": "matching",
+      "expected": "CONSISTENT_FIELDS",
+      "suggestion": "CONSISTENT_FIELDS",
+      "rule": "approve"
+    },
+    {
+      "sample": "review-056",
+      "case": "wrong_id",
+      "expected": "CHECK_REGISTRATION",
+      "suggestion": "CHECK_REGISTRATION",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-057",
+      "case": "wrong_name",
+      "expected": "CHECK_REGISTRATION",
+      "suggestion": "CHECK_REGISTRATION",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-058",
+      "case": "wrong_specialty",
+      "expected": "CHECK_REGISTRATION",
+      "suggestion": "CHECK_REGISTRATION",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-059",
+      "case": "expired",
+      "expected": "CHECK_EXPIRY",
+      "suggestion": "CHECK_EXPIRY",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-060",
+      "case": "unclear",
+      "expected": "RETAKE_IMAGE",
+      "suggestion": "RETAKE_IMAGE",
+      "rule": "manual_review"
+    },
+    {
+      "sample": "review-061",
+      "case": "matching",
+      "expected": "CONSISTENT_FIELDS",
+      "suggestion": "CONSISTENT_FIELDS",
+      "rule": "approve"
+    },
+    {
+      "sample": "review-062",
+      "case": "wrong_id",
+      "expected": "CHECK_REGISTRATION",
+      "suggestion": "CHECK_REGISTRATION",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-063",
+      "case": "wrong_name",
+      "expected": "CHECK_REGISTRATION",
+      "suggestion": "CHECK_REGISTRATION",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-064",
+      "case": "wrong_specialty",
+      "expected": "CHECK_REGISTRATION",
+      "suggestion": "CHECK_REGISTRATION",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-065",
+      "case": "expired",
+      "expected": "CHECK_EXPIRY",
+      "suggestion": "CHECK_EXPIRY",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-066",
+      "case": "unclear",
+      "expected": "RETAKE_IMAGE",
+      "suggestion": "RETAKE_IMAGE",
+      "rule": "manual_review"
+    },
+    {
+      "sample": "review-067",
+      "case": "matching",
+      "expected": "CONSISTENT_FIELDS",
+      "suggestion": "CONSISTENT_FIELDS",
+      "rule": "approve"
+    },
+    {
+      "sample": "review-068",
+      "case": "wrong_id",
+      "expected": "CHECK_REGISTRATION",
+      "suggestion": "CHECK_REGISTRATION",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-069",
+      "case": "wrong_name",
+      "expected": "CHECK_REGISTRATION",
+      "suggestion": "CHECK_REGISTRATION",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-070",
+      "case": "wrong_specialty",
+      "expected": "CHECK_REGISTRATION",
+      "suggestion": "CHECK_REGISTRATION",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-071",
+      "case": "expired",
+      "expected": "CHECK_EXPIRY",
+      "suggestion": "CHECK_EXPIRY",
+      "rule": "reject"
+    },
+    {
+      "sample": "review-072",
+      "case": "unclear",
+      "expected": "RETAKE_IMAGE",
+      "suggestion": "RETAKE_IMAGE",
+      "rule": "manual_review"
+    }
+  ]
+}

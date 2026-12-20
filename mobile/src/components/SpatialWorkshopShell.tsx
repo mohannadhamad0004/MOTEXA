@@ -21,6 +21,7 @@ type Props = {
   overlay?: boolean;
   contained?: boolean;
   maxContentWidth?: number;
+  hideHeader?: boolean;
 };
 
 export function SpatialWorkshopShell({
@@ -32,6 +33,7 @@ export function SpatialWorkshopShell({
   overlay = false,
   contained = false,
   maxContentWidth = 520,
+  hideHeader = false,
 }: Props) {
   const m = useMechanicTheme();
   const insets = useSafeAreaInsets();
@@ -44,7 +46,7 @@ export function SpatialWorkshopShell({
   });
 
   const ink = m.dark ? "#FAF7F2" : "#38271F";
-  const header = (
+  const header = !hideHeader && (
     <View
       testID="owner-journey-header"
       pointerEvents="box-none"

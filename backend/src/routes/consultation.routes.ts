@@ -1,14 +1,15 @@
 import {expertCommunity,validateCommunityInvitation} from './expert-community.routes.js';
 import {attachHandoff,handoffId} from '../intelligence/service-handoff.js';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {Router,type Request,type Response,type NextFunction} from 'express';
 import {prisma} from '../prisma.js';
+import type {Prisma} from '../generated/prisma/client.js';
 import {requireAuth} from '../middleware/auth.middleware.js';
 import {fail,MechanicError} from '../services/mechanic-policy.js';
 import {prepareVehiclePhoto} from '../services/vehicle-photo.js';
 import {
   actor,assigned,attach,attachmentIds,candidates,categories,choice,closeInvites,eligible,expireRoom,field,
-  mechanicDirectory,mediaFields,notice,outcomes,peerId,rank,readRoom,requireActive,specialties,type Actor,
+  mechanicDirectory,mediaFields,notice,outcomes,peerId,rank,readRoom,requireActive,specialties,type Actor,type Tx,type Room,
 } from '../services/consultation-policy.js';
 import {consultationCommunications} from './consultation-communications.routes.js';
 
@@ -86,8 +87,9 @@ router.get('/feed',async(req,res)=>{
   const select={
     id:true,category:true,status:true,createdAt:true,expiresAt:true,vehicleSnapshot:true,
     invites:{where:who.role==='MECHANIC'?{mechanicId:who.id}:{},select:{status:true}},
-    request:{select:{mechanicId:true,mechanic:{select:{fullName:true}}}},
-  } as const;
+    customer:{select:{fullName:true}},request:{select:{mechanicId:true,mechanic:{select:{fullName:true}}}},
+    messages:{orderBy:[{createdAt:'desc'},{id:'desc'}],take:1,select:{body:true,createdAt:true}},
+  } satisfies Prisma.ConsultationSelect;
   const historyWhere={...where,OR:[
     {status:{notIn:['MATCHING','ACTIVE']}},
     ...(who.role==='MECHANIC'?[{invites:{some:{mechanicId:who.id,status:{notIn:['INVITED','ACCEPTED','SELECTED']}}}}]:[]),
@@ -101,14 +103,22 @@ router.get('/feed',async(req,res)=>{
     orderBy:[{createdAt:'desc'},{id:'desc'}],select,take:21,...(cursor?{cursor:{id:cursor},skip:1}:{}),
   });
   const items=history.slice(0,20);
-  const present=(rows:typeof current)=>rows.map(row=>({
-    ...row,request:who.role==='CUSTOMER'||row.request?.mechanicId===who.id?row.request:null,
-  }));
+  const present=(rows:typeof current)=>rows.map(({messages,customer,...row})=>{
+    const participant=who.role==='CUSTOMER'||row.request?.mechanicId===who.id;
+    return {...row,request:participant?row.request:null,
+      peerName:participant?(who.role==='CUSTOMER'?row.request?.mechanic.fullName:customer.fullName):null,
+      lastMessage:participant?messages[0]??null:null};
+  });
+  const privateIds=current.filter(row=>row.request&&(who.role==='CUSTOMER'||row.request.mechanicId===who.id)).map(row=>row.id);
+  const incomingCall=await prisma.consultationCall.findFirst({
+    where:{consultationId:{in:privateIds},status:'RINGING',callerId:{not:who.id},createdAt:{gt:new Date(Date.now()-45_000)}},
+    orderBy:[{createdAt:'desc'},{id:'desc'}],select:{id:true,kind:true,consultationId:true},
+  });
   const unread=await prisma.consultationMessage.groupBy({by:['consultationId'],where:{
-    consultationId:{in:current.filter(row=>row.request&&(who.role==='CUSTOMER'||row.request.mechanicId===who.id)).map(row=>row.id)},
+    consultationId:{in:privateIds},
     senderId:{not:who.id},readAt:null,
   },_count:{_all:true}});
-  res.json({success:true,current:present(current),history:present(items),next:history.length>20?items.at(-1)?.id:null,
+  res.json({success:true,current:present(current),history:present(items),incomingCall,next:history.length>20?items.at(-1)?.id:null,
     unread:Object.fromEntries(unread.map(row=>[row.consultationId,row._count._all]))});
 });
 
@@ -160,6 +170,84 @@ router.post('/',async(req,res)=>{
     return created;
   });
   res.status(201).json({success:true,id:row.id});
+});
+
+async function activateConsultation(tx:Tx,room:Pick<Room,'id'|'customerId'|'vehicleId'|'vehicleSnapshot'|'description'>,mechanicId:string){
+    const id=room.id;
+    const vehicle=room.vehicleSnapshot as {make:string;model:string;year:number};
+    const request=await tx.serviceRequest.create({data:{
+      customerId:room.customerId,mechanicId,vehicleId:room.vehicleId,clientRequestId:'consultation:'+id,mode:'ONLINE',
+      title:'Online consultation',description:room.description.slice(0,2000),
+      vehicle:vehicle.make+' '+vehicle.model+' · '+vehicle.year,contactNumber:'',status:'IN_PROGRESS',
+    },select:{id:true}});
+    await tx.intelligenceHandoff.updateMany({where:{consultationId:id,requestId:null},data:{requestId:request.id}});
+    await tx.consultation.update({where:{id},data:{requestId:request.id,status:'ACTIVE'}});
+    await tx.consultationInvitation.update({where:{consultationId_mechanicId:{consultationId:id,mechanicId}},data:{status:'SELECTED'}});
+    await closeInvites(tx,id,mechanicId);
+    await notice(tx,mechanicId,'SELECTED',room.customerId);
+    return {requestId:request.id};
+}
+
+router.post('/direct-chat',async(req,res)=>{
+  const who=await actor(res,'CUSTOMER');
+  const mechanicId=field(req.body?.mechanicId,1,100);
+  const requestedVehicle=req.body?.vehicleId===undefined?undefined:field(req.body.vehicleId,1,100);
+  const communityQuestionId=req.body?.communityQuestionId===undefined?undefined:field(req.body.communityQuestionId,1,80);
+  await expireConsultations();
+  const result=await prisma.$transaction(async tx=>{
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id"=${who.id} FOR NO KEY UPDATE`;
+    const current=await tx.consultation.findFirst({
+      where:{customerId:who.id,status:{in:['ACTIVE','MATCHING']}},
+      select:{id:true,status:true,request:{select:{mechanicId:true}},invites:{select:{mechanicId:true,status:true}}},
+    });
+    if(current?.status==='ACTIVE'&&current.request?.mechanicId===mechanicId)return {id:current.id,reused:true};
+    let pending:Room|undefined;
+    if(current){
+      if(current.status!=='MATCHING'||current.invites.length!==1||current.invites[0].mechanicId!==mechanicId||
+        !['INVITED','ACCEPTED'].includes(current.invites[0].status))fail(409,'You already have an open consultation. Open it from your conversations.');
+      const room=await readRoom(tx,current.id,who,'private',true);
+      if(room.status==='ACTIVE'&&room.request?.mechanicId===mechanicId)return {id:room.id,reused:true};
+      if(room.status!=='MATCHING'||room.expiresAt.getTime()<=Date.now())fail(409,'This consultation is no longer available.');
+      const invitation=await tx.consultationInvitation.findUnique({
+        where:{consultationId_mechanicId:{consultationId:room.id,mechanicId}},select:{status:true},
+      });
+      if(!invitation||!['INVITED','ACCEPTED'].includes(invitation.status))fail(409,'This consultation invitation is no longer open.');
+      pending=room;
+    }
+    if(communityQuestionId)await validateCommunityInvitation(tx,communityQuestionId,who.id,mechanicId);
+    let vehicle: {id:string;make:string;model:string;year:number;fuel:string}|undefined;
+    if(!pending){
+      if(await tx.consultation.count({where:{customerId:who.id,createdAt:{gt:new Date(Date.now()-600_000)}}})>=5)
+        fail(429,'Wait before starting another consultation.');
+      const candidate=await tx.customerVehicle.findFirst({
+        where:{id:requestedVehicle,customerId:who.id,archivedAt:null},
+        orderBy:[{isActive:'desc'},{updatedAt:'desc'},{id:'desc'}],select:{id:true},
+      });
+      if(!candidate)fail(400,'Add a vehicle to your garage to start a consultation.');
+      await tx.$queryRaw`SELECT "id" FROM "CustomerVehicle" WHERE "id"=${candidate.id} AND "customerId"=${who.id} FOR SHARE`;
+      vehicle=await tx.customerVehicle.findFirst({
+        where:{id:candidate.id,customerId:who.id,archivedAt:null},select:{id:true,make:true,model:true,year:true,fuel:true},
+      })??undefined;
+      if(!vehicle)fail(400,'Add a vehicle to your garage to start a consultation.');
+    }
+    await tx.$queryRaw`SELECT "id" FROM "MechanicProfile" WHERE "userId"=${mechanicId} FOR UPDATE`;
+    if(!(await eligible(tx,mechanicId,pending?.specialization??null,false)))fail(409,'This mechanic cannot receive a new consultation right now.');
+    if(pending){await activateConsultation(tx,pending,mechanicId);return {id:pending.id,reused:true};}
+    if(!vehicle)fail(400,'Choose a vehicle from your garage.');
+    const {id:vehicleId,...vehicleSnapshot}=vehicle;
+    const clientKey='direct-chat:'+randomUUID();
+    const question=communityQuestionId?await tx.expertQuestion.findUnique({
+      where:{id:communityQuestionId},select:{body:true,category:true,specialization:true},
+    }):null;
+    const room=await tx.consultation.create({data:{
+      customerId:who.id,vehicleId,vehicleSnapshot,clientKey,fingerprint:clientKey,communityQuestionId,
+      category:question?.category??'UNKNOWN',specialization:question?.specialization??null,description:question?.body??'',
+      expiresAt:new Date(Date.now()+minutes*60_000),invites:{create:{mechanicId}},
+    },select:{id:true,customerId:true,vehicleId:true,vehicleSnapshot:true,description:true}});
+    await activateConsultation(tx,room,mechanicId);
+    return {id:room.id,reused:false};
+  });
+  res.status(result.reused?200:201).json({success:true,id:result.id});
 });
 
 router.get('/:id',async(req,res)=>{
@@ -243,18 +331,7 @@ router.post('/:id/select',async(req,res)=>{
       }
       return {closed:true};
     }
-    const vehicle=room.vehicleSnapshot as {make:string;model:string;year:number};
-    const request=await tx.serviceRequest.create({data:{
-      customerId:who.id,mechanicId,vehicleId:room.vehicleId,clientRequestId:'consultation:'+id,mode:'ONLINE',
-      title:'Online consultation',description:room.description.slice(0,2000),
-      vehicle:vehicle.make+' '+vehicle.model+' · '+vehicle.year,contactNumber:'',status:'IN_PROGRESS',
-    },select:{id:true}});
-    await tx.intelligenceHandoff.updateMany({where:{consultationId:id,requestId:null},data:{requestId:request.id}});
-    await tx.consultation.update({where:{id},data:{requestId:request.id,status:'ACTIVE'}});
-    await tx.consultationInvitation.update({where,data:{status:'SELECTED'}});
-    await closeInvites(tx,id,mechanicId);
-    await notice(tx,mechanicId,'SELECTED',who.id);
-    return {requestId:request.id};
+    return activateConsultation(tx,room,mechanicId);
   });
   if(result.closed)fail(409,'The mechanic or consultation is no longer available.');
   res.json({success:true,...result});

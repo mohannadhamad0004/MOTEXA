@@ -1,3 +1,4 @@
+import {getApiOrigin} from '../../components/api-origin';
 import { useFonts } from 'expo-font';
 import Pressable from "../../components/MotionPressable";
 import TextInput from "../../components/PremiumTextInput";
@@ -25,8 +26,7 @@ import { router, useLocalSearchParams, type Href } from "expo-router";
 import * as SecureStore from '../../components/SessionStore';
 import MotexaDialog from "../../components/MotexaDialog";
 
-const API_BASE = (process.env.EXPO_PUBLIC_API_URL || "")
-  .replace(/\/+$/, "");
+const API_BASE = (getApiOrigin() ?? '');
 
 const AUTH_URL = `${API_BASE}/api/auth/login`;
 

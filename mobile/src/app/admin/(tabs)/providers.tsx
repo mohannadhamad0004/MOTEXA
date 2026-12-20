@@ -1,3 +1,4 @@
+import {getApiOrigin} from '../../../components/api-origin';
 import WorkspaceHeading from '../../../components/WorkspaceHeading';
 import TextInput from "../../../components/PremiumTextInput";
 import BrandHeader from "../../../components/BrandHeader";
@@ -67,7 +68,7 @@ export default function ProvidersScreen() {
     setError("");
     try {
       const token = await SecureStore.getItemAsync("motexa_access_token");
-      const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
+      const base = getApiOrigin();
       if (!token || !base) throw Error("session");
       const response = await fetch(`${base}/api/admin-management/providers`, {
         headers: { Authorization: `Bearer ${token}` },

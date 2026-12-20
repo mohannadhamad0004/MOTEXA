@@ -2,20 +2,9 @@
 
 ## Customer automotive assistant
 
-The existing customer workspace opens the assistant through the Intelligence API in `backend/src/routes/intelligence.routes.ts`. The diagnostic engine, bilingual knowledge base, retrieval, safety rules, Ollama provider and deterministic fallback are in `backend/src/intelligence`. Benchmark cases and runners are in `backend/scripts`, stored results are in `backend/evaluation`, and tests are in `backend/tests/intelligence*.test.ts`.
+The customer assistant defaults to `MOTEXA_INTELLIGENCE_MODE=rules`. In `selective` mode, local Ollama can clarify ambiguous observations and help select grounded evidence. Safety and diagnosis remain available through the rules when Ollama is unavailable. Use the [graduation demo](intelligence-graduation.md) to start a private database and an Expo Web build with synthetic accounts.
 
-The repository's Ollama store at `backend/models/ollama` contains `qwen3:4b` for the assistant and `qwen2.5:7b` for the existing comparison benchmark. The saved manifests pin the model layers, metadata and licenses. Check the local copy from the repository root with `node backend/scripts/check-intelligence-models.mjs`.
-
-With Ollama installed, set its model directory before starting Ollama for local development:
-
-```powershell
-$env:OLLAMA_MODELS = (Resolve-Path backend/models/ollama).Path
-ollama serve
-```
-
-The backend defaults to `qwen3:4b` at `http://127.0.0.1:11434`. `MOTEXA_OLLAMA_URL` and `MOTEXA_OLLAMA_MODEL` remain optional overrides. The bundled knowledge fallback remains available when inference is unavailable.
-
-Large model blobs are kept in the local checkout and intentionally Git-ignored. A fresh team clone can populate the same repository-local model directory from Ollama using `ollama pull qwen3:4b` and, for the comparison benchmark, `ollama pull qwen2.5:7b`. Run the model check to confirm the downloaded versions match the saved manifests. If a registry tag has changed, use the saved blobs from this checkout to reproduce the recorded run.
+The files in `backend/models/ollama` and the [earlier Intelligence handoff](automotive-intelligence-local.md) document previous experiments. The demo keeps the optional E5 path disabled.
 
 ## Mechanic document verification
 

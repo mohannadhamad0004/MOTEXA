@@ -60,14 +60,16 @@ router.post('/:id/review',async(req,res)=>{
   if(who.role!=='CUSTOMER')fail(403,'Only the customer can review a visit.');
   const rating=req.body?.rating,feedback=note(req.body?.feedback,2,1000);
   if(!Number.isInteger(rating)||rating<1||rating>5)fail(400,'Choose a rating from 1 to 5.');
-  const review=await prisma.$transaction(async tx=>{
+  const {review,created}=await prisma.$transaction(async tx=>{
     const request=await workshop(tx,id,who);
     if(request.status!=='COMPLETED')fail(409,'Complete the visit before reviewing it.');
-    const saved=await tx.workshopReview.create({data:{requestId:id,rating,feedback}});
-    await tx.notification.create({data:{userId:request.mechanicId,relatedUserId:who.id,serviceRequestId:id,
+    const inserted=await tx.workshopReview.createMany({data:[{requestId:id,rating,feedback}],skipDuplicates:true});
+    const saved=await tx.workshopReview.findUniqueOrThrow({where:{requestId:id}});
+    if(saved.rating!==rating||saved.feedback!==feedback)fail(409,'This visit already has a different review.');
+    if(inserted.count)await tx.notification.create({data:{userId:request.mechanicId,relatedUserId:who.id,serviceRequestId:id,
       kind:'SERVICE_REQUEST_REVIEW',title:'New workshop review',body:'Open the completed request to see the review.'}});
-    return saved;
+    return {review:saved,created:inserted.count===1};
   });
-  res.status(201).json({success:true,review});
+  res.status(created?201:200).json({success:true,review});
 });
 export default router;

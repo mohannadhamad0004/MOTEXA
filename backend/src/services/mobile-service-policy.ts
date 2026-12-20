@@ -30,6 +30,7 @@ export function transition(action: string, role: ParticipantRole, stage: string)
 }
 
 export type Point = {latitude: number; longitude: number};
+export const mobileCoverageMeters=60_000;
 
 export function metersBetween(a: Point, b: Point) {
   const radians = (n: number) => n * Math.PI / 180;

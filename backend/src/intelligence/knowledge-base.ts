@@ -1,4 +1,8 @@
 import {expansionReferences,extraCodes,extraRecords} from './knowledge-expansion.js';
+import {reviewedReferences,supplementalRecords} from './knowledge-engineering.js';
+import {coverageCodes,coverageRecords} from './knowledge-coverage.js';
+import {vehicleSystemCodes,vehicleSystemRecords,vehicleSystemReferences} from './vehicle-system-knowledge.js';
+import {differentialCodes,differentialRecords,differentialSources} from './differential-catalog.js';
 import type {Cue} from './knowledge-cues.js';
 
 const text = (en: string, ar: string) => ({en, ar});
@@ -9,7 +13,12 @@ const source = (id: string, publisher: string, title: string, url: string, scope
 
 // Store original factual summaries and references only, never manuals, TSB text, images, or repair procedures.
 export const sources = {
+  ...Object.fromEntries(Object.values(differentialSources).map(citation=>[citation.id,citation])),
   ...expansionReferences,
+  ...vehicleSystemReferences,
+  ...Object.fromEntries(Object.values(reviewedReferences).map(({citation})=>[citation.id,citation])),
+  idleVibration: source('lexus-nvh-idle','Lexus Technical Training','Noise, Vibration and Harshness: idle vibration',
+    'https://stuff.jaygroh.com/prius/Prius%20Info/Official%20Toyota%20Info/References/Technical%20Training/Fundamentals%20of%20Noise%2C%20Vibration%2C%20and%20Harshness.pdf#page=164'),
   airTrim: source('gm-air-trim', 'General Motors', '18-NA-118: airflow and fuel-trim DTC terminology', 'https://static.nhtsa.gov/odi/tsbs/2020/MC-10181671-9999.pdf#page=1', 'terminology-only'),
   intakeLeak: source('gm-intake-leak', 'General Motors', 'P0171/P0174 intake leakage example', 'https://static.nhtsa.gov/odi/tsbs/2023/MC-10231421-0001.pdf#page=1', 'terminology-only'),
   emissions: source('vw-emissions', 'Volkswagen', 'Golf/GTI emissions DTC terminology', 'https://static.nhtsa.gov/odi/tsbs/2014/MC-10073689-2280.pdf#page=14', 'terminology-only'),
@@ -19,6 +28,7 @@ export const sources = {
   fuel: source('delphi-fuel', 'Delphi', 'Hard or non-start problems due to fuel injection', 'https://www.delphiautoparts.com/products-technologies/gasoline-fuel-systems/fuel-management-system/fuel-modules-and-pumps/hard-or-non-start-problems-due-to-fuel-injection-system'),
   start: source('denso-start', 'DENSO', 'Starter troubleshooting', 'https://www.denso-am.eu/news/starter-troubleshooting'),
   charging: source('denso-charge', 'DENSO', 'Diagnosing alternator faults', 'https://www.denso-am.eu/news/denso-techtip-diagnosing-alternator-faults-the-right-way'),
+  chargingArchitecture: source('nhtsa-charging-architecture','NHTSA','Electric and hybrid vehicle components','https://www.nhtsa.gov/vehicle-safety/electric-and-hybrid-vehicles'),
   cooling: source('hella-cooling', 'HELLA', 'Cooling system troubleshooting', 'https://www.hella.com/techworld/uk/technical/car-cooling-system/cooling-system-check/'),
   brakes: source('hella-brakes', 'HELLA', 'Diagnosing brake problems', 'https://www.hella.com/techworld/en/technical/brakes/diagnosing-brake-problems/'),
   tyres: source('nhtsa-tires', 'NHTSA', 'TireWise: balance and alignment', 'https://www.nhtsa.gov/vehicle-safety/tires'),
@@ -33,6 +43,9 @@ export const sources = {
 export type CodeEntry = {meaning: Localized; citation: Citation};
 export const troubleCodes: Readonly<Record<string, CodeEntry>> = {
   ...extraCodes,
+  ...coverageCodes,
+  ...vehicleSystemCodes,
+  ...differentialCodes,
   P0101: {meaning:text('Airflow measurement range or performance fault.', 'خلل في نطاق أو أداء قياس تدفّق الهواء.'), citation:sources.airTrim},
   P0171: {meaning:text('Lean fuel-trim condition on bank 1.', 'خليط فقير في صف الأسطوانات 1.'), citation:sources.airTrim},
   P0172: {meaning:text('Rich fuel-trim condition on bank 1.', 'خليط غني في صف الأسطوانات 1.'), citation:sources.airTrim},
@@ -53,7 +66,7 @@ export const troubleCodes: Readonly<Record<string, CodeEntry>> = {
   P0128: {meaning:text('Coolant temperature below the expected thermostat regulation range.', 'حرارة سائل التبريد دون نطاق التنظيم المتوقع لمنظّم الحرارة.'), citation:sources.warmupCode},
 };
 
-export type Question = {id: string; prompt: Localized; answeredBy: Cue[]};
+export type Question = {id: string; prompt: Localized; answeredBy: Cue[]; driverObservation?: boolean; confirmsCue?:Cue};
 const question = (id: string, en: string, ar: string, ...answeredBy: Cue[]): Question => ({id, prompt: text(en, ar), answeredBy});
 const questions = {
   crank: question('crank-speed', 'During the failed start, did the engine turn at normal speed, turn slowly, or fail to turn?', 'أثناء محاولة التشغيل الفاشلة، هل دار المحرك بسرعته المعتادة أم ببطء أم لم يدر؟', 'normalCrank', 'slowCrank', 'noCrank'),
@@ -79,9 +92,22 @@ export type KnowledgeRecord = {
   id: string; system: string; applicability: 'all' | 'combustion'; name: Localized; explanation: Localized;
   cues: Partial<Record<Cue, number>>; required?: Cue[][]; conflicts?: Cue[]; codes?: string[]; requiresCode?: boolean;
   references: Citation[]; questions: Question[];
-  vehicle?: {makes?: string[]; models?: string[]; fromYear?: number; throughYear?: number; fuels?: string[]; engines?: string[]};
+  evidenceScope?: 'same-door';
+  requiresKnownFuel?: boolean;
+  vehicle?: {makes?: string[]; models?: string[]; fromYear?: number; throughYear?: number; fuels?: string[];
+    engines?: string[]; drivetrains?: string[]; engineTypes?:string[]; transmissions?:string[]};
+  coReported?:boolean;
 };
 export const knowledgeRecords: readonly KnowledgeRecord[] = [
+  {
+    id:'idle-loaded-powertrain-vibration',system:'engine',applicability:'combustion',
+    name:text('Vibration transmitted through the powertrain mounts under load','انتقال الاهتزاز عبر قواعد مجموعة الدفع تحت الحمل'),
+    explanation:text('Steady engine speed and vibration that eases in neutral support checking how vibration passes through the engine and transmission mounts. An engine running irregularity under load is still possible, and the observations alone do not prove a bad mount or transmission.',
+      'ثبات دورات المحرك وخفوت الرجّة على وضع الحياد يدعمان فحص انتقال الاهتزاز عبر قواعد المحرك والقير. يظل اضطراب عمل المحرك تحت الحمل احتمالًا، وهذه الملاحظات وحدها لا تثبت تلف قاعدة أو خللًا في ناقل الحركة.'),
+    required:[['idleDriveVibration'],['steadyIdleSpeed']],cues:{idleDriveVibration:6,steadyIdleSpeed:4},
+    references:[sources.idleVibration],
+    questions:[],
+  },
   {
     id:'intake-air-metering', system:'engine', applicability:'combustion',
     name:text('Air metering or an intake air leak', 'خلل في قياس الهواء أو تسرّب في مسار السحب'),
@@ -90,8 +116,8 @@ export const knowledgeRecords: readonly KnowledgeRecord[] = [
     cues:{roughIdle:3},requiresCode:true,codes:['P0101','P0171','P0174'],references:[sources.airTrim,sources.intakeLeak],questions:[questions.idle,questions.power],
   },
   {
-    id:'evap-monitor', system:'fuel', applicability:'combustion',
-    name:text('Fuel-vapor containment or purge-flow issue', 'خلل في احتواء أبخرة الوقود أو تدفّق التطهير'),
+    id:'evap-monitor', system:'emissions', applicability:'combustion',
+    name:text('Evaporative emissions (EVAP) containment or purge-flow issue', 'خلل في احتواء أبخرة الوقود أو تطهيرها في نظام الانبعاثات التبخرية (EVAP)'),
     explanation:text('A vapor-monitor result identifies a monitored system. Leak and purge findings do not identify a particular cap, valve, or hose and are separate from visible liquid fuel.',
       'تحدّد نتيجة مراقبة الأبخرة النظام المعني. لا تحدّد نتيجة التسرب أو التطهير غطاءً أو صمامًا أو خرطومًا بعينه، وهي مختلفة عن تسرّب وقود سائل ظاهر.'),
     cues:{},requiresCode:true,codes:['P0441','P0442','P0455','P0456'],references:[sources.emissions],questions:[],
@@ -127,16 +153,16 @@ export const knowledgeRecords: readonly KnowledgeRecord[] = [
     references:[sources.start],questions:[questions.crank],
   },
   {
-    id:'charging-circuit',system:'electrical',applicability:'combustion',
-    name:text('Charging circuit or alternator fault', 'خلل في دائرة الشحن أو المولّد'),
-    explanation:text('Charging warnings or a repeatedly discharged battery can reflect an alternator or supply-path problem. A warning does not by itself identify the failed component.', 'قد ينتج تحذير الشحن أو تكرار تفريغ البطارية عن خلل في المولّد أو مسار التغذية. التحذير وحده لا يحدّد المكوّن التالف.'),
-    cues:{chargingWarning:7,flatBattery:4},references:[sources.charging],questions:[questions.crank],
+    id:'charging-circuit',system:'electrical',applicability:'all',
+    name:text('Low-voltage charging or supply issue', 'خلل محتمل في الشحن أو التغذية منخفضة الجهد'),
+    explanation:text('A charging warning or repeated discharge warrants checking the low-voltage supply. A technician needs the vehicle’s service information to identify the charging architecture and test the correct circuit.', 'تحذير الشحن أو تكرار تفريغ البطارية يستدعي فحص التغذية منخفضة الجهد. يلزم الرجوع لمعلومات خدمة المركبة لتحديد بنية الشحن وفحص الدائرة المناسبة.'),
+    cues:{chargingWarning:7,flatBattery:4},references:[sources.chargingArchitecture],questions:[questions.crank],
   },
   {
     id:'misfire-injector-compression',system:'engine',applicability:'combustion',
     name:text('Cylinder-specific fuel, electrical or compression problem', 'خلل في الوقود أو الكهرباء أو ضغط الانضغاط في أسطوانة معيّنة'),
     explanation:text('A persistent cylinder misfire can arise from fuel metering, electrical faults or loss of compression. A code that stays on the same cylinder after a swap weakens the case for the swapped part.', 'قد ينجم اختلال الاحتراق المستمر في أسطوانة عن خلل في الوقود أو الكهرباء أو فقدان الانضغاط. بقاء الرمز في الأسطوانة نفسها بعد تبديل قطعة يُضعف الاشتباه في تلك القطعة.'),
-    cues:{misfire:5,roughIdle:3,coilUnchanged:6},codes:['P0300','P0301','P0302','P0303','P0304','P0305','P0306'],
+    cues:{misfire:5,roughIdle:3,coilUnchanged:6},required:[['misfire','coilUnchanged']],codes:['P0300','P0301','P0302','P0303','P0304','P0305','P0306'],
     references:[sources.misfire],questions:[questions.idle],
   },
   {
@@ -181,8 +207,10 @@ export const knowledgeRecords: readonly KnowledgeRecord[] = [
   {
     id:'suspension-damping',system:'suspension',applicability:'all',
     name:text('Reduced suspension damping', 'ضعف تخميد نظام التعليق'),
-    explanation:text('Repeated bouncing after a road impact or scalloped tire wear can be consistent with inadequate damping. Other suspension or tire factors still need consideration.', 'قد يتوافق الارتداد المتكرّر بعد مطب أو التآكل المتعرّج للإطار مع ضعف التخميد. تظل عوامل أخرى في التعليق أو الإطارات ممكنة.'),
-    cues:{bounce:7,cupping:5},references:[sources.suspension],questions:[questions.tyres],
+    explanation:text('Repeated rebound or scalloped tread can justify checking damping. Uneven tread together with rough-road vibration also warrants comparing the tires, wheels and suspension. Neither pattern isolates a damper.',
+      'يستدعي الارتداد المتكرّر أو التآكل المتعرّج فحص التخميد. واجتماع التآكل غير المنتظم مع الرجفة على طريق وعر يستدعي مقارنة الإطارات والعجلات والتعليق. لا يكفي أي نمط لتحديد ماص صدمات تالف.'),
+    cues:{bounce:7,cupping:5,unevenTread:2,roughRoadVibration:2},
+    references:[reviewedReferences.damping.citation,reviewedReferences.tread.citation],questions:[questions.tyres],
   },
   {
     id:'transmission-engagement',system:'transmission',applicability:'all',
@@ -192,4 +220,8 @@ export const knowledgeRecords: readonly KnowledgeRecord[] = [
     references:[sources.gear],questions:[questions.gear],
   },
   ...extraRecords,
+  ...supplementalRecords,
+  ...coverageRecords,
+  ...vehicleSystemRecords,
+  ...differentialRecords,
 ];

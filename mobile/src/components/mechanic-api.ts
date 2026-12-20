@@ -1,3 +1,4 @@
+import {getApiOrigin} from './api-origin';
 import * as Store from "./SessionStore";
 export type MechanicDocument = {
   id: string;
@@ -7,9 +8,15 @@ export type MechanicDocument = {
   size: number;
 };
 export type AcademicVerification = {
+  documentFields?: {qualificationNumber:string|null;issueDate:string|null;expiryDate:string|null;
+    fullName?:string|null;nationalId?:string|null;specialty?:string|null;issuer?:string|null};
+  recommendation?: AcademicVerification["decision"];
+  finalized?: boolean;
+  documentId?: string;
+  reviewerSuggestion?: "CONSISTENT_FIELDS" | "CHECK_REGISTRATION" | "CHECK_EXPIRY" | "RETAKE_IMAGE" | "REVIEW_FIELDS";
   score: number | null;
   decision: "AWAITING_LICENSE_REVIEW" | "AWAITING_REQUIREMENTS" | "APPROVED" | "REJECTED" | "REUPLOAD_REQUIRED" | "MANUAL_REVIEW";
-  reason: "MATCH" | "MISMATCH" | "EXPIRED" | "UNREADABLE" | "UNCERTAIN" | "UNAVAILABLE";
+  reason: "MATCH" | "MISMATCH" | "EXPIRED" | "UNREADABLE" | "INCOMPLETE" | "UNSUPPORTED" | "UNCERTAIN" | "UNAVAILABLE";
   evidence: Record<"id" | "name" | "specialty" | "expiry", "match" | "mismatch" | "unclear" | "valid" | "expired"> | null;
   submissionVersion: number;
 };
@@ -43,6 +50,7 @@ export type MechanicProfile = {
   interviewNotes: string | null;
   canReceiveServices: boolean;
   academicVerification?: AcademicVerification;
+  academicLicenseApproval?: boolean;
   documents: MechanicDocument[];
   user: { fullName: string; email: string; status: string };
   history: {
@@ -59,7 +67,12 @@ async function readProgress(response: Response, onProgress: (frame: unknown) => 
   let report: unknown;
   function parse(line: string) {
     if (!line.trim()) return;
-    const frame = JSON.parse(line);
+    let frame;
+    try {
+      frame = JSON.parse(line);
+    } catch {
+      throw new MechanicApiError('The assessment stream contained an invalid response.',response.status,'API_RESPONSE');
+    }
     if (frame.type==='error') throw new MechanicApiError('The assessment could not be completed.',frame.status,frame.code);
     if (frame.type==='report') report=frame.data;
     else onProgress(frame);
@@ -84,7 +97,7 @@ async function readProgress(response: Response, onProgress: (frame: unknown) => 
       reader.releaseLock();
     }
   }
-  if (!report) throw new MechanicApiError('The saved assessment did not finish streaming.',0,'API_CONNECTION');
+  if (!report) throw new MechanicApiError('The saved assessment did not finish streaming.',response.status,'API_INCOMPLETE');
   return report;
 }
 
@@ -97,7 +110,7 @@ export async function mechanicApi<T = any>(
   onProgress?: (frame: unknown) => void,
   signal?: AbortSignal,
 ): Promise<T> {
-  const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
+  const base = getApiOrigin();
   if (!base) throw new MechanicApiError("API address is not configured.",0,"API_CONFIG");
   const token = publicRequest ? null : await Store.getItemAsync("motexa_access_token").catch(error => {
     if (!(error instanceof Store.SessionConnectionError)) throw error;

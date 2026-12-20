@@ -2,11 +2,20 @@ import type {Prisma} from '../generated/prisma/client.js';
 import {prisma} from '../prisma.js';
 
 export const awaitingResponseMs=24*60*60_000;
-const expiredDecision='WORKSHOP_RESPONSE_EXPIRED';
+export const workshopExpiredDecision='WORKSHOP_RESPONSE_EXPIRED';
+
+// Keep eligibility stable until the transaction commits. Lock before the service request.
+export async function lockWorkshopMechanicAccess(tx:Prisma.TransactionClient,mechanicId:string) {
+  const [eligible]=await tx.$queryRaw<{id:string}[]>`
+    SELECT p."id" FROM "MechanicProfile" p JOIN "User" u ON u."id"=p."userId"
+    WHERE p."userId"=${mechanicId} AND p."verificationStatus"='VERIFIED' AND u."status"='ACTIVE' AND u."role"='MECHANIC'
+    FOR SHARE OF p,u`;
+  return !!eligible;
+}
 
 // Keep the existing persisted service status constraint and expose the reason to clients.
 export function presentWorkshopExpiry<T extends {mode:string;status:string;decisionNote:string|null}>(row:T):T {
-  return row.mode==='WORKSHOP'&&row.status==='CANCELLED'&&row.decisionNote===expiredDecision
+  return row.mode==='WORKSHOP'&&row.status==='CANCELLED'&&row.decisionNote===workshopExpiredDecision
     ?{...row,status:'EXPIRED',decisionNote:null}:row;
 }
 type Waiting={id:string;customerId:string;mechanicId:string;title:string};
@@ -14,7 +23,7 @@ type Waiting={id:string;customerId:string;mechanicId:string;title:string};
 export async function expireWorkshopRequest(tx:Prisma.TransactionClient,request:Waiting,now:Date) {
   const changed=await tx.serviceRequest.updateMany({
     where:{id:request.id,mode:'WORKSHOP',status:'NEW',responseExpiresAt:{lte:now}},
-    data:{status:'CANCELLED',decisionNote:expiredDecision,version:{increment:1}},
+    data:{status:'CANCELLED',decisionNote:workshopExpiredDecision,version:{increment:1}},
   });
   if(!changed.count)return false;
   await tx.notification.create({data:{userId:request.customerId,relatedUserId:request.mechanicId,

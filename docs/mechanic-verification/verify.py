@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import unicodedata
 from collections import Counter
 from datetime import date, datetime
@@ -87,12 +88,13 @@ def compare(field, observed, expected):
 
 
 def read_expiry(reading):
-    raw_date = reading["text"].translate(DIGITS)
-    if reading["confidence"] >= 70 and re.fullmatch(r"\d{2}/\d{2}/\d{4}", raw_date):
-        try:
-            return datetime.strptime(raw_date, "%d/%m/%Y").date()
-        except ValueError:
-            pass
+    raw_date = reading["text"].translate(DIGITS).strip().replace(".", "/").replace("-", "/")
+    if reading["confidence"] >= 70:
+        for pattern in ("%d/%m/%Y", "%Y/%m/%d"):
+            try:
+                return datetime.strptime(raw_date, pattern).date()
+            except ValueError:
+                continue
     return None
 
 
@@ -168,11 +170,17 @@ def run_gate_checks():
     return len(cases) + 3
 
 
-def recognize(paths, deps):
-    requests = [json.dumps({"file": str(path.resolve()), "regions": REGIONS}) for path in paths]
+def recognize(paths, deps, require_marker=False, license_scan=False):
+    regions = REGIONS | {"synthetic_marker": (40, 23, 585, 60)} if require_marker else REGIONS
+    if license_scan:
+        regions = regions | {"license_title": (35, 111, 434, 145),
+                             "issuer_line": (37, 625, 900, 666),
+                             "issuer_line_ar": (37, 625, 1165, 666)}
+    requests = [json.dumps({"file": str(path.resolve()), "regions": regions,
+                            "licenseScan": license_scan}) for path in paths]
     worker = subprocess.run(["node", str(HERE / "ocr.cjs"), str(deps.resolve())],
                             input="\n".join(requests) + "\n", capture_output=True,
-                            encoding="utf-8", timeout=120)
+                            encoding="utf-8", timeout=22 if require_marker else 120)
     if worker.returncode:
         raise RuntimeError(worker.stderr.strip())
     return [json.loads(line) for line in worker.stdout.splitlines()]
@@ -244,23 +252,129 @@ def evaluate(args):
     print(f"Simulation gate checks: {report['gateChecksPassed']} passed")
 
 
+LABELS = {
+    "name": r"full name|name", "name_ar": r"الاسم الكامل|الاسم",
+    "id": r"national id|id number|رقم الهوية",
+    "specialty": r"speciali[sz]ation|specialty", "specialty_ar": r"التخصص المهني|التخصص",
+    "qualification": r"licen[cs]e (?:no\.?|number)|qualification number|رقم الرخصة|رقم التأهيل",
+    "issue": r"issue date|date of issue|تاريخ الإصدار",
+    "expiry": r"expir(?:y|ation) date|date of expiry|تاريخ الانتهاء",
+    "issuer": r"issued by|issuing authority|issuer|الجهة المصدرة",
+}
+
+
+def labeled_value(value, label):
+    for line in value["text"].splitlines():
+        hit = re.search(rf"(?:^|\s)(?:{label})\s*[:：]\s*(.{{2,100}})$", line.strip(), re.I)
+        if hit:
+            return {"text": hit[1].strip(), "confidence": value["confidence"]}
+    return {"text": "", "confidence": 0}
+
+
+def observed(reading, confidence=70):
+    value = reading["text"].strip()
+    return value if reading["confidence"] >= confidence and normalize(value) else None
+
+
+def scan_image(path, deps):
+    image = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+    if image is None or min(image.shape) < 120:
+        raise TemplateImageError("Image lacks sufficient pixels")
+    height, width = image.shape
+    if width > 1600:
+        image = cv2.resize(image, (1600, round(height * 1600 / width)), interpolation=cv2.INTER_AREA)
+    edges = cv2.Canny(image, 50, 150)
+    segments = cv2.HoughLinesP(edges, 1, np.pi / 180, 60, minLineLength=image.shape[1] // 5, maxLineGap=15)
+    angles = []
+    if segments is not None:
+        for x1, y1, x2, y2 in segments[:, 0]:
+            angle = np.degrees(np.arctan2(y2 - y1, x2 - x1))
+            if -12 <= angle <= 12:
+                angles.append(angle)
+    if len(angles) >= 3 and abs(angle := np.median(angles)) >= .6:
+        center = (image.shape[1] / 2, image.shape[0] / 2)
+        image = cv2.warpAffine(image, cv2.getRotationMatrix2D(center, angle, 1), image.shape[::-1],
+                               borderValue=255)
+    if image.shape[::-1] != SIZE:
+        image = cv2.resize(image, SIZE, interpolation=cv2.INTER_CUBIC)
+    with TemporaryDirectory() as temp:
+        target = Path(temp) / "scan.png"
+        cv2.imencode(".png", image)[1].tofile(target)
+        return recognize([target], deps, license_scan=True)[0], cv2.Laplacian(image[85:535, 40:1160], cv2.CV_64F).var()
+
+
 def check(args):
     registration = (json.loads(sys.stdin.buffer.read()) if args.registration == Path("-")
                     else json.loads(args.registration.read_text(encoding="utf-8-sig")))
     if not re.fullmatch(r"AX-\d{4}", registration["id"]):
         raise ValueError("A fictional AX-prefixed registration ID is required")
-    net = Classifier(args.deps / "squeezenet.onnx")
     try:
-        readable, = classify(net, args.head, [args.image])
+        if args.license_scan:
+            readings, sharpness = scan_image(args.image, args.deps)
+            page = readings.pop("page", None)
+            recognized = bool(re.search(r"vocational qualification card|professional licen[cs]e",
+                                        normalize(readings["license_title"]["text"])))
+            if page:
+                recognized = bool(re.search(r"vocational qualification card|professional licen[cs]e|رخص[هة] مهني[هة]|بطاق[هة] تاهيل مهني",
+                                            normalize(page["text"])))
+                readings.update({field: labeled_value(page, label) for field, label in LABELS.items()
+                                 if field != "issuer"})
+            readable = bool(recognized and sharpness >= 30)
+        else:
+            net = Classifier(args.deps / "squeezenet.onnx")
+            readable, = classify(net, args.head, [args.image])
+            readings, = recognize([args.image], args.deps, args.require_marker)
     except TemplateImageError:
         print(json.dumps({"readable": False, "score": None, "evidence": None,
                           "documentResult": "manual_review", "validThrough": None}))
         return
-    readings, = recognize([args.image], args.deps)
     score, evidence, result = verify(readings, registration, readable, args.as_of)
     expiry = read_expiry(readings["expiry"])
-    print(json.dumps({"readable": bool(readable), "score": score, "evidence": evidence,
-                      "documentResult": result, "validThrough": expiry.isoformat() if expiry else None}, indent=2))
+    issued = read_expiry(readings["issue"])
+    marker = readings.get("synthetic_marker")
+    verified_marker = bool(marker and marker["confidence"] >= 70 and
+                           "SYNTHETICTRAININGSPECIMEN" in re.sub(r"[^A-Z]", "", marker["text"].upper()))
+    qualification = readings["qualification"]
+    qualification_number = qualification["text"].translate(DIGITS).strip()
+    valid_qualification = qualification["confidence"] >= 70 and re.fullmatch(r"[A-Za-z0-9-]{4,24}", qualification_number)
+    output = {"readable": bool(readable), "score": score, "evidence": evidence,
+                      "verifiedMarker": verified_marker, "documentResult": result, "validThrough": expiry.isoformat() if expiry else None,
+                      "documentFields": {
+                          "qualificationNumber": qualification_number if valid_qualification else None,
+                          "issueDate": issued.isoformat() if issued else None,
+                          "expiryDate": expiry.isoformat() if expiry else None,
+                      }}
+    if args.license_scan:
+        output["documentType"] = ("license" if recognized else
+                                  "unsupported" if sharpness >= 30 else "unreadable")
+        issuer = labeled_value(page or readings["issuer_line"], LABELS["issuer"])
+        if not issuer["text"] and not page:
+            issuer = labeled_value(readings["issuer_line_ar"], LABELS["issuer"])
+        fields = output["documentFields"]
+        if recognized:
+            name = observed(readings["name_ar" if "name_ar" in registration else "name"])
+            identity = observed(readings["id"])
+            specialty = next((value for key in ("specialty", "specialty_ar")
+                              if (value := observed(readings[key])) and sum(c.isalpha() for c in value) >= 4), None)
+            fields.update(fullName=name if name and len(normalize(name).split()) >= 2 and
+                          all(not c.isdigit() for c in name) else None,
+                          nationalId=identity if identity and re.fullmatch(r"[AB]X[ -]?[0-9]{4}",
+                            identity.upper().translate(DIGITS)) else None,
+                          specialty=specialty, issuer=observed(issuer))
+        else:
+            fields.update({field: None for field in fields})
+            output.update(evidence=None, score=None)
+    if args.review_model and (verified_marker or args.license_scan and readable and not page):
+        try:
+            from train_review_assistant import advisory
+            with np.load(args.review_model, allow_pickle=False) as model:
+                suggestion = advisory(readings, registration, readable, model, args.as_of)
+            if suggestion:
+                output["reviewerSuggestion"] = suggestion
+        except (ImportError, OSError, ValueError, KeyError):
+            # A missing or incompatible optional model does not affect the document result.
+            pass
+    print(json.dumps(output, indent=2))
 
 
 if __name__ == "__main__":
@@ -279,6 +393,9 @@ if __name__ == "__main__":
     single.add_argument("--deps", type=Path, required=True)
     single.add_argument("--head", type=Path, required=True)
     single.add_argument("--as-of", type=date.fromisoformat, default=AS_OF)
+    single.add_argument("--require-marker", action="store_true")
+    single.add_argument("--license-scan", action="store_true")
+    single.add_argument("--review-model", type=Path, help="Optional assistance for marked academic cards")
     single.set_defaults(run=check)
     args = parser.parse_args()
     args.run(args)

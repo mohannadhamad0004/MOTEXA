@@ -1,47 +1,51 @@
 import {Ionicons} from '@expo/vector-icons';
 import {LinearGradient} from 'expo-linear-gradient';
-import {Image,StyleSheet,View} from 'react-native';
+import {View} from 'react-native';
+import {ownerShowcase} from './DesignTokens';
 import {useMechanicTheme} from './MechanicUI';
 import Pressable from './MotionPressable';
 import {HeroReveal,Text} from './MotexaVisual';
+import {IntelligenceOrb} from './IntelligenceOrb';
 
 export type IntelligenceIcon = keyof typeof Ionicons.glyphMap;
 
-export function IntelligenceAction({icon,label,onPress,disabled,accent,expanded,testID}:{
-  icon:IntelligenceIcon;label:string;onPress:()=>void;disabled?:boolean;accent?:boolean;expanded?:boolean;testID?:string;
+export function IntelligenceAction({icon,label,onPress,disabled,accent,quiet,expanded,testID,iconOnly=false,circular=false}:{
+  icon:IntelligenceIcon;label:string;onPress:()=>void;disabled?:boolean;accent?:boolean;quiet?:boolean;expanded?:boolean;testID?:string;iconOnly?:boolean;circular?:boolean;
 }){
   const m=useMechanicTheme();
   return <Pressable testID={testID} focusVisibleOnly accessibilityRole="button" accessibilityLabel={label}
     accessibilityState={{disabled,expanded}} disabled={disabled} onPress={onPress}
-    style={({pressed})=>({minHeight:44,maxWidth:'100%',minWidth:0,paddingHorizontal:11,paddingVertical:6,
-      flexDirection:m.row,alignItems:'center',gap:7,borderRadius:12,borderWidth:1,
-      borderColor:accent?m.bronze:m.border,backgroundColor:accent?m.soft:m.surface,
-      opacity:disabled?.5:pressed?.78:1})}>
-    <Ionicons name={icon} size={17} color={m.bronze} accessible={false}/>
-    <Text style={{flexShrink:1,color:m.ink,textAlign:m.align,fontWeight:'600',fontSize:13,lineHeight:20}}>{label}</Text>
+    style={({pressed,hovered})=>({minHeight:44,maxWidth:'100%',minWidth:iconOnly?44:0,paddingHorizontal:iconOnly?0:11,paddingVertical:7,
+      flexDirection:m.row,alignItems:'center',justifyContent:'center',gap:7,borderRadius:circular?22:iconOnly?14:10,
+      borderWidth:quiet?0:1,borderColor:accent?m.primary:m.border,
+      backgroundColor:accent?m.primary:pressed||hovered||expanded?m.soft:quiet?'transparent':m.surface,
+      opacity:disabled?.48:pressed?.83:1})}>
+    <Ionicons name={icon} size={iconOnly?20:17} color={accent?m.primaryInk:m.bronze} accessible={false}/>
+    {!iconOnly&&<Text style={{flexShrink:1,color:accent?m.primaryInk:m.ink,textAlign:m.align,fontWeight:'700',fontSize:13,lineHeight:20}}>{label}</Text>}
   </Pressable>;
 }
 
-export function IntelligenceHero({photo,eyebrow,title,detail,compact=false}:{
-  photo?:string|null;eyebrow:string;title:string;detail?:string;compact?:boolean;
+export function IntelligenceMark({size=42}:{size?:number}){
+  const {espresso,cream,gold}=ownerShowcase.color;
+  return <View accessible={false} aria-hidden style={{width:size,height:size,borderRadius:size*.30,
+    alignItems:'center',justifyContent:'center',overflow:'hidden',backgroundColor:espresso}}>
+    <LinearGradient pointerEvents="none" colors={['#523723',espresso]} start={{x:0,y:0}} end={{x:1,y:1}}
+      style={{position:'absolute',inset:0}}/>
+    <View pointerEvents="none" style={{position:'absolute',inset:size*.09,borderWidth:1,borderRadius:size*.23,borderColor:gold+'50'}}/>
+    <Text allowFontScaling={false} style={{color:cream,fontFamily:'MotexaCormorant',fontSize:size*.66,lineHeight:size*.79}}>M</Text>
+    {size>=55&&<Ionicons name="pulse-outline" size={size*.26} color={gold}
+      style={{position:'absolute',right:size*.1,bottom:size*.08}}/>}
+  </View>;
+}
+
+export function IntelligenceHero({title,greeting,wide,typing=false}:{
+  title:string;greeting?:string;wide:boolean;typing?:boolean;
 }){
   const m=useMechanicTheme();
-  return <HeroReveal style={{minHeight:compact?126:174,backgroundColor:'#231911',overflow:'hidden',
-    borderRadius:20,borderWidth:1,borderColor:m.dark?'#654632':'#BA967D',justifyContent:'flex-end'}}>
-    <Image accessible={false} accessibilityIgnoresInvertColors resizeMode="cover"
-      source={photo?{uri:photo}:require('../../assets/images/owner-real-r8-cockpit-v16.jpg')}
-      style={[StyleSheet.absoluteFill,{width:'100%',height:'100%'}]}/>
-    <LinearGradient pointerEvents="none" colors={['#1D140BE6','#20160C92','#2C1E1240']}
-      start={{x:m.ar?1:0,y:1}} end={{x:m.ar?0:1,y:0}} style={StyleSheet.absoluteFill}/>
-    <View style={{paddingHorizontal:16,paddingVertical:13,gap:3}}>
-      <Text style={{color:'#FFCE9F',fontSize:12,lineHeight:20,textAlign:m.align,fontWeight:'700',letterSpacing:1.1}}>
-        {eyebrow}
-      </Text>
-      <Text accessibilityRole="header" style={{color:'#FFF7EF',textAlign:m.align,fontWeight:'700',
-        fontFamily:m.ar?undefined:'MotexaCormorant',fontSize:m.ar?23:compact?32:39,lineHeight:m.ar?34:compact?36:42}}>
-        {title}
-      </Text>
-      {!!detail&&<Text style={{color:'#F5E2D2',textAlign:m.align,lineHeight:22,fontSize:14}}>{detail}</Text>}
-    </View>
+  return <HeroReveal style={{alignItems:'center',gap:wide?9:5,paddingHorizontal:8}}>
+    <IntelligenceOrb size={wide?88:62} state={typing?'typing':'idle'}/>
+    {!!greeting&&<Text style={{color:m.bronze,textAlign:'center',fontSize:13,lineHeight:20,fontWeight:'600'}}>{greeting}</Text>}
+    <Text accessibilityRole="header" style={{color:m.ink,textAlign:'center',fontWeight:'700',fontFamily:m.ar?undefined:'MotexaCormorant',
+      fontSize:m.ar?(wide?32:23):(wide?44:31),lineHeight:m.ar?(wide?46:34):(wide?50:36),maxWidth:520}}>{title}</Text>
   </HeroReveal>;
 }

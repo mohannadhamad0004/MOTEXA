@@ -1,6 +1,6 @@
 import SpatialVehiclePhotoSheet from "./SpatialVehiclePhotoSheet";
 import IntelligenceWorkspace from './IntelligenceWorkspace';
-import type {IntelligenceBookingMode,ServiceHandoff} from './intelligence-api';
+import type {IntelligenceServiceSeed,ServiceHandoff,ServiceMode} from './intelligence-api';
 import OwnerServicePortal from "./OwnerServicePortal";
 import OwnerPreviewNavigator from "./OwnerPreviewNavigator";
 import OnlineConsultationWorkspace from "./OnlineConsultationWorkspace";
@@ -189,6 +189,9 @@ function Workspace({
   const [onlineId, setOnlineId] = useState("");
   const [intelligenceVehicleId, setIntelligenceVehicleId] = useState("");
   const [assessmentHandoff,setAssessmentHandoff]=useState<ServiceHandoff>();
+  const [intelligenceSeed,setIntelligenceSeed]=useState<IntelligenceServiceSeed>();
+  const [onlineAssessment,setOnlineAssessment]=useState<ServiceHandoff>();
+  const [onlineSeed,setOnlineSeed]=useState<IntelligenceServiceSeed>();
   const [onlineReturn,setOnlineReturn] = useState<"modes"|"requests">("requests");
   const [handoff,setHandoff] = useState<Handoff|null>(null);
   const mobileScroll = useRef<ScrollView>(null);
@@ -248,7 +251,7 @@ function Workspace({
   const workshopItems = useMemo(() => {
     if (mode !== "WORKSHOP") return mechanics;
     if (!preview) {
-      const specialty = assessmentHandoff?.draft?.specialty;
+      const specialty = intelligenceSeed?.specialty??assessmentHandoff?.draft?.specialty;
       if (!specialty) return mechanics;
       return [...mechanics].sort((first, second) =>
         Number(second.specializations.includes(specialty)) - Number(first.specializations.includes(specialty)),
@@ -258,7 +261,7 @@ function Workspace({
     return mechanics.map(
       (item) => localized.find((entry) => entry.userId === item.userId) || item,
     );
-  }, [assessmentHandoff?.draft?.specialty, mechanics, m.ar, mode, preview]);
+  }, [intelligenceSeed?.specialty, assessmentHandoff?.draft?.specialty, mechanics, m.ar, mode, preview]);
   const operating = useRef(false),
     pendingLoad = useRef(false),
     loadEpoch = useRef(0),
@@ -622,7 +625,10 @@ function Workspace({
         }
       }
     }
-    if (["modes","home","requests","intelligence","garage"].includes(next)) setAssessmentHandoff(undefined);
+    if (["modes","home","requests","intelligence","garage"].includes(next)) {
+      setAssessmentHandoff(undefined);
+      setIntelligenceSeed(undefined);
+    }
     if (next !== "mobile-booking") setIntelligenceVehicleId("");
     setGarageDetails(false);
     if (
@@ -641,13 +647,22 @@ function Workspace({
     setPage(next);
   }
   function openOnlineConsultation(id = "", returnTo: "modes"|"requests" = "requests") {
+    setOnlineAssessment(undefined);
+    setOnlineSeed(undefined);
     setOnlineId(id);
     setOnlineReturn(returnTo);
     go("online-consultation");
   }
-  function followIntelligence(mode: IntelligenceBookingMode, vehicleId?: string, assessment?: ServiceHandoff) {
+  function followIntelligence(mode: ServiceMode, seed:IntelligenceServiceSeed, assessment?: ServiceHandoff) {
+    if(mode==='ONLINE'){
+      openOnlineConsultation("", "modes");
+      setOnlineSeed(seed);
+      setOnlineAssessment(assessment);
+      return;
+    }
     setAssessmentHandoff(assessment);
-    const selected = vehicles.find(item => item.id === vehicleId);
+    setIntelligenceSeed(seed);
+    const selected = vehicles.find(item => item.id === seed.vehicleId);
     setIntelligenceVehicleId(selected?.id ?? "");
     setHandoff(null);
     setSelectedWorkshop(undefined);
@@ -656,7 +671,7 @@ function Workspace({
     setServiceVehicleId(selected?.id || vehicle?.id || "");
     setBooking({ ...initialBooking, phone: account.phoneNumber || "", ...(assessment?{
       title:t("Intelligence assessment follow-up","متابعة تقييم موتكسا"),
-      description:assessment.draft?.note||t("The Intelligence assessment will be available after acceptance.","سيكون تقييم موتكسا متاحاً بعد قبول الطلب."),
+      description:assessment.draft?.note||t("The Intelligence assessment is attached to the request.","تقييم موتكسا مرفق بطلب الخدمة."),
     }:{}) });
     if (mode === "ON_SITE") go("mobile-booking");
     else go(selected || vehicle ? "problem" : "garage");
@@ -1143,9 +1158,9 @@ function Workspace({
   );
   if (loaded && !authError) {
     if (page === "intelligence")
-      return <SpatialWorkshopShell onBack={back} label="" contained maxContentWidth={1080}>
-        <IntelligenceWorkspace vehicles={vehicles} activeVehicleId={selectedId}
-          onGarage={() => go("garage")} onService={followIntelligence} onOpenConsultation={() => openOnlineConsultation("", "modes")}/>
+      return <SpatialWorkshopShell onBack={back} label="" contained hideHeader maxContentWidth={1440}>
+        <IntelligenceWorkspace onBack={back} vehicles={vehicles} activeVehicleId={selectedId} ownerName={account.fullName}
+          onGarage={() => go("garage")} onService={followIntelligence}/>
       </SpatialWorkshopShell>;
     if (page === "online-consultation")
       return (
@@ -1154,6 +1169,8 @@ function Workspace({
             <ScrollView ref={consultationScroll} style={{flex:1}} keyboardShouldPersistTaps="handled"
               contentContainerStyle={{padding:16,paddingBottom:insets.bottom+24}}>
               <OnlineConsultationWorkspace key={onlineId} initialId={onlineId} vehicles={vehicles}
+                assessment={onlineAssessment} serviceSeed={onlineSeed}
+                onAssessmentUsed={()=>{setOnlineAssessment(undefined);setOnlineSeed(undefined);}}
                 onCommunityNavigate={()=>consultationScroll.current?.scrollTo({y:0,animated:false})}
                 onGarage={() => go("garage")} onHandoff={followConsultation} onHistoryChange={() => void load()} />
             </ScrollView>
@@ -1166,7 +1183,7 @@ function Workspace({
           <ScrollView key={page} ref={mobileScroll} style={{flex:1}} keyboardShouldPersistTaps="handled"
             contentContainerStyle={{padding:16,paddingBottom:insets.bottom+24}}>
           {page === "mobile-booking" ? (
-            <MobileMechanicBooking vehicles={vehicles} activeVehicleId={intelligenceVehicleId||selectedId} assessment={assessmentHandoff} handoff={handoff?.outcome==="ON_SITE"?handoff:undefined}
+            <MobileMechanicBooking vehicles={vehicles} activeVehicleId={intelligenceVehicleId||selectedId} assessment={assessmentHandoff} serviceSeed={intelligenceSeed} handoff={handoff?.outcome==="ON_SITE"?handoff:undefined}
               onVehicle={(car) => {
                 setVehicles((current) => [...current.filter((item) => item.id !== car.id).map((item) => ({...item,isActive:false})),car]);
                 setSelectedId(car.id);

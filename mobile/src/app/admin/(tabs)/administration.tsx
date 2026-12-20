@@ -1,3 +1,4 @@
+import {getApiOrigin} from '../../../components/api-origin';
 import {useFonts} from 'expo-font';
 import BrandHeader from '../../../components/BrandHeader';
 import WorkspaceHeading from '../../../components/WorkspaceHeading';
@@ -31,7 +32,7 @@ type AdminAccount = {
   role: AdminRole;
   status: AdminStatus;
 };
-const API_URL = `${process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "")}/api`;
+const API_URL = `${getApiOrigin()}/api`;
 type ApiAdmin = {
   id: string;
   fullName: string;

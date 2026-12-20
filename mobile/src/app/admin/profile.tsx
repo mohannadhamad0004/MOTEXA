@@ -1,3 +1,4 @@
+import {getApiOrigin} from '../../components/api-origin';
 import {useCallback,useRef,useState} from 'react';
 import {Alert,Image,RefreshControl,ScrollView,StyleSheet,View} from 'react-native';
 import {router,useFocusEffect} from 'expo-router';
@@ -10,7 +11,7 @@ import WorkspaceHeading from '../../components/WorkspaceHeading';
 import Input from '../../components/PremiumTextInput';
 import Pressable from '../../components/MotionPressable';
 import SignOutAction from '../../components/SignOutAction';
-import MotexaDialog from '../../components/MotexaDialog';
+import SignOutDialog from '../../components/SignOutDialog';
 import {Text} from '../../components/MotexaVisual';
 import {CanvasFill} from '../../components/BrandSurfaces';
 import {useAppearance} from '../../components/Appearance';
@@ -19,7 +20,7 @@ import * as Session from '../../components/SessionStore';
 
 type Account={fullName:string;email:string;role:string;status:string;adminPermissions?:({permission:string}|string)[]};
 async function accountRequest(method:'GET'|'PATCH',signal:AbortSignal,fullName?:string){
- const token=await Session.getItemAsync('motexa_access_token'),base=process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/,'');
+ const token=await Session.getItemAsync('motexa_access_token'),base=getApiOrigin();
  if(!token||!base)throw Error('session');
  const response=await fetch(base+'/api/auth/'+(method==='GET'?'me':'profile'),{method,signal,headers:{Authorization:'Bearer '+token,...(method==='PATCH'?{'Content-Type':'application/json'}:{})},...(method==='PATCH'?{body:JSON.stringify({fullName})}:{})});
  if(response.status===401||response.status===403)throw Error('session');
@@ -77,5 +78,5 @@ export default function ProfileScreen(){
    <View style={[card,{backgroundColor:dark?'#483224':'#F0DFC6'}]}><View style={{flexDirection:row,gap:10,alignItems:'center'}}><View style={{width:36,height:36,borderRadius:14,borderWidth:1,borderColor:border,alignItems:'center',justifyContent:'center'}}><Ionicons name="shield-checkmark-outline" size={20} color={muted}/></View><Text accessibilityRole="header" style={{fontSize:16,lineHeight:27,color:ink,fontWeight:'600'}}>{t('Assigned access','الصلاحيات المعيّنة')}</Text></View><Text style={{fontSize:12,lineHeight:24,color:muted,textAlign:align}}>{account.role==='SUPER_ADMIN'?t('Platform-wide administration and oversight.','إدارة وإشراف شاملان على المنصّة.'):(account.adminPermissions??[]).map(p=>{const key=typeof p==='string'?p:p.permission;return permissions[key]??key;}).join(' · ')||t('No department access assigned.','لا توجد صلاحيات قسم معيّنة.')}</Text><Text style={{fontSize:10,lineHeight:21,color:muted,textAlign:align}}>{t('Role and permissions cannot be changed from your profile.','لا يمكن تغيير الدور أو الصلاحيات من الملف الشخصي.')}</Text></View>
   </>}
   <SignOutAction disabled={saving||loggingOut} onPress={()=>setLogout(true)}/>
- </ScrollView><MotexaDialog icon="log-out-outline" visible={logout} type="warning" title={t('Sign out?','تسجيل الخروج؟')} message={t('You can sign in again whenever you’re ready.','يمكنك العودة وتسجيل الدخول في أي وقت.')} confirmText={t('Sign out','تسجيل الخروج')} cancelText={t('Stay here','البقاء هنا')} loading={loggingOut} onConfirm={confirmLogout} onCancel={()=>{if(!loggingOut)setLogout(false);}}/></View>;
+ </ScrollView><SignOutDialog visible={logout} loading={loggingOut} onConfirm={confirmLogout} onCancel={()=>{if(!loggingOut)setLogout(false);}}/></View>;
 }

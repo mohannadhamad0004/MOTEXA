@@ -10,7 +10,7 @@ import {linkConsultationHandoff} from '../services/consultation-policy.js';
 import {prepareVehiclePhoto} from '../services/vehicle-photo.js';
 import {
   assignedStatuses, openStatuses, destinationStages, clearPosition, clearDestination,
-  metersBetween, transition, type ParticipantRole, type Point,
+  metersBetween, mobileCoverageMeters, transition, type ParticipantRole, type Point,
 } from '../services/mobile-service-policy.js';
 
 const router = Router();
@@ -21,11 +21,11 @@ router.use(requireAuth, (_req, res, next) => {
 
 const waitMs = 10 * 60_000;
 const positionLifetime = 30_000;
-const maxDistance = 60_000;
+const maxDistance = mobileCoverageMeters;
 const included = {
   consultationHandoff:{select:{consultationId:true}},
   customer: {select:{fullName:true}},
-  mechanic: {select:{fullName:true}},
+  mechanic: {select:{fullName:true,role:true,status:true,mechanicProfile:{select:{verificationStatus:true}}}},
   savedVehicle: {select:{make:true,model:true,year:true,fuel:true}},
   mobile: {include:{photos:{select:{id:true},orderBy:{id:'asc'}}}},
 } satisfies Prisma.ServiceRequestInclude;
@@ -91,10 +91,15 @@ async function booking(tx: Tx, id: string, who: ReturnType<typeof actor>, lock =
   return {...row, mobile:row.mobile};
 }
 
+function canSharePosition(mechanic: Booking['mechanic']) {
+  return mechanic.role === 'MECHANIC' && mechanic.status === 'ACTIVE' &&
+    mechanic.mechanicProfile?.verificationStatus === 'VERIFIED';
+}
+
 function present(row: Booking, role: ParticipantRole) {
   const mobile = row.mobile!;
   const canSeeDestination = role === 'CUSTOMER' || destinationStages.includes(mobile.stage);
-  const fresh = mobile.stage === 'EN_ROUTE' && mobile.positionAt &&
+  const fresh = canSharePosition(row.mechanic) && mobile.stage === 'EN_ROUTE' && mobile.positionAt &&
     Date.now() - mobile.positionAt.getTime() <= positionLifetime;
   return {
     consultationHandoff:row.consultationHandoff,
@@ -417,7 +422,9 @@ router.post('/requests/:id/tracking/:operation', async (req,res) => {
   const who = actor(res,'MECHANIC');
   const id = String(req.params.id);
   const result = await prisma.$transaction(async tx => {
-    const {mobile} = await booking(tx,id,who,true);
+    await lockMechanic(tx,who.id);
+    const {mobile,mechanic} = await booking(tx,id,who,true);
+    if (!canSharePosition(mechanic)) fail(403,'The mechanic must be active and approved.');
     if (mobile.stage !== 'EN_ROUTE') fail(409,'Location sharing has ended.');
     const operation = req.params.operation;
     if (operation === 'resume') {

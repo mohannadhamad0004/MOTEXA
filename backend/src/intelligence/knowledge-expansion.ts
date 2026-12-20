@@ -218,13 +218,13 @@ export const extraRecords:readonly KnowledgeRecord[]=[
   id:'ac-cooling',system:'air-conditioning',applicability:'all',name:text('A/C cooling or compressor control','تبريد المكيف أو تحكم الضاغط'),
   explanation:text('Warm airflow can involve refrigeration, compressor control or air mixing. The symptom does not show that refrigerant is low.',
    'قد يرتبط الهواء الدافئ بدورة التبريد أو تحكم الضاغط أو خلط الهواء. لا يثبت العرض نقص مادة التبريد.'),
-  cues:{weakAc:8},required:[['weakAc']],conflicts:['weakAirflow'],codes:['P0530','P0532','P0645'],references:[references.ac],questions:[airflow],
+  cues:{weakAc:8},required:[['weakAc']],codes:['P0530','P0532','P0645'],references:[references.ac],questions:[airflow],
  },
  {
   id:'hvac-airflow',system:'air-conditioning',applicability:'all',name:text('Restricted airflow or blower control','ضعف تدفق الهواء أو تحكم المروحة'),
   explanation:text('Weak airflow supports inspecting the air path and blower operation. It is distinct from air volume being normal but warm.',
    'يدعم ضعف التدفق فحص مسار الهواء وعمل المروحة. ويختلف عن الهواء الدافئ ذي التدفق الطبيعي.'),
-  cues:{weakAirflow:8},required:[['weakAirflow']],conflicts:['weakAc'],references:[references.ac],questions:[airflow],
+  cues:{weakAirflow:8},required:[['weakAirflow']],references:[references.ac],questions:[airflow],
  },
  {
   id:'abs-wheel-speed',system:'brakes',applicability:'all',name:text('ABS wheel-speed signal or associated circuit','إشارة سرعة العجلة أو دائرتها في نظام ABS'),

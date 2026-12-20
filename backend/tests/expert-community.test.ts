@@ -113,10 +113,16 @@ test('community routes enforce ownership, retry-safe replies, private projection
   const publication={title:'A knocking sound over bumps',body:'I hear a knocking sound when crossing bumps.',
     category:'HANDLING',publicConsent:true,clientKey:'question-key-1',perspectiveLanguage:'en'};
   const posted=await call('post','/community/questions',customer,publication) as {
-    success:boolean;id:string;instant:{data:{perspectives:unknown[]}};
+    success:boolean;id:string;instant:{language:string;data:{perspectives:{text:string}[]}};
+    instantByLanguage:Record<'ar'|'en',{perspectives:{text:string}[]}>;
   };
   assert.equal(posted.success,true);
-  assert.equal(posted.instant.data.perspectives.length,3);
+  assert.equal(posted.instant.language,'en');
+  assert.deepEqual(posted.instant.data,posted.instantByLanguage.en);
+  assert.equal(posted.instantByLanguage.en.perspectives.length,3);
+  assert.equal(posted.instantByLanguage.ar.perspectives.length,3);
+  assert.ok(posted.instantByLanguage.en.perspectives.every(reply=>!/[\p{Script=Arabic}]/u.test(reply.text)));
+  assert.ok(posted.instantByLanguage.ar.perspectives.every(reply=>/\p{Script=Arabic}/u.test(reply.text)));
   assert.deepEqual(await call('post','/community/questions',customer,publication),posted);
 
   const write='/community/questions/:id/entries';

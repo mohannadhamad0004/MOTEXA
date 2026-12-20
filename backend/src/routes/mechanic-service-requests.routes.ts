@@ -5,7 +5,7 @@ import {linkConsultationHandoff} from '../services/consultation-policy.js';
 import workshopRepair from './workshop-repair.routes.js';
 import {supportsWorkshopRepair} from '../services/workshop-repair.js';
 import workshopEngagement from './workshop-engagement.routes.js';
-import {awaitingResponseMs,expireWorkshopRequest,expireWorkshopRequests,presentWorkshopExpiry} from '../services/workshop-engagement.js';
+import {awaitingResponseMs,expireWorkshopRequest,expireWorkshopRequests,presentWorkshopExpiry,workshopExpiredDecision} from '../services/workshop-engagement.js';
 import {prepareVehiclePhoto} from '../services/vehicle-photo.js';
 import {prisma} from '../prisma.js';
 import {requireAuth} from '../middleware/auth.middleware.js';
@@ -39,10 +39,12 @@ router.post('/',async(req,res)=>{
  const assessment=handoffId(req.body?.intelligenceHandoffId);
  if(source!==undefined&&typeof source!=='string')fail(400,'Choose a valid consultation to share.');
  const data=await prisma.$transaction(async tx=>{
-  const profile=await lockedMechanic(tx,mechanicId);
-  if(!(mode==='WORKSHOP'?profile.offersWorkshop:mode==='ON_SITE'?profile.offersOnSite:profile.offersOnline))fail(400,'This mechanic does not offer the selected service.');
+  // The customer owns the submission key, including across the mobile and general routes.
+  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id"=${customerId} FOR NO KEY UPDATE`;
   const existing=await tx.serviceRequest.findUnique({where:{customerId_clientRequestId:{customerId,clientRequestId}},select:{...select,issuePhotoDigest:true,intelligenceHandoff:{select:{id:true}}}});
   if(existing){if((existing.intelligenceHandoff?.id??undefined)!==assessment||(existing.consultationHandoff?.consultationId??undefined)!==source||existing.vehicleId!==vehicleId||existing.mechanicId!==mechanicId||existing.mode!==mode||existing.title!==title||existing.description!==description||(!vehicleId&&existing.vehicle!==vehicle)||existing.contactNumber!==contactNumber||existing.address!==address||(existing.preferredVisitAt?.getTime()??null)!==preferredVisitAt||existing.issuePhotoDigest!==(photo?.digest??null))fail(409,'The request key already belongs to different details.');const {issuePhotoDigest:_,intelligenceHandoff:__,...saved}=existing;return saved;}
+  const profile=await lockedMechanic(tx,mechanicId);
+  if(!(mode==='WORKSHOP'?profile.offersWorkshop:mode==='ON_SITE'?profile.offersOnSite:profile.offersOnline))fail(400,'This mechanic does not offer the selected service.');
   if(preferredVisitAt!==null&&(preferredVisitAt<=Date.now()||preferredVisitAt>Date.now()+30*86400000))fail(400,'Choose a workshop time in the next 30 days.');
   let vehicleSnapshot=vehicle;
   if(vehicleId){await tx.$queryRaw`SELECT "id" FROM "CustomerVehicle" WHERE "id"=${vehicleId} FOR SHARE`;const saved=await tx.customerVehicle.findFirst({where:{id:vehicleId,customerId,archivedAt:null}});if(!saved)fail(404,'Choose a saved vehicle from your garage.');vehicleSnapshot=saved.make+' '+saved.model+' · '+saved.year;}
@@ -60,11 +62,15 @@ router.get('/mechanic',async(_req,res)=>{
  if(!await prisma.mechanicProfile.findFirst({where:{userId:mechanicId,verificationStatus:'VERIFIED',user:{role:'MECHANIC',status:'ACTIVE'}},select:{id:true}}))
   fail(403,'The mechanic must be active and approved.');
  await expireWorkshopRequests();
- const [requests,groups]=await Promise.all([
+ // Count the same public statuses as the list, using one snapshot during concurrent updates.
+ const [requests,groups]=await prisma.$transaction([
   prisma.serviceRequest.findMany({where:{mechanicId},select,orderBy:[{createdAt:'desc'},{id:'desc'}],take:100}),
-  prisma.serviceRequest.groupBy({by:['status'],where:{mechanicId},_count:{_all:true}}),
- ]);
- res.json({success:true,requests:requests.map(presentWorkshopExpiry),counts:Object.fromEntries(groups.map(g=>[g.status,g._count._all])),limit:100});
+  prisma.$queryRaw<{status:string;count:number}[]>`
+    SELECT CASE WHEN "mode"='WORKSHOP' AND "status"='CANCELLED' AND "decisionNote"=${workshopExpiredDecision}
+      THEN 'EXPIRED' ELSE "status" END AS "status", COUNT(*)::int AS "count"
+    FROM "ServiceRequest" WHERE "mechanicId"=${mechanicId} GROUP BY 1`,
+ ],{isolationLevel:'RepeatableRead'});
+ res.json({success:true,requests:requests.map(presentWorkshopExpiry),counts:Object.fromEntries(groups.map(g=>[g.status,g.count])),limit:100});
 });
 router.get('/customer',async(_req,res)=>{
  const customerId=role(res,'CUSTOMER');

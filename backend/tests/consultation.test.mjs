@@ -17,6 +17,7 @@ test('both consultation roles, concurrent assignment, private communications and
  const ids=[];
  let server,base;
  const app=express();
+ app.use('/api/intelligence',express.json(),(await import('../dist/routes/intelligence.routes.js')).default);
  app.use(express.json({limit:'8mb'}));
  app.use('/api/consultations',consultationRoutes);
  app.use('/api/service-requests',requestRoutes);
@@ -131,7 +132,13 @@ test('both consultation roles, concurrent assignment, private communications and
 
   const messagePath=root+'/'+id+'/messages';
   const message={body:'Could you send more details?',clientKey:randomUUID()};
-  const first=(await api(m1,messagePath,'POST',message,201)).data.message;
+  const [original,retry]=await Promise.all([
+    api(m1,messagePath,'POST',message,201),
+    api(m1,messagePath,'POST',message,201),
+  ]);
+  const first=original.data.message;
+  assert.equal(retry.data.message.id,first.id);
+  assert.equal(await prisma.consultationMessage.count({where:{consultationId:id,clientKey:message.clientKey}}),1);
   assert.equal((await api(m1,messagePath,'POST',message,201)).data.message.id,first.id);
   await api(m1,messagePath,'POST',{...message,body:'Conflict'},409);
   const inbox=(await api(c,root+'/feed')).data;
@@ -168,7 +175,16 @@ test('both consultation roles, concurrent assignment, private communications and
   await stop();await start();
   assert.equal((await api(c,messagePath)).data.messages.length,2);
   assert.equal((await get(c,id)).data.room.status,'ACTIVE');
-  await api(m1,root+'/'+id+'/report','POST',report);
+  const closingMessage={body:'Final observation',clientKey:randomUUID()};
+  const [send]=await Promise.all([
+    api(c,messagePath,'POST',closingMessage,null),
+    api(m1,root+'/'+id+'/report','POST',report,200),
+  ]);
+  assert.ok([201,409].includes(send.status));
+  assert.equal(await prisma.consultationMessage.count({where:{consultationId:id,clientKey:closingMessage.clientKey}}),
+    send.status===201?1:0);
+  if(send.status===201)
+    assert.equal((await api(c,messagePath,'POST',closingMessage,201)).data.message.id,send.data.message.id);
   const completed=(await get(c,id)).data.room;
   assert.equal(completed.status,'COMPLETED');
   assert.equal(completed.report.vehicle.make,'Toyota');
@@ -186,10 +202,96 @@ test('both consultation roles, concurrent assignment, private communications and
   assert.equal((await api(m1,root+'/handoff/'+workshop.id)).data.context.report.outcome,'WORKSHOP');
   await api(outsider,root+'/handoff/'+workshop.id,'GET',undefined,404);
   await close(c===c1?c2:c1,c===c1?id2:id1);
+  const diagnosticVehicle=await car(c);
+  const diagnostic=await prisma.intelligenceCase.create({data:{ownerId:c.id,vehicleId:diagnosticVehicle.id,
+    vehicleSnapshot:{make:'Toyota',model:'Corolla',year:2018,fuel:'PETROL'}}});
+  const turn=await prisma.intelligenceTurn.create({data:{caseId:diagnostic.id,revision:0,language:'en',
+    message:'Synthetic observation',status:'COMPLETE',report:{language:'en',generation:'rules',
+      safety:{level:'MONITOR'},reportedSymptoms:['Synthetic observation'],possibleCauses:[]}}});
+  const intelligence='/api/intelligence';
+  const offer=intelligence+'/cases/'+diagnostic.id+'/handoffs';
+  const share={turnId:turn.id,mode:'WORKSHOP',consent:true};
+  const shared=intelligence+'/handoffs/service/'+workshop.id;
+  await api(outsider,intelligence+'/cases/'+diagnostic.id,'GET',undefined,404);
+  await api(outsider,offer,'POST',share,404);
+  await api(c,offer,'POST',{...share,consent:false},400);
+  assert.equal(await prisma.intelligenceHandoff.count({where:{turnId:turn.id}}),0);
+  assert.equal((await api(m1,shared)).data.handoff,null);
+  const {id:handoffId}=(await api(c,offer,'POST',share,201)).data.handoff;
+  assert.equal((await api(m1,shared)).data.handoff,null,'Consent alone does not attach a report');
+  const {attachHandoff}=await import('../dist/intelligence/service-handoff.js');
+  await prisma.$transaction(tx=>attachHandoff(tx,handoffId,c.id,diagnosticVehicle.id,'WORKSHOP',{requestId:workshop.id}));
+  assert.equal((await api(m1,shared)).data.handoff.symptoms,'Synthetic observation');
+  assert.equal((await api(m2,shared)).data.handoff,null);
+  await prisma.mechanicProfile.update({where:{userId:m1.id},data:{verificationStatus:'SUSPENDED'}});
+  assert.equal((await api(m1,shared)).data.handoff,null);
+  await prisma.mechanicProfile.update({where:{userId:m1.id},data:{verificationStatus:'VERIFIED'}});
+  await prisma.serviceRequest.update({where:{id:workshop.id},data:{status:'CANCELLED'}});
+  assert.equal((await api(m1,shared)).data.handoff,null);
+  await prisma.customerVehicle.update({where:{id:diagnosticVehicle.id},data:{archivedAt:new Date()}});
+  await api(c,offer,'POST',share,409);
+  await prisma.intelligenceCase.delete({where:{id:diagnostic.id}});
   const expired=(await draft(c1,v1,{category:'UNKNOWN',specialization:null})).data.id;
   await prisma.consultation.update({where:{id:expired},data:{expiresAt:new Date(Date.now()-1000)}});
   await select(c1,expired,m1,409);
   assert.equal((await get(c1,expired)).data.room.status,'EXPIRED');
+
+  const direct=(owner,mechanic,expected,vehicleId)=>api(owner,root+'/direct-chat','POST',{mechanicId:mechanic.id,vehicleId},expected);
+  await direct(m2,m3,403);
+  await direct(c1,unverified,409);
+  await direct(c1,occupied,409);
+  await direct(c1,m2,400,v2.id);
+  const opens=await Promise.all([direct(c1,m2,null),direct(c1,m2,null)]);
+  assert.deepEqual(opens.map(item=>item.status).sort(),[200,201]);
+  const chatId=opens[0].data.id;
+  assert.equal(opens[1].data.id,chatId);
+  assert.equal((await get(m2,chatId)).data.room.status,'ACTIVE');
+  await get(outsider,chatId,404);
+  await direct(c1,m3,409);
+  const fresh=await api(c1,root+'/'+chatId+'/messages','POST',{body:'The private chat is open.',clientKey:randomUUID()},201);
+  await api(m2,root+'/'+chatId+'/messages','POST',{body:'I can see your message.',clientKey:randomUUID()},201);
+  const directFeed=(await api(m2,root+'/feed')).data;
+  const card=directFeed.current.find(item=>item.id===chatId);
+  assert.equal(card.peerName,c1.fullName);
+  assert.equal(card.lastMessage.body,'I can see your message.');
+  assert.equal(directFeed.unread[chatId],1);
+  assert.equal((await api(c1,root+'/'+chatId+'/messages')).data.messages[0].id,fresh.data.message.id);
+  const pcm=Buffer.alloc(44+16000);
+  pcm.write('RIFF',0);pcm.writeUInt32LE(pcm.length-8,4);pcm.write('WAVEfmt ',8);
+  pcm.writeUInt32LE(16,16);pcm.writeUInt16LE(1,20);pcm.writeUInt16LE(1,22);
+  pcm.writeUInt32LE(16000,24);pcm.writeUInt32LE(32000,28);pcm.writeUInt16LE(2,32);pcm.writeUInt16LE(16,34);
+  pcm.write('data',36);pcm.writeUInt32LE(pcm.length-44,40);
+  const pdf=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 0 /Kids [] >>\nendobj\n%%EOF\n');
+  const validator=process.env.MOTEXA_FFPROBE_PATH;
+  delete process.env.MOTEXA_FFPROBE_PATH;
+  let audio,document;
+  try{
+   await api(c1,root+'/media','POST',{mime:'application/pdf',base64:pcm.toString('base64')},400);
+   await api(c1,root+'/media','POST',{mime:'audio/wav',base64:pcm.subarray(0,44).toString('base64')},400);
+   audio=(await api(c1,root+'/media','POST',{mime:'audio/wav',base64:pcm.toString('base64')},201)).data.media;
+   document=(await api(c1,root+'/media','POST',{mime:'application/pdf',base64:pdf.toString('base64')},201)).data.media;
+  }finally{
+   if(validator!==undefined)process.env.MOTEXA_FFPROBE_PATH=validator;
+  }
+  assert.equal(audio.duration,.5);
+  const attached=await api(c1,root+'/'+chatId+'/messages','POST',{clientKey:randomUUID(),mediaIds:[audio.id,document.id]},201);
+  assert.deepEqual(new Set(attached.data.message.attachments.map(media=>media.mime)),new Set(['audio/wav','application/pdf']));
+  for(const [item,bytes] of [[audio,pcm],[document,pdf]]){
+   const download=root+'/'+chatId+'/media/'+item.id;
+   assert.deepEqual(Buffer.from((await api(m2,download)).data.base64,'base64'),bytes);
+   await api(outsider,download,'GET',undefined,404);
+  }
+  const ringing=(await api(c1,root+'/'+chatId+'/calls','POST',{kind:'AUDIO'},201)).data.call;
+  assert.deepEqual((await api(m2,root+'/feed')).data.incomingCall,{id:ringing.id,consultationId:chatId,kind:'AUDIO'});
+  assert.equal((await api(c1,root+'/feed')).data.incomingCall,null);
+  assert.equal((await api(outsider,root+'/feed')).data.incomingCall,null);
+  await api(m2,root+'/'+chatId+'/calls/'+ringing.id+'/action','POST',{action:'ACCEPT'});
+  assert.equal((await api(m2,root+'/feed')).data.incomingCall,null);
+  await api(c1,root+'/'+chatId+'/calls/'+ringing.id+'/action','POST',{action:'END'});
+  await close(c1,chatId);
+  const pending=(await draft(c2,v2,{directMechanicId:m3.id})).data.id;
+  assert.equal((await direct(c2,m3,200)).data.id,pending);
+  assert.equal((await get(m3,pending)).data.room.status,'ACTIVE');
  }finally{
   await stop();
   await prisma.consultationHandoff.deleteMany({where:{consultation:{customerId:{in:ids}}}});

@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {Image,ScrollView,StyleSheet,View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
-import {ExpertWhatsAppAction} from './ExpertCommunityContact';
+import Pressable from './MotionPressable';
 import {MechanicNote,useMechanicTheme} from './MechanicUI';
 import {Text} from './MotexaVisual';
 import {OwnerButton} from './OwnerControls';
@@ -21,7 +21,8 @@ function ExpertCard({expert,onRequest}:{expert:Specialist;onRequest?:()=>void}){
   )].filter(Boolean).join(' · ');
 
   return <ServiceJourneyPanel padding={14}>
-    <View style={{flexDirection:m.row,alignItems:'center',gap:12}}>
+    <Pressable disabled={!onRequest} onPress={onRequest} accessibilityRole="button" accessibilityLabel={name}
+      style={{flexDirection:m.row,alignItems:'center',gap:12}}>
       <View style={{width:48,height:48,borderRadius:17,borderWidth:1,borderColor:m.border,backgroundColor:m.soft,
         alignItems:'center',justifyContent:'center'}}>
         <Text accessible={false} style={{color:m.bronze,fontSize:18,lineHeight:27,fontWeight:'700'}}>{initials}</Text>
@@ -33,22 +34,14 @@ function ExpertCard({expert,onRequest}:{expert:Specialist;onRequest?:()=>void}){
       {expert.verified&&<View accessibilityLabel={t('Verified mechanic','ميكانيكي معتمد')} accessible>
         <Ionicons name="shield-checkmark-outline" size={21} color={m.bronze}/>
       </View>}
-    </View>
+      <Ionicons name="chatbubble-outline" size={20} color={m.bronze}/>
+    </Pressable>
     {expert.specializations.length>0&&<View style={{flexDirection:m.row,flexWrap:'wrap',gap:6}}>
       {expert.specializations.map(id=><View key={id} style={{backgroundColor:m.soft,borderRadius:10,paddingHorizontal:8,paddingVertical:4}}>
         <Text style={{color:m.ink,fontSize:12,lineHeight:19,textAlign:m.align}}>{label(specialties,id,t)}</Text>
       </View>)}
     </View>}
     {!!expert.summary&&<Text numberOfLines={3} style={{color:m.muted,fontSize:13,lineHeight:21,textAlign:m.align}}>{expert.summary}</Text>}
-    {onRequest&&<OwnerButton compact tone="copper"
-      label={t('Request an in-app consultation','اطلب استشارة داخل موتكسا')} onPress={onRequest}/>}
-    {expert.whatsapp?<ExpertWhatsAppAction name={name} expertId={expert.id}/>:<View
-      style={{flexDirection:m.row,alignItems:'center',gap:6,borderTopWidth:1,borderColor:m.border,paddingTop:9}}>
-      <Ionicons name="chatbubble-outline" size={14} color={m.muted}/>
-      <Text style={{color:m.muted,fontSize:12,lineHeight:20,textAlign:m.align,flexShrink:1}}>
-        {t('Replies in the community','التواصل عبر نقاشات المجتمع')}
-      </Text>
-    </View>}
   </ServiceJourneyPanel>;
 }
 
@@ -59,7 +52,7 @@ function useExpertDirectory(){
   useEffect(()=>{
     let active=true;
     void mechanicApi<{mechanics:Specialist[]}>(consultations+'/mechanics?community=true')
-      .then(result=>{if(active)setExperts([...result.mechanics].sort((first,second)=>Number(!!second.whatsapp)-Number(!!first.whatsapp)));})
+      .then(result=>{if(active)setExperts(result.mechanics);})
       .catch(()=>{if(active)setFailed(true);});
     return()=>{active=false;};
   },[revision]);
@@ -102,7 +95,7 @@ export default function ExpertDirectory({onRequest}:{onRequest?:(expert:Speciali
         {t('Talk to a mechanic','تواصل مع ميكانيكي')}
       </Text>
       <Text style={{color:'#F0D9BD',textAlign:m.align,fontSize:12,lineHeight:20}}>
-        {t('Send a consultation to a mechanic and follow the reply in MOTEXA.','ابعث طلب استشارة لميكانيكي وتابع ردّه داخل موتكسا.')}
+        {t('Choose a mechanic to open a private conversation.','اضغط على اسم الميكانيكي لفتح المحادثة الخاصة.')}
       </Text>
     </View>
     {failed?<ServiceJourneyPanel padding={13}>

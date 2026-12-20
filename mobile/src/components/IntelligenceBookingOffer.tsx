@@ -14,14 +14,15 @@ export function isIntelligenceBookingMode(mode:Recommendation['mode']):mode is I
 }
 export function requiresRoadsideAssistance(report:Report){
   return report.safety.level==='EMERGENCY'||report.safety.level==='STOP_DRIVING'
+    ||report.serviceDecision?.primary==='EMERGENCY'||report.serviceDecision?.primary==='TOWING'
     ||!!report.recommendations?.some(item=>item.action==='CONTACT_ROADSIDE_ASSISTANCE')
     ||!!report.vehicleNeeds?.some(need=>need.kind==='ROADSIDE'&&need.status==='REQUIRED');
 }
 export function recommendedIntelligenceBooking(report:Report){
-  if(requiresRoadsideAssistance(report)||report.assistant?.intent==='ADVISORY')return;
+  if(requiresRoadsideAssistance(report)||!report.serviceDecision&&report.assistant?.intent==='ADVISORY')return;
   const need=report.vehicleNeeds?.find(item=>item.kind==='MECHANIC');
-  if(need&&need.status!=='REQUIRED'&&need.status!=='POTENTIALLY_REQUIRED')return;
-  if(!need&&!report.possibleCauses.length&&!report.knowledge?.differential.length)return;
+  if(!report.serviceDecision&&need&&need.status!=='REQUIRED'&&need.status!=='POTENTIALLY_REQUIRED')return;
+  if(!report.serviceDecision&&!need&&!report.possibleCauses.length&&!report.knowledge?.differential.length)return;
   for(const mode of bookingModes){
     const option=report.recommendations?.find(item=>item.action==='OPEN_SERVICE'&&item.mode===mode);
     if(!option?.reason.trim())continue;

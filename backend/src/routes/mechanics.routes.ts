@@ -1,12 +1,17 @@
+import {clearPosition} from '../services/mobile-service-policy.js';
 import {zoomClient,zoomConfig,ZoomError} from '../services/zoom-meeting.js';
 import {hasRecordedInterview} from '../services/mechanic-interview.js';
 import {normalizeWhatsAppNumber} from '../services/expert-community.js';
 import {mechanicProgress} from '../services/mechanic-progress.js';
 import {parseServiceConfig,serviceModeFilter,mechanicServiceModes} from '../services/mechanic-services.js';
+import {academicQueueSelectionLimit,createAcademicBatch,queuedAcademicVersions,readAcademicBatches} from '../services/academic-verification-queue.js';
 import { notifyAdmins } from "./mechanic-workflow.routes.js";
 import {
   academicBulkEnabled,
+  finalizeAcademicTask,
   academicBulkLimit,
+  academicQueueEnabled,
+  eligibleForAcademicQueue,
   eligibleForAcademicBulk,
   reviewAcademicLicense,
   advanceAcademicApproval,
@@ -114,11 +119,14 @@ async function view(userId: string, admin = false) {
     take: 50,
   });
   const interviewRecorded=await hasRecordedInterview(prisma,p);
-  const academicVerification = admin ? await getAcademicVerification(p.id, p.submissionVersion) : undefined;
+  const academicVerification = admin || (academicQueueEnabled() && p.verificationStatus==="VERIFIED")
+    ? await getAcademicVerification(p.id, p.submissionVersion) : undefined;
+  const academicLicenseApproval=academicVerification?.mode==="ACADEMIC_QUEUE"&&academicVerification.decision==="APPROVED";
   return {
     ...safe,
     history,
-    ...(academicVerification ? { academicVerification } : {}),
+    ...(admin && academicVerification ? { academicVerification } : {}),
+    ...(academicLicenseApproval ? { academicLicenseApproval } : {}),
     interviewRecorded,
     interviewResult:interviewRecorded?p.interviewResult:null,
     canReceiveServices:
@@ -517,6 +525,9 @@ router.get("/admin", reviewer, async (req, res) => {
       test?.submittedAt ? "READY" : test ? "AWAITING_TEST" : "NEW"
     ]++;
   }
+  const queueEnabled=academicQueueEnabled();
+  const bulkEnabled=!queueEnabled&&academicBulkEnabled();
+  const queued=queueEnabled?await queuedAcademicVersions(profiles.map(profile=>profile.userId)):new Set<string>();
   res.json({
     success: true,
     workflowCounts,
@@ -524,15 +535,41 @@ router.get("/admin", reviewer, async (req, res) => {
     totalMechanics,
     registeredServiceCounts,
     serviceMode:typeof req.query.mode==="string"?req.query.mode:"ALL",
-    profiles: profiles.slice(0, 100).map(profile => academicBulkEnabled()
-      ? { ...profile, academicBulkEligible: eligibleForAcademicBulk(profile) }
-      : profile),
+    ...(queueEnabled?{academicQueueLimit:academicQueueSelectionLimit}:{academicBulkLimit:bulkEnabled?academicBulkLimit:0}),
+    profiles: profiles.slice(0, 100).map(profile => queueEnabled
+      ? {...profile,academicBulkEligible:eligibleForAcademicQueue(profile)&&!queued.has(profile.userId+':'+profile.submissionVersion)}
+      : bulkEnabled?{...profile,academicBulkEligible:eligibleForAcademicBulk(profile)}:profile),
     nextCursor: profiles.length > 100 ? profiles[99].id : null,
     counts: Object.fromEntries(
       counts.map((c) => [c.verificationStatus, c._count._all]),
     ),
   });
 });
+router.post("/admin/academic-verification/batches",reviewer,async(req,res)=>{
+  if(!academicQueueEnabled())fail(404,"Academic queue is unavailable.");
+  const targets=req.body?.targets;
+  if(!Array.isArray(targets)||!targets.length||targets.length>academicQueueSelectionLimit||
+      !targets.every(target=>typeof target?.userId==="string"&&/^[a-zA-Z0-9_-]{1,100}$/.test(target.userId)&&
+        Number.isSafeInteger(target.submissionVersion)&&target.submissionVersion>0)||
+      new Set(targets.map(target=>target.userId)).size!==targets.length)
+    fail(400,"Select distinct current applications within the queue limit.");
+  const id=await createAcademicBatch(res.locals.authUser.id,targets);
+  res.status(202).json({success:true,id});
+});
+
+router.get("/admin/academic-verification/batches",reviewer,async(_req,res)=>{
+  res.setHeader("Cache-Control","no-store");
+  if(!academicQueueEnabled())fail(404,"Academic queue is unavailable.");
+  res.json({success:true,batches:await readAcademicBatches(res.locals.authUser.id)});
+});
+
+router.post("/admin/academic-verification/batches/items/:id/decision",reviewer,async(req,res)=>{
+  res.setHeader("Cache-Control","no-store");
+  const verification=await finalizeAcademicTask(String(req.params.id),res.locals.authUser.id,
+    req.body?.decision,req.body?.reviewed);
+  res.json({success:true,verification});
+});
+
 router.post("/admin/academic-verification/bulk", reviewer, async (req, res) => {
   if (!academicBulkEnabled()) fail(404, "Academic bulk verification is unavailable.");
   const targets = req.body?.targets;
@@ -750,6 +787,12 @@ router.post("/admin/:userId/decision", reviewer, async (req, res) => {
         reviewedById: res.locals.authUser.id,
       },
     });
+    if (status === "SUSPENDED") {
+      await tx.mobileService.updateMany({
+        where: {request: {mechanicId: p.userId}, stage: "EN_ROUTE"},
+        data: clearPosition,
+      });
+    }
     await event(tx, res.locals.authUser.id, p.id, "MECHANIC_" + action, notes);
     await tx.notification.create({
       data: {

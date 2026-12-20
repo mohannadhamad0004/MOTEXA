@@ -1,9 +1,10 @@
+import {getApiOrigin} from './api-origin';
 import {Platform} from 'react-native';
 import * as NativeStore from 'expo-secure-store';
 
 const accessKey = 'motexa_access_token';
 const nativeSessionKey = 'motexa_native_session';
-const api = () => process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '');
+const api = () => getApiOrigin();
 type Session = {accessToken: string; refreshToken: string; accessExpiresAt: number};
 let pending: Promise<unknown> = Promise.resolve();
 

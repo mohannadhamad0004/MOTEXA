@@ -5,12 +5,29 @@ import {fail} from '../services/mechanic-policy.js';
 import type {Prisma} from '../generated/prisma/client.js';
 
 const router=Router();
-const fields={photoUpdatedAt:true,id:true,make:true,model:true,year:true,fuel:true,isActive:true,version:true,createdAt:true,updatedAt:true} as const;
+const specifications={engineType:true,transmission:true,drivetrain:true,mileageKm:true} as const;
+const fields={photoUpdatedAt:true,id:true,make:true,model:true,year:true,fuel:true,...specifications,isActive:true,version:true,createdAt:true,updatedAt:true} as const;
+function vehicleSpecifications(body:Record<string,unknown>) {
+ const optional=(key:string,allowed:readonly string[])=>{
+   const value=body[key];
+   if(value===null||value===undefined)return value;
+   if(typeof value!=='string'||!allowed.includes(value))fail(400,'Choose a supported vehicle specification or leave it blank.');
+   return value;
+ };
+ const mileageKm=body.mileageKm;
+ if(mileageKm!=null&&(typeof mileageKm!=='number'||!Number.isInteger(mileageKm)||mileageKm<0||mileageKm>5_000_000))
+   fail(400,'Enter a valid odometer reading in kilometres.');
+ const engineType=optional('engineType',['TURBO','NATURALLY_ASPIRATED']);
+ const transmission=optional('transmission',['MANUAL','AUTOMATIC','CVT','DCT','SINGLE_SPEED','POWER_SPLIT']);
+ const drivetrain=optional('drivetrain',['FWD','RWD','AWD','4WD']);
+ return {...(engineType!==undefined?{engineType}:{}),...(transmission!==undefined?{transmission}:{}),
+   ...(drivetrain!==undefined?{drivetrain}:{}),...(mileageKm!==undefined?{mileageKm}:{})};
+}
 function data(body:Record<string,unknown>){
  const text=(value:unknown,max:number)=>{if(typeof value!=='string'||!value.trim()||value.trim().length>max)fail(400,'Complete the required vehicle details.');return value.trim();};
  const make=text(body.make,50),model=text(body.model,60),year=Number(body.year),fuel=text(body.fuel,20);
- if(!Number.isInteger(year)||year<1950||year>new Date().getFullYear()+1||!['PETROL','DIESEL','HYBRID','ELECTRIC'].includes(fuel))fail(400,'Choose a valid model year and fuel type.');
- return {make,model,year,fuel};
+ if(!Number.isInteger(year)||year<1950||year>new Date().getFullYear()+1||!['PETROL','DIESEL','HYBRID','PHEV','ELECTRIC'].includes(fuel))fail(400,'Choose a valid model year and fuel type.');
+ return {make,model,year,fuel,...vehicleSpecifications(body)};
 }
 async function lockOwner(tx:Prisma.TransactionClient,res:Response){const customerId=res.locals.authUser.id as string;await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id"=${customerId} FOR UPDATE`;const u=await tx.user.findUnique({where:{id:customerId},select:{status:true,role:true}});if(!u||u.status!=='ACTIVE'||u.role!=='CUSTOMER')fail(403,'Your account cannot perform this action.');return customerId;}
 function version(value:unknown){if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0)fail(400,'Refresh this vehicle before changing it.');return value;}

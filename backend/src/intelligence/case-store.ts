@@ -1,11 +1,15 @@
+import {canLinkDiagnosticAnswer} from './knowledge-retrieval.js';
+import {safeStoredAdvisory} from './gemini-conversation.js';
 import {asksForEquipment} from './automotive-assistant.js';
-import {buildVehicleAssessment,type AssessmentRanker,type VehicleAssessment} from './vehicle-assessment.js';
+import {assessmentFormatVersion,buildVehicleAssessment,type AssessmentRanker,type VehicleAssessment} from './vehicle-assessment.js';
 import type {DiagnosticLanguage} from './contracts.js';
 import type {Prisma} from '../generated/prisma/client.js';
 import {prisma} from '../prisma.js';
-import {detectHazards, safetyFinding} from './automotive-safety.js';
+import {detectHazards, evaluateSafetyEvidence, safetyFinding} from './automotive-safety.js';
+import {verifiedRecommendations} from './recommendation-safety.js';
 import type {DiagnosticResult, VehicleSnapshot} from './contracts.js';
-import {DiagnosticEngine, DiagnosticError, type DiagnosticInput} from './diagnostic-engine.js';
+import {DiagnosticEngine, DiagnosticError, socialIntent, type DiagnosticInput} from './diagnostic-engine.js';
+import type {recommendServices} from './triage-recommendations.js';
 
 type Tx = Prisma.TransactionClient;
 const selectCase = {id:true, vehicleId:true, revision:true, hazardCodes:true, modelUrgency:true,
@@ -23,9 +27,9 @@ async function lockCase(tx: Tx, actorId: string, id: string) {
   return tx.intelligenceCase.findUniqueOrThrow({where:{id},select:selectCase});
 }
 
-export async function assessSavedCase(engine: DiagnosticEngine, input: DiagnosticInput,
-  recommend?: (result: DiagnosticResult, vehicle?:VehicleSnapshot) => Promise<NonNullable<DiagnosticResult['recommendations']>>,
-  onSaved?: (safety: DiagnosticResult['safety']) => void): Promise<DiagnosticResult> {
+export async function assessSavedCase(engine: Pick<DiagnosticEngine,'assess'>, input: DiagnosticInput,
+  recommend?: typeof recommendServices,
+  onSaved?: (safety: DiagnosticResult['safety']) => void, newCaseLimit=30): Promise<DiagnosticResult> {
   input.signal?.throwIfAborted();
   const pending = await prisma.$transaction(async tx => {
     let record;
@@ -35,7 +39,7 @@ export async function assessSavedCase(engine: DiagnosticEngine, input: Diagnosti
     } else {
       // Serialize new-case limits for this owner only. Existing user records are read and locked.
       await tx.$queryRaw`SELECT id FROM "User" WHERE id=${input.actorId} FOR NO KEY UPDATE`;
-      if (await tx.intelligenceCase.count({where:{ownerId:input.actorId,createdAt:{gte:new Date(Date.now()-86_400_000)}}}) >= 30) {
+      if (await tx.intelligenceCase.count({where:{ownerId:input.actorId,createdAt:{gte:new Date(Date.now()-86_400_000)}}}) >= newCaseLimit) {
         throw new DiagnosticError(429, 'CONVERSATION_LIMIT');
       }
       record = await tx.intelligenceCase.create({
@@ -44,20 +48,32 @@ export async function assessSavedCase(engine: DiagnosticEngine, input: Diagnosti
       });
     }
     const recent = await tx.intelligenceTurn.findMany({
-      where:{caseId:record.id},orderBy:{revision:'desc'},take:6,select:selectTurn,
+      where:{caseId:record.id},orderBy:{revision:'desc'},take:124,select:selectTurn,
     });
-    const completed=recent.filter(turn=>turn.status==='COMPLETE').slice(0,5).reverse();
-    const dialogue=completed.map(turn=>{
+    const completed=recent.filter(turn=>turn.status==='COMPLETE').reverse();
+    const priorQuestion=completed.slice(-8).reverse().map(turn=>(turn.report as Partial<DiagnosticResult>|null)?.serviceDecision?.question)
+      .find(question=>question!==undefined);
+    const dialogue=completed.filter(turn=>!socialIntent(turn.message)).slice(-5).map(turn=>{
       const report=turn.report as Partial<TurnAssessmentData>|null;
-      return {message:turn.message,topics:report?.assistant?.topics??[],intent:report?.assistant?.intent,followUp:report?.assistant?.followUp};
+      const assistant=safeStoredAdvisory(report?.assistant,turn.message,turn.language==='ar'?'ar':'en');
+      return {message:turn.message,topics:assistant?.topics??[],
+        intent:assistant?.intent??(report?.knowledge?'DIAGNOSTIC' as const:undefined),
+        followUp:report?.followUpQuestions?.[0],reply:assistant?.text?.slice(0,850)};
     });
     const context=completed.filter(turn=>(turn.report as Partial<DiagnosticResult>|null)?.assistant?.intent!=='ADVISORY');
     const observations = context.map(turn => turn.message);
-    const hazards = [...new Set([...record.hazardCodes, ...detectHazards([...observations,input.message].join('\n'))])];
+    // Safety uses the raw turn stream even when a turn was routed as advisory.
+    const safetyObservations=completed.map(turn=>turn.message);
+    const priorHypotheses=(context.at(-1)?.report as Partial<DiagnosticResult>|null)?.knowledge?.differential.map(cause=>cause.id)??[];
+    const hazards=evaluateSafetyEvidence([...safetyObservations,input.message],record.hazardCodes).codes;
     const safetyBypass = hazards.length > 0 || urgent(record.modelUrgency);
     const latest=recent[0];
-    const activeReport = latest?.report as Partial<DiagnosticResult> | null | undefined;
-    const answeredQuestion = input.answerTo && activeReport?.followUpQuestions?.includes(input.answerTo) ? input.answerTo : undefined;
+    const activeTurn=latest&&socialIntent(latest.message)
+      ? recent.find(turn=>turn.status==='COMPLETE'&&!socialIntent(turn.message)) : latest;
+    const activeReport = activeTurn?.report as Partial<DiagnosticResult> | null | undefined;
+    const activeQuestions=activeReport?.followUpQuestions??[];
+    const answeredQuestion=safetyBypass?undefined:input.answerTo?(activeQuestions.includes(input.answerTo)?input.answerTo:undefined):
+      canLinkDiagnosticAnswer(input.message,activeQuestions[0])?activeQuestions[0]:undefined;
     if (input.answerTo && !answeredQuestion && !safetyBypass) throw new DiagnosticError(409, 'QUESTION_UNAVAILABLE');
     const answers = context.flatMap((turn,index) => {
       const question = (turn.report as Partial<DiagnosticResult> | null)?.answeredQuestion;
@@ -79,25 +95,26 @@ export async function assessSavedCase(engine: DiagnosticEngine, input: Diagnosti
     const questions = [...recent].reverse().flatMap(turn => {
       const report = turn.report as Partial<DiagnosticResult> | null;
       return Array.isArray(report?.followUpQuestions) ? report.followUpQuestions : [];
-    }).slice(-6);
-    return {record,turn,revision,observations,questions,hazards,answers,answeredQuestion,dialogue};
+    });
+    return {record,turn,revision,observations,safetyObservations,questions,hazards,answers,answeredQuestion,dialogue,priorHypotheses,priorQuestion};
   });
 
-  const {record, turn, revision, observations, questions, hazards, answers, answeredQuestion,dialogue} = pending;
+  const {record, turn, revision, observations,safetyObservations,questions,hazards,answers,answeredQuestion,dialogue,priorHypotheses,priorQuestion} = pending;
   onSaved?.(safetyFinding(new Set(hazards),input.language,urgent(record.modelUrgency)));
   const vehicle=(record.vehicleSnapshot as VehicleSnapshot | null) ?? undefined;
   let result:DiagnosticResult;
   try {
     input.signal?.throwIfAborted();
     result=await engine.assess({...input, conversationId:record.id,vehicleId:record.vehicleId??undefined,vehicle},
-      {id:record.id,observations,questions,hazards,answers,dialogue,modelUrgency:urgent(record.modelUrgency)});
+      {id:record.id,createdAt:record.createdAt,observations,safetyObservations,questions,hazards,answers,dialogue,priorHypotheses,modelUrgency:urgent(record.modelUrgency)});
     if(answeredQuestion)result.answeredQuestion=answeredQuestion;
+    if(result.decisionTrace)result.decisionTrace.revision=revision;
     const urgentNeed=result.safety.level==='EMERGENCY'||result.safety.level==='STOP_DRIVING';
-    const inspection=result.vehicleNeeds?.find(need=>need.kind==='MECHANIC');
-    const needsInspection=inspection?inspection.status==='REQUIRED'||inspection.status==='POTENTIALLY_REQUIRED':result.possibleCauses.length>0;
-    if(recommend&&(urgentNeed||result.assistant?.intent!=='ADVISORY'&&needsInspection)){
-      result.recommendations=await recommend(result,vehicle);
-    }
+    if(recommend){
+      const service=await recommend(result,vehicle,{messages:[...safetyObservations,input.message],priorQuestion,location:input.serviceLocation});
+      result.serviceDecision=service.decision;
+      result.recommendations=service.recommendations;
+    }else if(urgentNeed)result.recommendations=verifiedRecommendations(result);
     input.signal?.throwIfAborted();
   }catch(error){
     await prisma.intelligenceTurn.updateMany({where:{id:turn.id,status:'PENDING'},data:{status:'SUPERSEDED',finishedAt:new Date()}});
@@ -120,10 +137,14 @@ export async function assessSavedCase(engine: DiagnosticEngine, input: Diagnosti
   return result;
 }
 
-export function listDiagnosticCases(actorId: string) {
-  return prisma.intelligenceCase.findMany({
-    where:{ownerId:actorId},orderBy:[{updatedAt:'desc'},{id:'desc'}],take:30,select:selectCase,
+export async function listDiagnosticCases(actorId: string) {
+  const cases=await prisma.intelligenceCase.findMany({
+    where:{ownerId:actorId},orderBy:[{updatedAt:'desc'},{id:'desc'}],take:30,
+    select:{...selectCase,turns:{where:{status:'COMPLETE'},orderBy:{revision:'asc'},select:{message:true}}},
   });
+  return cases.map(({turns,...record})=>({
+    ...record,title:turns.find(turn=>!socialIntent(turn.message))?.message,
+  }));
 }
 
 export async function readDiagnosticCase(actorId: string, id: string, before?: number) {
@@ -137,7 +158,15 @@ export async function readDiagnosticCase(actorId: string, id: string, before?: n
     const report=turn.report as Partial<TurnAssessmentData>|null;
     if(!Array.isArray(report?.followUpQuestions))return turn;
     const {vehicleAssessments: _savedReports, ...chatReport}=report;
-    return {...turn,report:{...chatReport,followUpQuestions:report.followUpQuestions.filter(question=>!asksForEquipment(question)).slice(0,1)}};
+    const language=turn.language==='ar'?'ar':'en';
+    if(chatReport.safety?.level==='UNKNOWN'){
+      const detected=safetyFinding(new Set(detectHazards(turn.message)),language);
+      if(detected.warning)return {...turn,report:{...chatReport,language,safety:detected,generation:'SAFETY_ONLY',
+        assistant:undefined,answeredQuestion:undefined,followUpQuestions:[],possibleCauses:[],knowledge:undefined,
+        serviceDecision:undefined,recommendations:[],vehicleNeeds:undefined}};
+    }
+    const assistant=safeStoredAdvisory(chatReport.assistant,turn.message,language);
+    return {...turn,report:{...chatReport,assistant,followUpQuestions:report.followUpQuestions.filter(question=>!asksForEquipment(question)).slice(0,1)}};
   });
   return {case:record,turns:visibleTurns,next:turns.length > 20 ? turns[19].revision : null};
 }
@@ -145,8 +174,8 @@ export async function readDiagnosticCase(actorId: string, id: string, before?: n
 type TurnAssessmentData = DiagnosticResult & {vehicleAssessments?:Partial<Record<DiagnosticLanguage,VehicleAssessment>>};
 
 export async function readVehicleAssessment(actorId:string, id:string, language:DiagnosticLanguage) {
-  const [result]=await prisma.$queryRaw<{currentRevision:number|null; assessment:VehicleAssessment|null}[]>`
-  SELECT
+  const [result]=await prisma.$queryRaw<{currentRevision:number|null; assessment:VehicleAssessment|null; hazardCodes?:string[]; modelUrgency?:string}[]>`
+  SELECT c."hazardCodes", c."modelUrgency",
     (SELECT max(t."revision") FROM "IntelligenceTurn" t
       WHERE t."caseId"=c."id" AND t."status"='COMPLETE') AS "currentRevision",
     (SELECT t."report" #> ARRAY['vehicleAssessments',${language}::text]
@@ -155,7 +184,9 @@ export async function readVehicleAssessment(actorId:string, id:string, language:
       ORDER BY t."revision" DESC LIMIT 1) AS "assessment"
     FROM "IntelligenceCase" c WHERE c."id"=${id} AND c."ownerId"=${actorId}`;
   if(!result)throw new DiagnosticError(404,'CONVERSATION_NOT_FOUND');
-  return result;
+  const {hazardCodes,modelUrgency,...assessment}=result;
+  const currentSafety=safetyFinding(new Set(hazardCodes??[]),language,urgent(modelUrgency));
+  return {...assessment,currentSafety};
 }
 
 export async function generateVehicleAssessment(actorId:string,id:string,language:DiagnosticLanguage,rank?:AssessmentRanker) {
@@ -173,7 +204,7 @@ export async function generateVehicleAssessment(actorId:string,id:string,languag
     return {record,turns,anchor,current};
   });
   const {record,turns,anchor,current}=snapshot;
-  if(current)return {assessment:current,currentRevision:anchor.revision};
+  if(current?.formatVersion===assessmentFormatVersion)return {assessment:current,currentRevision:anchor.revision};
   const assessment=await buildVehicleAssessment({
     language,revision:anchor.revision,turns:turns.map(turn=>({message:turn.message,report:turn.report as DiagnosticResult|null})),
     vehicle:(record.vehicleSnapshot as VehicleSnapshot|null)??undefined,hazardCodes:record.hazardCodes,
@@ -187,7 +218,7 @@ export async function generateVehicleAssessment(actorId:string,id:string,languag
       throw new DiagnosticError(409,'ASSESSMENT_CASE_UPDATED');
     const payload=latestCompleted.report as TurnAssessmentData;
     const existing=payload.vehicleAssessments?.[language];
-    if(existing)return existing;
+    if(existing?.formatVersion===assessmentFormatVersion)return existing;
     await tx.intelligenceTurn.update({where:{id:anchor.id},data:{
       report:json({...payload,vehicleAssessments:{...payload.vehicleAssessments,[language]:assessment}}),
     }});

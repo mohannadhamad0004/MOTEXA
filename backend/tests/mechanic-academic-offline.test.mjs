@@ -16,6 +16,8 @@ test('repository OCR and classifier drive matching and professional approval wit
   process.env.NODE_ENV = 'test';
   process.env.MOTEXA_ACADEMIC_VERIFICATION = '1';
   delete process.env.MOTEXA_ACADEMIC_BULK_APPROVAL;
+  process.env.MOTEXA_ACADEMIC_QUEUE = '0';
+  process.env.MOTEXA_ACADEMIC_SHARED_DEMO = '0';
   process.env.MECHANIC_DOCUMENT_DIR = folder;
   delete process.env.MOTEXA_ACADEMIC_OCR_DEPS;
   delete process.env.MOTEXA_ACADEMIC_PYTHON;

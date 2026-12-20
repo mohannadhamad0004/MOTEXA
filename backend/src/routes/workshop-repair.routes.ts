@@ -1,6 +1,7 @@
 import {Router} from 'express';
 import {prisma} from '../prisma.js';
 import {fail} from '../services/mechanic-policy.js';
+import {lockWorkshopMechanicAccess} from '../services/workshop-engagement.js';
 import {nextWorkshopStage,supportsWorkshopRepair} from '../services/workshop-repair.js';
 
 const router=Router();
@@ -32,14 +33,13 @@ router.post('/:id/repair',async(req,res)=>{
  const result=await prisma.$transaction(async tx=>{
   const owned=await tx.serviceRequest.findFirst({where:{id,mode:'WORKSHOP',...ownership(who)},select:{id:true}});
   if(!owned)fail(404,'Workshop request not found.');
+  if(who.role==='MECHANIC'&&!await lockWorkshopMechanicAccess(tx,who.id))fail(403,'Mechanic approval is required.');
   await tx.$queryRaw`SELECT "id" FROM "ServiceRequest" WHERE id=${id} FOR UPDATE`;
   const request=await tx.serviceRequest.findUniqueOrThrow({where:{id},select:{
    status:true,version:true,customerId:true,mechanicId:true,journey:{select:{state:true}},
   }});
   if(request.version!==version)fail(409,'The workshop visit changed. Refresh and try again.');
   if(!await supportsWorkshopRepair(tx))fail(503,'Workshop repair requires the latest database migration.');
-  if(who.role==='MECHANIC'&&!await tx.mechanicProfile.findFirst({where:{userId:who.id,verificationStatus:'VERIFIED'},select:{id:true}}))
-   fail(403,'Mechanic approval is required.');
   const current=await tx.workshopRepair.findUnique({where:{requestId:id},select:repairFields});
   const manual=req.body?.confirmArrival===true;
   let repair;

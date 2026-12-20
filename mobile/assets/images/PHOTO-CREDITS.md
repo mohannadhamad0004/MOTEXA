@@ -151,6 +151,11 @@
 - Verified 2026-11-04: free under Unsplash License; visually inspected.
 - Decorative profile photograph; not a user-owned vehicle or brand endorsement.
 
+## intelligence-mercedes-gclass.webp
+
+- Source photograph by D Panyukov, credited above. Background extracted with ImageGen and optimized for Motexa Intelligence.
+- The pictured Mercedes-Benz is a reference vehicle. On-screen highlights indicate systems suggested by the report.
+
 ## mechanic-craft-cottonbro.jpg
 - Photographer: cottonbro studio
 - Source: https://www.pexels.com/photo/man-holding-tool-in-workshop-7541344/

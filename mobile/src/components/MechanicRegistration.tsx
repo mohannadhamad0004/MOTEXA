@@ -3,7 +3,7 @@ import {MechanicFormSection} from './MechanicFormSection';
 import MechanicJourneyHeader from './MechanicJourneyHeader';
 import Pressable from "./MotionPressable";
 import TextInput from "./PremiumTextInput";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   View,
   ScrollView,
@@ -99,6 +99,8 @@ export default function MechanicRegistration({
     [error, setError] = useState("");
   const [fullName, setName] = useState(""),
     [email, setEmail] = useState(""),
+    [academicMode, setAcademicMode] = useState(false),
+    [academicTestId,setAcademicTestId]=useState(""),
     [phoneNumber, setPhone] = useState(""),
     [city, setCity] = useState(""),
     [password, setPassword] = useState(""),
@@ -108,6 +110,14 @@ export default function MechanicRegistration({
     [showConfirm, setShowConfirm] = useState(false),
     [terms, setTerms] = useState(false),
     [cities, setCities] = useState(false);
+  useEffect(()=>{
+    if(previewOnly)return;
+    let active=true;
+    void mechanicApi<{enabled:boolean}>('/api/auth/mechanic/academic-mode','GET',undefined,true)
+      .then(result=>{if(active)setAcademicMode(result.enabled);}).catch(()=>{});
+    return()=>{active=false;};
+  },[previewOnly]);
+  const academicSignup=academicMode&&email.trim().toLowerCase().endsWith('@motexa-academic.invalid');
   const signIn = () =>
     router.replace({
       pathname: "/auth/login",
@@ -138,6 +148,7 @@ export default function MechanicRegistration({
         "POST",
         {
           fullName,
+          ...(academicSignup?{academicTestId:academicTestId.trim()}:{}),
           email: email.trim(),
           phoneNumber,
           city,
@@ -279,6 +290,11 @@ export default function MechanicRegistration({
               autoComplete="email"
               editable={!busy}
             />
+            {academicSignup&&<RegistrationField
+              label={m.t('Synthetic registration ID','رقم التسجيل الاصطناعي')}
+              icon="card-outline" value={academicTestId} placeholder="AX-0000"
+              onChangeText={setAcademicTestId} autoCapitalize="characters" maxLength={7} editable={!busy}
+            />}
             <RegistrationField
               label={m.t("Phone number", "رقم الهاتف")}
               icon="call-outline"

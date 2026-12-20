@@ -1,6 +1,8 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {ActivityIndicator,AppState,Keyboard,Pressable,TextInput,View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
+import {Image} from 'expo-image';
+import {LinearGradient} from 'expo-linear-gradient';
 import {Text} from './MotexaVisual';
 import {OwnerField} from './OwnerControls';
 import {MechanicNote,useMechanicTheme} from './MechanicUI';
@@ -9,9 +11,10 @@ import {ConsultationChoices} from './ConsultationReport';
 import {categoryLabels,consultationKey,consultations,label,type Specialist,type Summary} from './consultation-api';
 import {mechanicApi,mechanicSpecializations} from './mechanic-api';
 import {mobileError} from './mobile-service-api';
-import {communityBase,ExpertWhatsAppAction} from './ExpertCommunityContact';
+import {communityBase} from './ExpertCommunityContact';
 import {CommunityMembers} from './ExpertDirectory';
-import CommunityPerspectives,{ConsultationBubble,ConsultationChat,type InstantPerspectives} from './CommunityPerspectives';
+import CommunityPerspectives,{ConsultationBubble,ConsultationChat,type InstantPerspectives,type PerspectiveTranslations} from './CommunityPerspectives';
+import type {MechanicConsultationView} from './OnlineConsultationWorkspace';
 
 const questionsPath=communityBase+'/questions';
 const specialties=Object.fromEntries(mechanicSpecializations.map(([id,en,ar])=>[id,[en,ar]])) as Record<string,[string,string]>;
@@ -21,7 +24,7 @@ type Expert=Pick<Specialist,'id'|'name'|'specializations'|'availability'|'experi
 type Reply=Entry & {expert:Expert|null;mine:boolean;selected:boolean;followups:Entry[]};
 type Feed={questions:(Question & {preview:string})[];next:string|null;total?:number};
 type Thread={question:Question & {body:string};replies:Reply[];next:string|null};
-type PublishedQuestion={id:string;question?:Omit<Thread['question'],'mine'|'replies'>;instant?:InstantPerspectives};
+type PublishedQuestion={id:string;question?:Omit<Thread['question'],'mine'|'replies'>;instant?:InstantPerspectives;instantByLanguage?:PerspectiveTranslations};
 export type ExpertConsultationSeed={questionId?:string;expertId:string;name:string;category:string;specialization:string|null;description:string};
 type ComposerTarget={kind:Entry['kind'];parentId?:string};
 const rootReply:ComposerTarget={kind:'EXPERT_REPLY'};
@@ -113,31 +116,79 @@ function ChoiceFilter({value,onChange,disabled=false}:{value:string;onChange:(va
  </>;
 }
 
-export function MechanicConsultationHome({onOpenInbox,onOpenQuestion}:{
- onOpenInbox:()=>void;onOpenQuestion:(id:string)=>void;
+export function useCommunityInbox(enabled=true){
+ const feed=useCommunityQuery<Feed>(enabled?questionsPath+'?needsReply=true':'');
+ return {...feed,total:feed.data?.total??feed.data?.questions.length};
+}
+
+export function useMechanicConsultationHome(enabled:boolean){
+ const community=useCommunityInbox(enabled);
+ const inbox=useCommunityQuery<{current:Summary[]}>(enabled?consultations+'/feed':'');
+ const pending=inbox.data?.current.filter(item=>item.invites.some(invite=>invite.status==='INVITED')).length;
+ const active=inbox.data?.current.filter(item=>item.status==='ACTIVE'&&item.invites.some(invite=>invite.status==='SELECTED')).length;
+ return {community,pending,active,refresh:()=>{community.reload();inbox.reload();}};
+}
+
+export function MechanicConsultationHome({onOpenInbox,consultations}:{
+ onOpenInbox:(view:MechanicConsultationView)=>void;consultations:ReturnType<typeof useMechanicConsultationHome>;
 }){
  const m=useMechanicTheme(),{t}=m;
- const inbox=useCommunityQuery<{current:Summary[]}>(consultations+'/feed');
- const pending=inbox.data?.current.filter(item=>item.invites.some(invite=>invite.status==='INVITED')).length;
- const caption=t('Direct consultation requests','طلبات الاستشارة المباشرة');
- const count=pending===undefined?'':' · '+new Intl.NumberFormat(m.ar?'ar':'en').format(pending);
- return <View style={{gap:10}} testID="mechanic-home-consultations">
-  <ServiceJourneyPanel padding={13}>
-   <Pressable accessibilityRole="button" onPress={onOpenInbox}
-    style={({pressed})=>({minHeight:44,flexDirection:m.row,alignItems:'center',gap:9,opacity:pressed?.75:1})}>
-    <Ionicons name="mail-unread-outline" size={22} color={m.bronze}/>
-    <Text style={{flex:1,color:m.ink,textAlign:m.align,fontSize:15,lineHeight:23,fontWeight:'700'}}>{caption+count}</Text>
-    <Ionicons name={m.ar?'chevron-back':'chevron-forward'} size={18} color={m.bronze}/>
-   </Pressable>
-  </ServiceJourneyPanel>
-  <CommunityInbox onOpen={onOpenQuestion} onViewAll={()=>onOpenQuestion('')}/>
+ const {pending,active,community}=consultations;
+ const number=new Intl.NumberFormat(m.ar?'ar':'en');
+ const shortcuts=[
+  {view:'chats',icon:'chatbubble-ellipses-outline',label:t('Open chats','المحادثات الجارية'),value:active},
+  {view:'community',icon:'people-outline',label:t('Questions to answer','أسئلة المجتمع'),value:community.total},
+ ] as const;
+ return <View testID="mechanic-home-consultations" style={{gap:8}}>
+  <Pressable accessibilityRole="button" testID="mechanic-home-consultation-inbox"
+   onPress={()=>onOpenInbox('requests')} style={({pressed})=>({position:'relative',overflow:'hidden',minHeight:196,
+    borderRadius:25,backgroundColor:'#261C16',padding:17,justifyContent:'space-between',gap:17,opacity:pressed?.88:1})}>
+   <Image accessible={false} source={require('../../assets/images/mechanic-diagnostics-fatih.jpg')} contentFit="cover"
+    style={{position:'absolute',inset:0,width:'100%',height:'100%'}}/>
+   <LinearGradient pointerEvents="none" colors={['#201611F7','#241912D9','#24191238']}
+    start={{x:m.ar?1:0,y:.55}} end={{x:m.ar?0:1,y:.25}} style={{position:'absolute',inset:0}}/>
+   <Text accessibilityRole="header" style={{color:'#FFF7E8',textAlign:m.align,fontSize:22,lineHeight:32,fontWeight:'700'}}>
+    {t('Online consultations','الاستشارات أونلاين')}
+   </Text>
+   <View style={{flexDirection:m.row,alignItems:'flex-end',justifyContent:'space-between',gap:12}}>
+    <View style={{flex:1,gap:1}}>
+     <Text style={{color:'#FFF7E8',textAlign:m.align,fontSize:45,lineHeight:51,fontWeight:'700',fontVariant:['tabular-nums']}}>
+      {pending===undefined?'—':number.format(pending)}
+     </Text>
+     <Text style={{color:'#F7DABB',textAlign:m.align,fontSize:13,lineHeight:21,fontWeight:'600'}}>
+      {t('Requests awaiting your reply','طلبات بانتظار ردّك')}
+     </Text>
+    </View>
+    <View style={{width:43,height:43,borderRadius:22,backgroundColor:'#F1C99E',alignItems:'center',justifyContent:'center'}}>
+     <Ionicons name={m.ar?'arrow-back':'arrow-forward'} size={21} color="#2B1C11"/>
+    </View>
+   </View>
+  </Pressable>
+  <View style={{flexDirection:m.row,gap:8}}>
+   {shortcuts.map(({view,icon,label,value})=><Pressable key={view} accessibilityRole="button"
+    testID={'mechanic-home-consultation-'+view} onPress={()=>onOpenInbox(view)}
+    style={({pressed})=>({flex:1,minWidth:0,minHeight:84,padding:10,gap:6,borderRadius:16,borderWidth:1,
+      borderColor:m.border,backgroundColor:pressed?m.soft:m.surface})}>
+    <View style={{flexDirection:m.row,alignItems:'center',justifyContent:'space-between',gap:7}}>
+     <Ionicons name={icon} size={19} color={m.bronze}/>
+     <Text style={{color:m.ink,fontSize:22,lineHeight:27,fontWeight:'700'}}>{value===undefined?'—':number.format(value)}</Text>
+    </View>
+    <Text style={{color:m.ink,textAlign:m.align,fontSize:12,lineHeight:18,fontWeight:'600'}}>{label}</Text>
+   </Pressable>)}
+  </View>
  </View>;
 }
 
-export function CommunityInbox({onOpen,onViewAll}:{onOpen:(id:string)=>void;onViewAll:()=>void}){
+type CommunityInboxActions={onOpen:(id:string)=>void;onViewAll:()=>void};
+
+export function CommunityInbox(props:CommunityInboxActions){
+ const feed=useCommunityInbox();
+ return <CommunityInboxCard {...props} feed={feed}/>;
+}
+
+function CommunityInboxCard({onOpen,onViewAll,feed}:CommunityInboxActions&{feed:ReturnType<typeof useCommunityInbox>}){
  const m=useMechanicTheme(),{t}=m;
- const feed=useCommunityQuery<Feed>(questionsPath+'?needsReply=true');
- const total=feed.data?.total??feed.data?.questions.length;
+ const {total}=feed;
  const count=total===undefined?'': ' · '+new Intl.NumberFormat(m.ar?'ar':'en').format(total);
  return <ServiceJourneyPanel highlighted padding={13}>
   <ServiceJourneyHeading icon="chatbubbles-outline"
@@ -312,9 +363,7 @@ function Discussion({id,mechanic,onBack,onConsult,canConsult,onFindExperts,publi
  const {save,busy,error}=useCommunityWrite();
  const postedQuestion=publication?.question;
  const data=thread.data??(postedQuestion?{question:{...postedQuestion,mine:true,replies:0},replies:[],next:null}:undefined);
- async function select(replyId:string){
-  if(await save(path+'/select',{replyId})){setPages([]);thread.reload();}
- }
+
  function add(target:ComposerTarget){
   setTarget(target);
  }
@@ -333,7 +382,7 @@ function Discussion({id,mechanic,onBack,onConsult,canConsult,onFindExperts,publi
       <Ionicons name="checkmark-done" size={15} color="#725037"/>
      </View>
     </ConsultationBubble>
-    <CommunityPerspectives path={path} initial={publication?.instant}/>
+    <CommunityPerspectives path={path} initial={publication?.instant} translations={publication?.instantByLanguage}/>
    </ConsultationChat>}
    {mechanic&&<ServiceJourneyPanel highlighted padding={14}>
     <ServiceJourneyHeading icon="chatbubble-ellipses-outline" title={data.question.title} subtitle={questionTag(data.question,t)}/>
@@ -353,10 +402,21 @@ function Discussion({id,mechanic,onBack,onConsult,canConsult,onFindExperts,publi
    {data.replies.map(reply=>{
     const expert=reply.expert;
     const mayAnswer=mechanic&&reply.mine&&reply.followups.some(item=>item.kind==='FOLLOW_UP');
+    const question=data.question;
+    const canChat=question.mine&&!!expert&&canConsult&&!busy&&!thread.failed;
+    async function startChat(){
+      if(!expert||!canChat)return;
+      if(!reply.selected){
+        if(!await save(path+'/select',{replyId:reply.id}))return;
+        setPages([]);thread.reload();
+      }
+      onConsult({questionId:id,expertId:expert.id,name:expert.name,category:question.category,
+        specialization:expert.specializations.includes(question.specialization??'')?question.specialization:(expert.specializations[0]??null),
+        description:question.body});
+    }
     return <ServiceJourneyPanel key={reply.id} highlighted={reply.selected} padding={12}>
-     <ExpertIdentity expert={expert} selected={reply.selected}/>
+     <ExpertIdentity expert={expert} selected={reply.selected} onPress={canChat?()=>void startChat():undefined}/>
      <Copy>{reply.body}</Copy>
-     {expert?.whatsapp&&!mechanic&&<ExpertWhatsAppAction expertId={expert.id} name={expert.name}/>}
      {reply.followups.map(item=><View key={item.id} style={{gap:3,borderStartWidth:2,borderColor:m.border,paddingStart:10,
       direction:m.ar?'rtl':'ltr',paddingVertical:3}}>
       <Copy muted>{item.kind==='FOLLOW_UP'?t('Customer follow-up','متابعة من العميل'):t('Expert answer','إجابة الخبير')}{' · '}{day(item.createdAt,m.ar)}</Copy>
@@ -367,18 +427,9 @@ function Discussion({id,mechanic,onBack,onConsult,canConsult,onFindExperts,publi
        onPress={()=>add({kind:'FOLLOW_UP',parentId:reply.id})}/>}
       {mayAnswer&&<Action label={t('Answer follow-up','أجب عن المتابعة')} icon="create-outline"
        onPress={()=>add({kind:'EXPERT_ANSWER',parentId:reply.id})}/>}
-      {data.question.mine&&!!expert&&!reply.selected&&<Action label={t('Select expert','اختر الخبير')} icon="checkmark-outline"
-       disabled={busy||thread.failed} onPress={()=>void select(reply.id)}/>}
-      {data.question.mine&&reply.selected&&!!expert&&<Action label={t('Continue privately','تابع بشكل خاص')} icon="lock-closed-outline"
-       disabled={!canConsult||expert.availability!=='AVAILABLE'||thread.failed}
-       onPress={()=>onConsult({questionId:id,expertId:expert.id,name:expert.name,category:data.question.category,
-        specialization:expert.specializations.includes(data.question.specialization??'')?data.question.specialization:(expert.specializations[0]??null),
-        description:data.question.body})}/>}
+      {data.question.mine&&!!expert&&<Action label={t('Open private chat','افتح محادثة خاصة')} icon="chatbubble-outline"
+       disabled={!canChat} onPress={()=>void startChat()}/>}
      </Actions>}
-     {reply.selected&&data.question.mine&&!!expert&&(!canConsult||expert.availability!=='AVAILABLE')&&<Copy muted>
-      {canConsult?t('This expert is currently unavailable for private invitations.','الخبير غير متاح حاليًا للدعوات الخاصة.'):
-       t('Close your active consultation before starting another.','أغلق الاستشارة الحالية قبل بدء استشارة أخرى.')}
-     </Copy>}
     </ServiceJourneyPanel>;
    })}
    {!data.replies.length&&<MechanicNote>{t('No expert replies yet.','لا توجد ردود من الخبراء بعد.')}</MechanicNote>}
@@ -387,12 +438,12 @@ function Discussion({id,mechanic,onBack,onConsult,canConsult,onFindExperts,publi
  </View>;
 }
 
-function ExpertIdentity({expert,selected}:{expert:Expert|null;selected:boolean}){
+function ExpertIdentity({expert,selected,onPress}:{expert:Expert|null;selected:boolean;onPress?:()=>void}){
  const m=useMechanicTheme(),{t}=m;
  const availability={AVAILABLE:t('Available now','متاح الآن'),BUSY:t('Busy','مشغول'),
   OFFLINE:t('Offline','غير متصل'),UNAVAILABLE:t('Unavailable','غير متاح')};
  const details=expert?[availability[expert.availability],...expert.specializations.slice(0,2).map(key=>label(specialties,key,t))].join(' · '):'';
- return <View style={{flexDirection:m.row,direction:'ltr',alignItems:'center',gap:9}}>
+ const profile=<View style={{flexDirection:m.row,direction:'ltr',alignItems:'center',gap:9}}>
   <View style={{width:34,height:34,borderRadius:11,backgroundColor:m.soft,alignItems:'center',justifyContent:'center'}}>
    <Ionicons name={expert?'shield-checkmark-outline':'person-outline'} color={m.bronze} size={18}/>
   </View>
@@ -402,6 +453,7 @@ function ExpertIdentity({expert,selected}:{expert:Expert|null;selected:boolean})
    {selected&&<Copy muted>{t('Selected by customer','اختاره العميل')}</Copy>}
   </View>
  </View>;
+ return onPress&&expert?<Pressable accessibilityRole="button" accessibilityLabel={expert.name} onPress={onPress}>{profile}</Pressable>:profile;
 }
 
 function EntryComposer({path,target,close,posted}:{path:string;target:ComposerTarget;close:()=>void;posted:()=>void}){

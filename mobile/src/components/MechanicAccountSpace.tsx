@@ -11,13 +11,12 @@ import FloatingRoleTabs from './FloatingRoleTabs';
 import MechanicPublicServiceEditor from './MechanicPublicServiceEditor';
 import MechanicProfessionalProfile from './MechanicProfessionalProfile';
 import MechanicAccountHome from './MechanicAccountHome';
-import {MechanicConsultationHome} from './ExpertCommunity';
-import OnlineConsultationWorkspace from './OnlineConsultationWorkspace';
-import {WorkspaceSheet} from './MechanicWorkspaceUI';
+import {MechanicConsultationHome,useMechanicConsultationHome} from './ExpertCommunity';
+import OnlineConsultationWorkspace,{type MechanicConsultationView} from './OnlineConsultationWorkspace';
 import Pressable from './MotionPressable';
 import MechanicProgressPanel from './MechanicProgressPanel';
 import MechanicInterviewAppointment from './MechanicInterviewAppointment';
-import MotexaDialog from './MotexaDialog';
+import SignOutDialog from './SignOutDialog';
 import * as Store from './SessionStore';
 import {mechanicApi,type MechanicProfile} from './mechanic-api';
 
@@ -26,12 +25,19 @@ type Notice={id:string;title:string;body:string;readAt:string|null;createdAt:str
 export default function MechanicAccountSpace({profile,notices,busy,error,onRefresh,onUpdated,onEdit}:{profile:MechanicProfile;notices:Notice[];busy:boolean;error:string;onRefresh:()=>Promise<void>;onUpdated:(p:MechanicProfile)=>void;onEdit:()=>void}){
  const m=useMechanicTheme(),[page,setPage]=useState('home'),[working,setWorking]=useState(false),[failure,setFailure]=useState(''),[logout,setLogout]=useState(false),[interviewOpen,setInterviewOpen]=useState(false),[unreadOnly,setUnreadOnly]=useState(false),[noticeAck,setNoticeAck]=useState('');
  const operating=useRef(false);
- const [consultationEntry,setConsultationEntry]=useState<{question?:string}|null>(null);
+ const [consultationView,setConsultationView]=useState<MechanicConsultationView>('all');
  const fonts=useMechanicFonts();
  const approved=profile.verificationStatus==='VERIFIED'&&profile.canReceiveServices&&profile.user.status==='ACTIVE';
  const feed=useServiceRequests(approved);
+ const consultations=useMechanicConsultationHome(approved);
+ const pendingOnline=consultations.community.total===undefined||consultations.pending===undefined
+  ?undefined:consultations.community.total+consultations.pending;
  const tracking=useMobileMechanicTracking(feed.data?.requests.find(request=>request.mobile?.stage==='EN_ROUTE')?.id);
  const t=m.t,unread=notices.filter(n=>!n.readAt).length;
+ function openConsultations(view:MechanicConsultationView='all'){
+  setConsultationView(view);
+  setPage('consultations');
+ }
  const heading={fontFamily:fonts?(m.ar?'MechanicArabicBold':'MechanicEditorial'):undefined,fontSize:m.ar?28:38,lineHeight:m.ar?43:49,color:m.ink,textAlign:m.align};
  const body={fontSize:13,lineHeight:25,color:m.muted,textAlign:m.align};
  const section={fontSize:19,lineHeight:30,color:m.ink,fontWeight:'600' as const,textAlign:m.align};
@@ -40,22 +46,23 @@ export default function MechanicAccountSpace({profile,notices,busy,error,onRefre
   const names:Record<string,[string,string]>={MECHANIC_ASSESSMENT_PACKAGE_SENT:['Assessment package sent','تم إرسال حزمة التقييم'],MECHANIC_SUBMITTED:['Application submitted','تم إرسال طلب الاعتماد'],MECHANIC_APPROVED:['Application approved','تم اعتماد الطلب'],MECHANIC_REJECTED:['Application rejected','تم رفض الطلب'],MECHANIC_INTERVIEW_SCHEDULED:['Interview scheduled','تم تحديد المقابلة'],MECHANIC_INTERVIEW_CONFIRMED:['Attendance confirmed','تم تأكيد الحضور'],MECHANIC_INTERVIEW_PASSED:['Interview completed','تم اجتياز المقابلة'],MECHANIC_INTERVIEW_FAILED:['Interview outcome recorded','تم تسجيل نتيجة المقابلة'],MECHANIC_NEEDS_COMPLETION:['Additional details requested','طُلب استكمال البيانات'],MECHANIC_SUSPENDED:['Service access suspended','تم تعليق الخدمات']};
   const copy=names[action];return copy?t(copy[0],copy[1]):t('Application record updated','تم تحديث سجل الطلب');
  };
- const title=page==='home'?(approved?(t('The service desk.','مساحة العمل.')):t('Your application, in focus.','طلبك، خطوة بخطوة.')):page==='requests'?t('Service requests.','طلبات الخدمة.'):page==='profile'?t('Your professional profile.','ملفك المهني.'):page==='notifications'?t('Your updates.','آخر المستجدات.'):t('Verification record.','سجل الاعتماد.');
- return <MechanicPage title={page} presentation="workspace" onRefresh={()=>void run(async()=>{await onRefresh();await feed.load();})} refreshing={working||busy} footer={<FloatingRoleTabs tabSemantics items={[{key:'home',icon:'home-outline',label:approved?t('Home','الرئيسية'):t('Application','متابعة الطلب')},...(approved?[{key:'requests',icon:'receipt-outline' as const,label:t('Requests','الطلبات')}]:[]),{key:'profile',icon:'person-outline',label:t('My profile','ملفي')},{key:'notifications',icon:'notifications-outline',label:t('Updates','الإشعارات')},{key:'history',icon:'shield-checkmark-outline',label:t('Verification','الاعتماد')}]} selected={page} onSelect={setPage}/>}>
+ const title=page==='home'?(approved?(t('The service desk.','مساحة العمل.')):t('Your application, in focus.','طلبك، خطوة بخطوة.')):page==='requests'?t('Service requests.','طلبات الخدمة.'):page==='consultations'?t('Consultations','الاستشارات'):page==='profile'?t('Your professional profile.','ملفك المهني.'):page==='notifications'?t('Your updates.','آخر المستجدات.'):t('Verification record.','سجل الاعتماد.');
+ return <MechanicPage title={page} presentation="workspace" onRefresh={()=>void run(async()=>{consultations.refresh();await onRefresh();await feed.load();})} refreshing={working||busy} footer={<FloatingRoleTabs tabSemantics items={[{key:'home',icon:'home-outline',label:approved?t('Home','الرئيسية'):t('Application','متابعة الطلب')},...(approved?[{key:'requests',icon:'receipt-outline' as const,label:t('Requests','الطلبات')},{key:'consultations',icon:'chatbubbles-outline' as const,label:t('Consultations','استشارات'),badge:pendingOnline}]:[]),{key:'profile',icon:'person-outline',label:t('My profile','ملفي')},{key:'notifications',icon:'notifications-outline',label:t('Updates','الإشعارات')},{key:'history',icon:'shield-checkmark-outline',label:t('Verification','الاعتماد')}]} selected={page} onSelect={key=>{if(key===page)return;if(key==='consultations')openConsultations();else setPage(key);}}/>}>
   <HeroReveal key={page} style={{gap:20,paddingTop:14}}>
    <View style={{flexDirection:m.row,alignItems:'center',gap:8}}><Ionicons name={approved?'shield-checkmark-outline':'git-branch-outline'} size={16} color={m.muted}/><Text style={{fontSize:10,lineHeight:22,letterSpacing:m.ar?0:1.5,color:m.muted,flex:1,textAlign:m.align}}>{approved?t('MOTEXA / MECHANIC WORKSPACE','MOTEXA / مساحة الميكانيكي'):t('MOTEXA / APPLICATION TRACKING','MOTEXA / متابعة طلب الاعتماد')}</Text></View>
    {page!=='profile'&&<View style={{gap:4}}><Text accessibilityRole="header" style={heading}>{title}</Text>{page==='home'&&<Text style={body}>{t('Welcome, ','أهلًا، ')+profile.user.fullName}</Text>}</View>}
    {!!(failure||error)&&<MechanicNote error>{failure||error}</MechanicNote>}
    {page==='home'&&<>
     {approved?<>
-     {!consultationEntry&&<MechanicConsultationHome onOpenInbox={()=>setConsultationEntry({})}
-       onOpenQuestion={question=>setConsultationEntry({question})}/>}
-     <MechanicAccountHome profile={profile} notices={notices} busy={busy||working} onProfile={()=>setPage('profile')} onUpdates={()=>setPage('notifications')} onRequests={()=>setPage('requests')} feed={feed} onRefresh={()=>void run(async()=>{await onRefresh();await feed.load();})}/>
+     <MechanicConsultationHome consultations={consultations} onOpenInbox={openConsultations}/>
+     <MechanicAccountHome profile={profile} notices={notices} busy={busy||working} onProfile={()=>setPage('profile')} onUpdates={()=>setPage('notifications')} onRequests={()=>setPage('requests')} feed={feed} onRefresh={()=>void run(async()=>{consultations.refresh();await onRefresh();await feed.load();})}/>
     </>:<><MechanicProgressPanel profile={profile} onEdit={onEdit} compact/><MechanicInterviewAppointment profile={profile} onUpdated={onUpdated}/></>}
     {!approved&&<><View style={{gap:12,paddingVertical:12}}><Text style={section}>{t('Stay connected.','ابقَ على تواصل.')}</Text><MechanicButton secondary label={t('Administrator conversation','محادثة الأدمن')} onPress={()=>router.push('/mechanic/review?tab=conversation')}/><MechanicButton secondary label={t('Updates','الإشعارات')+(unread?' · '+unread:'')} onPress={()=>setPage('notifications')}/></View>
     <MechanicButton secondary label={t('Refresh account','تحديث الحساب')} busy={busy||working} onPress={()=>void run(onRefresh)}/></>}
    </>}
-   {page==='requests'&&(approved?<MechanicServiceRequests feed={feed} tracking={tracking}/>:<MechanicNote>{t('Requests are available after approval.','تتاح الطلبات بعد الاعتماد.')}</MechanicNote>)}
+   {page==='requests'&&(approved?<MechanicServiceRequests feed={feed} tracking={tracking} onOpenConsultations={openConsultations}/>:<MechanicNote>{t('Requests are available after approval.','تتاح الطلبات بعد الاعتماد.')}</MechanicNote>)}
+   {page==='consultations'&&approved&&<OnlineConsultationWorkspace mechanic initialMechanicView={consultationView}
+    onHistoryChange={()=>{consultations.refresh();void feed.load(true);}}/>}
    {page==='profile'&&<>
     <MechanicProfessionalProfile profile={profile}/>
     {approved&&<MechanicPublicServiceEditor profile={profile} onUpdated={onUpdated}/>}
@@ -70,11 +77,6 @@ export default function MechanicAccountSpace({profile,notices,busy,error,onRefre
    </>}
    {page==='history'&&<><Text style={body}>{approved?t('Your completed verification is kept here for reference.','تحتفظ هذه الصفحة بمراحل اعتمادك المكتملة للرجوع إليها.'):t('Follow the recorded steps of your verification.','تابع الخطوات المسجّلة لاعتماد ملفك.')}</Text><MechanicProgressPanel profile={profile} onEdit={onEdit} recordOnly/>{!!profile.interviewScheduleId&&<View style={{gap:10}}><Pressable focusVisibleOnly accessibilityRole="button" accessibilityLabel={t('Interview record','سجل المقابلة')} accessibilityState={{expanded:interviewOpen}} aria-expanded={interviewOpen} onPress={()=>setInterviewOpen(v=>!v)} style={{flexDirection:m.row,alignItems:'center',gap:10,padding:17,borderRadius:22,borderWidth:1,borderColor:m.border,backgroundColor:m.surface,minHeight:64}}><Ionicons name="calendar-outline" size={20} color={m.muted}/><Text style={{...section,fontSize:14,flex:1}}>{t('Interview record','سجل المقابلة')}</Text><Ionicons name={interviewOpen?'chevron-up':'chevron-down'} size={17} color={m.muted}/></Pressable>{interviewOpen&&<HeroReveal><MechanicInterviewAppointment profile={profile} readOnly/></HeroReveal>}</View>}{profile.history.length>0&&<View style={{gap:13,paddingVertical:16,borderTopWidth:1,borderColor:m.border}}><Text style={section}>{t('Account activity','نشاط الحساب')}</Text>{profile.history.map(event=><View key={event.id} style={{paddingVertical:8,gap:4,borderTopWidth:1,borderColor:m.border}}><Text style={body}>{new Date(event.createdAt).toLocaleString(m.ar?'ar':'en')}</Text><Text style={{...body,fontSize:11}}>{activity(event.action)}</Text></View>)}</View>}</>}
   </HeroReveal>
-  <WorkspaceSheet visible={approved&&!!consultationEntry} title={t('Online consultations','الاستشارات الأونلاين')}
-   onClose={()=>setConsultationEntry(null)}>
-   {approved&&consultationEntry&&<OnlineConsultationWorkspace mechanic initialCommunityThread={consultationEntry.question}
-    onHistoryChange={()=>void feed.load(true)}/>}
-  </WorkspaceSheet>
-  <MotexaDialog visible={logout} icon="log-out-outline" title={t('Sign out?','تسجيل الخروج؟')} message={t('Your saved account information will be here when you return.','ستجد معلومات حسابك المحفوظة عند العودة.')} confirmText={t('Sign out','تسجيل الخروج')} cancelText={t('Stay here','البقاء هنا')} onCancel={()=>setLogout(false)} onConfirm={()=>void run(async()=>{await Store.deleteItemAsync('motexa_access_token');router.replace('/');})}/>
+  <SignOutDialog visible={logout} loading={working} onCancel={()=>setLogout(false)} onConfirm={()=>void run(async()=>{await Store.deleteItemAsync('motexa_access_token');router.replace('/');})}/>
  </MechanicPage>;
 }

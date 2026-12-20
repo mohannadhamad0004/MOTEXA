@@ -62,6 +62,18 @@ test('current grounded causes keep citations and encourage confirmation before p
  assert.ok(result.sections.find(section=>section.id==='causes')?.items[0].citations?.length);
  assert.ok(result.sections.some(section=>section.id==='cost'));
  assert.ok(!result.sections.some(section=>section.id==='parts'||section.id==='towing'));
+ assert.equal(result.serviceGuidance?.find(need=>need.kind==='MECHANIC')?.status,'POTENTIALLY_REQUIRED');
+ assert.equal(result.serviceGuidance?.find(need=>need.kind==='PARTS')?.status,'INSUFFICIENT_EVIDENCE');
+});
+
+test('localizes stored guidance for mechanic, potential parts and towing on a tire warning',async()=>{
+ const result=await buildVehicleAssessment({language:'ar',revision:1,vehicle,hazardCodes:['TYRE_STRUCTURAL_DAMAGE'],
+  turns:[{message:'Tire sidewall bulge',report:report()}]});
+ const guidance=result.serviceGuidance??[];
+ assert.deepEqual(guidance.map(need=>[need.kind,need.status]),[
+  ['MECHANIC','REQUIRED'],['PARTS','POTENTIALLY_REQUIRED'],['ROADSIDE','REQUIRED'],
+ ]);
+ assert.ok(guidance.every(need=>/\p{Script=Arabic}/u.test(need.reason)));
 });
 
 test('saved assessments use completed turns, cache by language, update on new turns and reject stale writes',async()=>{
@@ -117,4 +129,56 @@ test('saved assessments use completed turns, cache by language, update on new tu
  const updated=await generateVehicleAssessment('owner','case','en');
  assert.equal(updated.assessment.turnsReviewed,3);
  assert.equal(updated.assessment.revision,3);
+});
+
+test('report types separate knowledge and social turns, with bilingual emergency findings',async()=>{
+ const knowledge=await buildVehicleAssessment({language:'en',revision:2,hazardCodes:[],turns:[
+  {message:'Compare Boxer, V6, and inline-six engines.',report:{...advisory(''),assistant:{
+    intent:'ADVISORY',source:'GEMINI',topics:[],citations:[],text:'A Boxer is flat. Inline-six and V6 engines differ in packaging.'}}},
+  {message:'Thanks!',report:advisory('')},
+ ]});
+ assert.equal(knowledge.kind,'KNOWLEDGE');
+ assert.deepEqual(knowledge.services,[]);
+ assert.ok(knowledge.sections.some(section=>section.id==='discussion'&&section.items.some(item=>item.text.includes('Boxer'))));
+ assert.ok(!JSON.stringify(knowledge).includes('Thanks'));
+ const emergency=await buildVehicleAssessment({language:'ar',revision:2,hazardCodes:[],turns:[
+  {message:'The brake pedal goes to the floor.',report:report()},
+  {message:'شكرًا',report:advisory('')},
+ ]});
+ assert.equal(emergency.kind,'EMERGENCY');
+ assert.ok(emergency.sections.find(section=>section.id==='findings')?.items.some(item=>/الكبح|الفرامل/u.test(item.text)));
+ assert.ok(emergency.services?.some(service=>service.mode==='EMERGENCY'&&service.status==='REQUIRED'));
+ assert.ok(!JSON.stringify(emergency).includes('شكرًا'));
+});
+
+test('report keeps an explicit issue change separate and does not report a greeting as a symptom',async()=>{
+ const result=await buildVehicleAssessment({language:'en',revision:3,hazardCodes:[],turns:[
+  {message:'The engine shakes at idle.',report:report()},
+  {message:'New problem: the engine cranks but will not start.',report:report()},
+  {message:'Hello!',report:report()},
+ ]});
+ assert.equal(result.kind,'DIAGNOSTIC');
+ assert.ok(result.sections.find(section=>section.id==='earlier')?.items.some(item=>/idle/i.test(item.text)));
+ assert.ok(!result.sections.find(section=>section.id==='findings')?.items.some(item=>/idle|hello/i.test(item.text)));
+});
+
+
+test('cross-language saved answers appear in the report and on exported PDF pages',async()=>{
+ const {assessmentPdf}=await import('../src/intelligence/assessment-pdf.js');
+ const answer='محرك بوكسر منخفض، والمحرك المستقيم سلس.';
+ const result=await buildVehicleAssessment({language:'en',revision:4,hazardCodes:[],
+  vehicle:{make:'Porsche',model:'911 Carrera',year:2024,fuel:'PETROL'},
+  turns:[{message:'قارن Boxer وV6 وInline-6',report:report({language:'ar',assistant:{
+   intent:'ADVISORY',source:'GEMINI',text:answer,topics:[],citations:[],
+  }})}]});
+ assert.equal(result.kind,'KNOWLEDGE');
+ assert.ok(result.sections.some(section=>section.id==='comparison'));
+ const pdf=await assessmentPdf(result);
+ const content=[...pdf.toString('latin1').matchAll(/\/ActualText <FEFF([0-9A-F]+)>/g)]
+   .map(([,value])=>Buffer.from(value,'hex').swap16().toString('utf16le')).join('\n');
+ assert.ok(content.includes(answer));
+ for(const section of result.sections){
+  assert.ok(content.includes(section.title));
+  for(const item of section.items)assert.ok(content.includes(item.text));
+ }
 });

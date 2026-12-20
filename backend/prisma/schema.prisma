@@ -135,6 +135,35 @@ model AuditLog {
   @@index([actorId, createdAt])
 }
 
+model AcademicVerificationBatch {
+  id         String                     @id
+  reviewerId String
+  createdAt  DateTime                   @default(now()) @db.Timestamptz(6)
+  tasks      AcademicVerificationTask[]
+
+  @@index([reviewerId, createdAt(sort: Desc)], map: "AcademicVerificationBatch_reviewer_created_idx")
+}
+
+model AcademicVerificationTask {
+  id                String                    @id
+  batchId           String
+  batch             AcademicVerificationBatch @relation(fields: [batchId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  userId            String
+  submissionVersion Int
+  applicantName     String
+  position          Int
+  state             String                    @default("QUEUED")
+  attempts          Int                       @default(0)
+  leaseUntil        DateTime?                 @db.Timestamptz(6)
+  leaseToken        String?
+  finishedAt        DateTime?                 @db.Timestamptz(6)
+  result            Json?
+
+  @@unique([batchId, position])
+  @@unique([userId, submissionVersion])
+  @@index([state, leaseUntil, batchId, position], map: "AcademicVerificationTask_claim_idx")
+}
+
 model MechanicProfile {
   id     String @id @default(uuid())
   userId String @unique
@@ -428,6 +457,10 @@ model CustomerVehicle {
   model String
   year Int
   fuel String
+  engineType String?
+  transmission String?
+  drivetrain String?
+  mileageKm Int?
   isActive Boolean @default(false)
   version Int @default(0)
   archivedAt DateTime?
