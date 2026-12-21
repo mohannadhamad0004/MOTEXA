@@ -507,7 +507,6 @@ export function ServiceMap({
       mini,
       theme,
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [pinsKey, me, meFresh, selectedId, pickup, movePickup, route, fit, fitKey, pad, focus, radar, reduced, highlight, mini, theme]
   );
   return <LeafletMap bare height={height} data={data} bottomInset={bottomInset} onSelect={onSelect} onBackground={onBackground} onPickup={onPickupMove} onFailedChange={onFailedChange} />;

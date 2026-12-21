@@ -1,10 +1,7 @@
-import { AppearanceProvider } from "../components/Appearance";
-import { VisualProvider } from "../components/MotexaVisual";
+import { AppearanceProvider, useAppearance } from "../components/Appearance";
+import { VisualProvider, useReducedMotion } from "../components/MotexaVisual";
 import { Stack } from "expo-router";
-import {useReducedMotion} from "../components/MotexaVisual";
-import {useAppearance} from "../components/Appearance";
-import {useLanguage} from "../i18n/LanguageContext";
-import { LanguageProvider } from "../i18n/LanguageContext";
+import { useLanguage, LanguageProvider } from "../i18n/LanguageContext";
 
 export default function RootLayout() {
   return (

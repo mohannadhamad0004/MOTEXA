@@ -1,6 +1,7 @@
 // Inbox template, the thread (docs/guide/10-ui-system.md §1): the page header (← back, trail, name, one line), the messages
 // (bubbles, day separators, a "New messages" divider, system notes, attachments) and the message box pinned at the bottom.
 // Polls every 15 s while open. The thread LIST is a ManagePage with ThreadRow rows.
+import { useClock } from "../../core/hooks/useClock";
 import { Image } from "expo-image";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -148,7 +149,8 @@ export function ThreadPage({ title, line, badge, mine, names, load, markRead, se
     catch (e) { setError(e instanceof Error ? e.message : t("The message could not be sent.", "تعذّر إرسال الرسالة.")); void refresh(); }
     finally { setBusy(false); }
   };
-  const today = dayKey(new Date().toISOString()), yesterday = dayKey(new Date(Date.now() - 86400000).toISOString());
+  const now = useClock();
+  const today = dayKey(new Date(now).toISOString()), yesterday = dayKey(new Date(now - 86400000).toISOString());
   const dayLabel = (iso: string) => (dayKey(iso) === today ? t("Today", "اليوم") : dayKey(iso) === yesterday ? t("Yesterday", "أمس") : iso.slice(0, 10));
   const canSend = !busy && (!!text.trim() || !!file);
   let lastDay = "";

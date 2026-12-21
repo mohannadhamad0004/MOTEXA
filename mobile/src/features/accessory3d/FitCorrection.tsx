@@ -2,8 +2,9 @@
 // sizes, the live fit check (FIT-QA's clip / gap of the part where it is now, from the viewer), before / after and Undo, and "Apply this
 // correction to similar cars" (saved for review on each car after the server's own viewer check; never approved). Up to IN_APP_MAX cars
 // run here one by one; more run as the accessory's background fit job (it goes on when this screen is left; progress on the job card).
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { type Href, router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { Chip, GButton, GIcon, GText, Note, Rail, Sheet, SkeletonRows, Tabs } from "../../components/garage";
 import { ManageCheck, ManageRow } from "../../components/manage/ManagePage";
@@ -102,7 +103,12 @@ export function SimilarSheet({ visible, onClose, accessoryId, generationId, adj 
   const groups = list.data?.groups;
   const all = groups ? [...groups.model3d, ...groups.family, ...groups.body] : [];
   // default ticks: same 3D model + same model, never an approved one
-  useEffect(() => { if (groups) setSel(new Set([...groups.model3d, ...groups.family].filter(r => r.status !== "approved").map(r => r.generationId))); setRun(null); setJobStarted(false); setErr(null); }, [list.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (useInputsChanged(list.data)) {
+    if (groups) setSel(new Set([...groups.model3d, ...groups.family].filter(r => r.status !== "approved").map(r => r.generationId)));
+    setRun(null);
+    setJobStarted(false);
+    setErr(null);
+  }
   const picked = all.filter(r => sel.has(r.generationId)), approvedPicked = picked.filter(r => r.status === "approved").length;
   const toggle = (id: string) => setSel(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const toggleGroup = (rows: FitRow[]) => setSel(s => { const n = new Set(s), on = rows.every(r => n.has(r.generationId)); rows.forEach(r => (on ? n.delete(r.generationId) : n.add(r.generationId))); return n; });

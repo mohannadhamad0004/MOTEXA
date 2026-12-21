@@ -1,21 +1,21 @@
 import { SESSION_EXPIRED } from "../../../core/session/sessionExpiry";
-const EXPIRED = "SESSION_EXPIRED";
 import { jobAfterLocationError } from "../../../features/shared/locationPolicy";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
-import { GButton, Note, StatusChip, Timeline } from "../../../components/garage";
+import { GButton, Note, StatusChip, Timeline, ErrorState, SkeletonBlock } from "../../../components/garage";
 import type { ItemAction } from "../../../components/ItemActionsMenu";
 import { StepFooter } from "../../../components/manage/Form";
 import { ManageEntry } from "../../../components/manage/ManagePage";
 import { Block, Facts, Page } from "../../../components/manage/Page";
-import { ErrorState, SkeletonBlock } from "../../../components/garage";
 import { useL } from "../../../core/hooks/useL";
 import { OrderMap, useShareLocation } from "../../../features/orders/orderBits";
 import { towTone } from "../../../features/requests/garageBits";
 import { fmtDateTime, useProblemLabels, useTowStatusLabels } from "../../../features/requests/requestBits";
 import { DriverStep, TowJob, driverApi, jobSteps } from "../../../features/tow/dispatchService";
 import { gShape } from "../../../theme/garage";
+
+const EXPIRED = "SESSION_EXPIRED";
 
 /**
  * The driver's job = Detail (its steps as a step flow): the map (the customer's pin, the destination once towing, his own live

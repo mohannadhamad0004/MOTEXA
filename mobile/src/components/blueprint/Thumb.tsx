@@ -1,9 +1,4 @@
-import { Image } from "expo-image";
-import { useState } from "react";
-import { View, ViewStyle } from "react-native";
-import { isDevSeedTile } from "../../core/constants/files";
-import { M } from "../../motion";
-import { alpha } from "../../theme/tokens";
+import { View } from "react-native";
 import { useTheme } from "../../theme/useTheme";
 import { Text } from "../ui/Text";
 import { DRAWINGS, DrawingKind } from "./drawings";

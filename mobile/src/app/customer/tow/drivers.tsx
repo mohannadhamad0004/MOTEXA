@@ -1,5 +1,6 @@
+import { useLoad } from "../../../core/hooks/useLoad";
 import { router } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import { EmptyState, ErrorState, GarageHero, GaragePage, GButton, GText, Note, SkeletonRows } from "../../../components/garage";
 import { Point } from "../../../core/constants/geo";
@@ -7,8 +8,9 @@ import { useL } from "../../../core/hooks/useL";
 import { useSessionUser } from "../../../core/session/session";
 import { LocationProblem, useCurrentLocation } from "../../../features/shared/useCurrentLocation";
 import { DriverCard } from "../../../features/tow/DriverCard";
+import { FavoriteButton, useFavoritesFirst } from "../../../features/favorites/Favorites";
 import { freeDriverCountLabel } from "../../../features/tow/countLabels";
-import { NearbyDriver, nearbyDrivers } from "../../../features/tow/dispatchService";
+import { nearbyDrivers } from "../../../features/tow/dispatchService";
 import { gType, useGarageTheme } from "../../../theme/garage";
 
 /**
@@ -21,19 +23,8 @@ export default function ChooseDriver() {
   const user = useSessionUser();
   const loc = useCurrentLocation("tow-request", user.id);
   const [me, setMe] = useState<Point | null>(null);
-  const [list, setList] = useState<NearbyDriver[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    try {
-      setList(await nearbyDrivers(me));
-      setError(null);
-    } catch (e: any) {
-      setError(e.message);
-    }
-  }, [me]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { data: list, error, reload: load } = useLoad(() => nearbyDrivers(me), [me]);
+  const ordered = useFavoritesFirst("driver", list ?? [], !!me);
   const km = (n: number) => (n < 1 ? t("under 1 km away", "على بعد أقل من كم") : t(`about ${n < 10 ? n.toFixed(1) : Math.round(n)} km away`, `على بعد نحو ${n < 10 ? n.toFixed(1) : Math.round(n)} كم`));
 
   return (
@@ -57,9 +48,10 @@ export default function ChooseDriver() {
         {error && !list ? <ErrorState text={error} onRetry={load} retryLabel={t("Retry", "إعادة المحاولة")} /> : null}
         {!list && !error ? <SkeletonRows count={3} /> : null}
         {list && !list.length ? <EmptyState photo="empty.search" text={t("No driver is free right now. Try “Nearest available” or a company.", "لا يوجد سائق متاح الآن. جرّب «الأقرب المتاح» أو اختر شركة.")} /> : null}
-        {list?.map((d) => (
+        {ordered.map((d) => (
           <DriverCard
             key={d.id}
+            action={<FavoriteButton kind="driver" id={d.id} name={d.name} />}
             d={d}
             extra={d.distanceKm !== null ? km(d.distanceKm) : null}
             onPress={() => router.push({ pathname: "/customer/towrequest/new", params: { companyId: d.company.id, driverId: d.id } })}

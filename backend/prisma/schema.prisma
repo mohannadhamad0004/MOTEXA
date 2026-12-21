@@ -31,6 +31,7 @@ enum InvitationStatus {
 }
 
 model User {
+  customerFavorites CustomerFavorite[]
   id                  String               @id @default(uuid())
   fullName            String
   email               String               @unique
@@ -154,6 +155,7 @@ enum TruckType {
 }
 
 model TowCompanyProfile {
+  customerFavorites CustomerFavorite[]
   portalMedia ProviderMedia[]
   id     String @id @default(uuid())
   userId String @unique
@@ -201,6 +203,7 @@ model TowCompanyProfile {
 }
 
 model Truck {
+  customerFavorites CustomerFavorite[]
   portalMedia ProviderMedia[]
   id        String            @id @default(uuid())
   companyId String
@@ -311,6 +314,7 @@ model TowReport {
 // ---- Tow drivers: a login added by the company owner (or the owner himself, "I drive too"), one company, optionally one truck.
 // Status is FREE / BUSY / OFFLINE: OFFLINE is the driver's switch, BUSY is computed (an accepted job not finished yet).
 model TowDriver {
+  customerFavorites CustomerFavorite[]
   id        String            @id @default(uuid())
   userId    String            @unique
   user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -346,7 +350,22 @@ model TowDriver {
 
 // ---- Parts shops + products. Product images and vehicle fitment are a later step. ----
 
+/// One confirmed intent per UTC day. The pseudonym is specific to the part and car.
+model PartsDemand {
+  id            String   @id @default(uuid())
+  day           DateTime @db.Date
+  topicCustomer String
+  category      String
+  make          String
+  model         String
+  year          Int
+  missing       Boolean
+
+  @@unique([day, topicCustomer])
+}
+
 model PartsShopProfile {
+  customerFavorites CustomerFavorite[]
   portalMedia ProviderMedia[]
   id     String @id @default(uuid())
   userId String @unique
@@ -1520,4 +1539,42 @@ model RateLimit {
   inFlight    Int      @default(0)
 
   @@index([windowStart])
+}
+
+// Exactly one public catalog target per row, enforced by the migration.
+model CustomerFavorite {
+  id         String   @id @default(uuid())
+  createdAt  DateTime @default(now())
+  customerId String
+  shopId     String?
+  companyId  String?
+  truckId    String?
+  driverId   String?
+  customer   User              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  shop       PartsShopProfile? @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  company    TowCompanyProfile? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  truck      Truck?            @relation(fields: [truckId], references: [id], onDelete: Cascade)
+  driver     TowDriver?        @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, shopId])
+  @@unique([customerId, companyId])
+  @@unique([customerId, truckId])
+  @@unique([customerId, driverId])
+}
+
+// MOTEXA Verify. One private, redacted assessment per provider submission.
+model ProviderVerification {
+  id            String   @id @default(uuid())
+  kind          String
+  applicationId String
+  version       Int
+  fingerprint   String
+  outcome       String   @default("QUEUED")
+  findings      Json     @default("[]")
+  createdAt     DateTime @default(now())
+  startedAt     DateTime?
+  completedAt   DateTime?
+
+  @@unique([kind, applicationId, version])
+  @@index([outcome, createdAt])
 }

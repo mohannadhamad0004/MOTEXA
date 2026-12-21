@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{ useEffect, useState } from 'react';
 import {Animated,Pressable,StyleSheet,TouchableOpacityProps} from 'react-native';
 import {motion} from './DesignTokens';
 import {useReducedMotion} from './MotexaVisual';

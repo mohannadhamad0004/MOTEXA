@@ -91,7 +91,7 @@ export function AdminMapScreen({ mode }: { mode: "tow" | "parts" }) {
   const select = (p: Place) => {
     setSel(p.pin.id);
     setSnap("collapsed");
-    setFocus({ lat: p.pin.lat, lng: p.pin.lng, key: `${p.pin.id}-${Date.now()}` });
+    setFocus(previous => ({ lat: p.pin.lat, lng: p.pin.lng, key: String(Number(previous?.key ?? 0) + 1) }));
   };
   const back = () => (router.canGoBack() ? router.back() : router.navigate("/dept/directory" as Href));
   const title = mode === "tow" ? t("Tow map", "خريطة السحب") : t("Parts shops map", "خريطة متاجر القطع");

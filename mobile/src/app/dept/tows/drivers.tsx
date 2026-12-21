@@ -1,10 +1,11 @@
 // Tow admin: drivers' licences = List: ONE chip row Pending · Approved · Rejected · Suspended with counts, search, rows with ⋮
 // (approve / reject / suspend, each audited and notified to the company and the driver). A row opens its details (licence photo,
 // facts, edit name / phone / licence number) in a sheet on phones and the side panel on wide screens.
+import { useInputsChanged } from "../../../core/hooks/useInputsChanged";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { Field, GButton, Note, StatusChip, type Tone } from "../../../components/garage";
+import { Field, GButton, Note, type Tone } from "../../../components/garage";
 import { showToast } from "../../../components/ItemActionsMenu";
 import { FilterChips, ManagePage, ManageRow } from "../../../components/manage/ManagePage";
 import { Block, Facts } from "../../../components/manage/Page";
@@ -30,7 +31,7 @@ function DriverDetail({ d, onSaved }: { d: AdminDriver; onSaved: () => void }) {
   const { t } = useL();
   const { row } = useGarageTheme();
   const [f, setF] = useState({ name: d.name, phone: d.phone, licence: d.licenceNumber ?? "" }), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
-  useEffect(() => setF({ name: d.name, phone: d.phone, licence: d.licenceNumber ?? "" }), [d]);
+  if (useInputsChanged(d)) setF({ name: d.name, phone: d.phone, licence: d.licenceNumber ?? "" });
   const dirty = f.name.trim() !== d.name || f.phone.trim() !== d.phone || f.licence.trim() !== (d.licenceNumber ?? "");
   const save = async () => {
     setBusy(true); setErr(null);

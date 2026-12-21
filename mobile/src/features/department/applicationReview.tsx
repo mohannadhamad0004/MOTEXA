@@ -1,6 +1,9 @@
+import { VerifyCard } from "./VerifyCard";
 // Provider application review (/dept/review/shop|company/:id) on the Detail template: header (name, kind · owner, ⋮), status, messages,
 // facts, location, documents (accept / reject each), the approval checklist, trucks or products, history. ONE primary action at the
 // bottom (Approve, enabled when the checklist passes; the server checks it again) with Request changes beside it; Reject is in ⋮.
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
+import { useClock } from "../../core/hooks/useClock";
 import { Image } from "expo-image";
 import { Href, router } from "expo-router";
 import { useEffect, useState } from "react";
@@ -47,6 +50,7 @@ function usePrivate(uri: string, on = true) {
 
 /** One document: its thumbnail (opens full screen), state, expiry, and Accept / Reject while the application is under review. */
 function DocTile({ doc, canDecide, onDecide }: { doc: Doc; canDecide: boolean; onDecide: (x: Decision) => Promise<void> }) {
+  const now = useClock();
   const { t } = useL();
   const { g, row, align } = useGarageTheme();
   const viewer = useDocViewer();
@@ -55,7 +59,7 @@ function DocTile({ doc, canDecide, onDecide }: { doc: Doc; canDecide: boolean; o
   const [rejecting, setRejecting] = useState(false), [busy, setBusy] = useState(false);
   const run = async (x: Decision) => { setBusy(true); try { await onDecide(x); setRejecting(false); } finally { setBusy(false); } };
   const label = docLabel(t, doc.kind);
-  const expired = doc.expiresAt ? new Date(doc.expiresAt).getTime() < Date.now() : false;
+  const expired = doc.expiresAt ? new Date(doc.expiresAt).getTime() < now : false;
   return (
     <View style={{ width: "48.5%", gap: 6, padding: 8, borderRadius: gShape.small, borderWidth: 1, borderColor: doc.status === "REJECTED" ? g.danger : g.line, backgroundColor: g.card }}>
       {viewer.element}
@@ -91,7 +95,12 @@ function ChangesSheet({ app, visible, onSend, onCancel }: { app: Application; vi
   const { row, align } = useGarageTheme();
   const [fields, setFields] = useState<string[]>([]), [docs, setDocs] = useState<string[]>([]), [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
-  useEffect(() => { if (visible) { setFields([]); setDocs([]); setMessage(""); setError(""); } }, [visible]);
+  if (useInputsChanged(visible) && visible) {
+    setFields([]);
+    setDocs([]);
+    setMessage("");
+    setError("");
+  }
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
   const all = [...app.documents, ...app.trucks.flatMap(x => x.documents)];
   const send = async () => {
@@ -211,6 +220,7 @@ export function ApplicationReview({ kind, id }: { kind: Kind; id: string }) {
           {a.submissionVersion > 1 ? <GText soft style={gType.caption}>{`${t("Submission", "الإرسال")} ${a.submissionVersion}`}</GText> : null}
         </View>
         {error ? <Note tone="danger">{error}</Note> : null}
+        {reviewing || a.verification ? <VerifyCard app={a} busy={busy} run={() => void guard(() => review.verify(kind, id))} /> : null}
         {suspended ? <Note tone="danger" icon="pause-circle-outline">{t(`Suspended: ${a.suspensionReason ?? ""}`, `موقوف: ${a.suspensionReason ?? ""}`)}</Note> : null}
         {a.status === "REJECTED" && a.rejectionReason ? <Note tone="danger" icon="close-circle-outline">{`${t("Rejection reason", "سبب الرفض")}: ${a.rejectionReason}`}</Note> : null}
         <ManageEntry icon="chatbubbles-outline" title={t("Messages with the owner", "الرسائل مع المالك")} sub={a.unreadMessages ? t(`${a.unreadMessages} unread`, `${a.unreadMessages} غير مقروءة`) : undefined} onPress={() => go(`/dept/thread/${kind}/${id}`)} />

@@ -1,14 +1,15 @@
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { PrivateImage } from "./PrivateImage";
 // Feature 2 screens: the shop's "Submit for 3D" form, the Parts Admin review (/dept/accessory3d) and the zone editor
 // (/dept/accessory-zones). Photos, generated models and previews are private: loaded with the session token into memory only.
 import { type Href, router, useLocalSearchParams } from "expo-router";
 import { photoErrorText, pickPhoto } from "../../core/hooks/pickPhoto";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Image, Modal, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Modal, Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Card, Chip, GButton, GText, Note, Rail, Section, SkeletonRows, StatusChip } from "../../components/garage";
 import { ActionsSheet, type ItemAction } from "../../components/ItemActionsMenu";
-import { ManageEntry, ManageHeader, ManagePage, ManageRow, useTwoPane } from "../../components/manage/ManagePage";
+import { ManageEntry, ManagePage, ManageRow, useTwoPane } from "../../components/manage/ManagePage";
 import { Page } from "../../components/manage/Page";
 import { isoLatin } from "../../core/constants/bidi";
 import { findCategory, labelOf } from "../../core/constants/categories";
@@ -142,7 +143,8 @@ function ClassicShopAccessory3DScreen() {
   const [part, setPart] = useState<KitPart>("MAIN"), [kitChosen, setKitChosen] = useState(false);
   const state = useLoad(() => shopAccessoryApi.get(productId, part), [productId, part], 8000);
   const parts = state.data?.parts ?? [], isKit = kitChosen || parts.some(x => x.part !== "MAIN");
-  useEffect(() => { if (part === "MAIN" && parts.some(x => x.part !== "MAIN")) setPart(parts.find(x => x.part !== "MAIN")!.part); }, [parts.map(x => x.part).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const firstKitPart = parts.find(x => x.part !== "MAIN");
+  if (useInputsChanged(parts.map(x => x.part).join()) && part === "MAIN" && firstKitPart) setPart(firstKitPart.part);
   const vehicles = useVehicleList("fitment");
   const { busy, error, work } = useWork();
   const a = state.data?.accessory ?? null;
@@ -161,16 +163,15 @@ function ClassicShopAccessory3DScreen() {
   const [tried, setTried] = useState(false), [serverIssues, setServerIssues] = useState<Issue[] | null>(null);
   // saved details only: adding / removing a photo bumps updatedAt but must not wipe what the shop is typing
   const detailsSig = JSON.stringify([a?.status, a?.accessoryType, a?.fitsGenerationIds, a?.size, a?.rim, a?.installedGenerationId, a?.installed360, a?.fitmentNotes]);
-  useEffect(() => { // the form starts from the saved accessory (once per revision of it)
-    if (!state.data) return;
+  const revisionChanged = useInputsChanged(!!state.data, detailsSig, part);
+  if (revisionChanged && state.data) {
     setFitmentNotes(a?.fitmentNotes??"");
     const s = a?.size;
     const r = a?.rim;
     setForm({ type: a?.accessoryType ?? types[0] ?? null, fits: a?.fitsGenerationIds ?? [], installedGen: a?.installedGenerationId ?? null, spin: a?.installed360 ?? false,
       rim: { widthIn: r?.widthIn != null ? String(r.widthIn) : "", pcd: r?.pcd ?? "", offsetMm: r?.offsetMm != null ? String(r.offsetMm) : "", finish: r?.finish ?? null },
       size: Object.fromEntries((["widthMm", "heightMm", "depthMm", "lengthMm", "rimInches"] as const).map(k => [k, s?.[k] != null ? String(s[k]) : ""])) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [!!state.data, detailsSig, part]);
+  }
   const gens = useMemo(() => (vehicles.list ?? []).flatMap(v => (v.generations ?? []).map(g => ({ id: g.id, en: `${v.make} ${g.nameEn}`, ar: `${v.makeAr} ${g.nameAr}`, years: `${g.yearFrom}–${g.yearTo}` }))), [vehicles.list]);
   const name = (id: string) => { const g = gens.find(x => x.id === id); return g ? (isArabic ? g.ar : g.en) : "…"; };
   const q = search.trim().toLowerCase();
@@ -203,10 +204,10 @@ function ClassicShopAccessory3DScreen() {
   const need = form?.type ? sizeField(form.type) : "widthMm";
   const load = (id: string) => () => shopAccessoryApi.asset(productId, id, part);
   // exactly one car chosen in section 2: that is the car in the installed photos
-  useEffect(() => {
-    if (form && editable && !bySize && form.fits.length === 1 && form.installedGen !== form.fits[0]) setForm({ ...form, installedGen: form.fits[0]! });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form?.fits.join(), editable, bySize]);
+  const fitChanged = useInputsChanged(form?.fits.join(), editable, bySize);
+  if (!revisionChanged && fitChanged && form && editable && !bySize && form.fits.length === 1 && form.installedGen !== form.fits[0]) {
+    setForm({ ...form, installedGen: form.fits[0]! });
+  }
   /** What is missing or wrong right now, in the order of the form. The server re-checks the same things (and the size ranges). */
   const issues: Issue[] = [];
   if (form && state.data) {
@@ -248,10 +249,15 @@ function ClassicShopAccessory3DScreen() {
 
   // ONE primary per state: Create the request · Submit for 3D · Edit and resubmit; saving the details and deleting a draft are in ⋮
   const primary = !state.data?.eligible || !form ? null
-    : editable && !a ? { label: t("Create 3D request", "إنشاء طلب ثلاثي الأبعاد"), icon: "add" as const, disabled: busy || !form.type, onPress: () => void save() }
-    : editable ? { label: t("Submit for 3D", "إرسال لإنشاء ثلاثي الأبعاد"), icon: "cube-outline" as const, disabled: busy, onPress: () => void submit() }
-    : a && a.status !== "GENERATING" ? { label: t("Edit and resubmit", "تعديل وإعادة الإرسال"), icon: "create-outline" as const, disabled: busy, onPress: () => void work(() => shopAccessoryApi.revise(productId, part), state.reload) }
+    : editable && !a ? { label: t("Create 3D request", "إنشاء طلب ثلاثي الأبعاد"), icon: "add" as const, disabled: busy || !form.type }
+    : editable ? { label: t("Submit for 3D", "إرسال لإنشاء ثلاثي الأبعاد"), icon: "cube-outline" as const, disabled: busy }
+    : a && a.status !== "GENERATING" ? { label: t("Edit and resubmit", "تعديل وإعادة الإرسال"), icon: "create-outline" as const, disabled: busy }
     : null;
+  const pressPrimary = () => {
+    if (!a) void save();
+    else if (editable) void submit();
+    else void work(() => shopAccessoryApi.revise(productId, part), state.reload);
+  };
   const menu: ItemAction[] = [
     ...(editable && a ? [{ key: "save", label: t("Save details", "حفظ التفاصيل"), icon: "save-outline" as const, disabled: busy || !form?.type, run: () => save() ?? undefined }] : []),
     ...(a?.status === "DRAFT" ? [{ key: "delete", label: t("Delete 3D request", "حذف طلب ثلاثي الأبعاد"), icon: "trash-outline" as const, destructive: true, disabled: busy,
@@ -259,7 +265,7 @@ function ClassicShopAccessory3DScreen() {
   ];
   return <Page title={t("Show it in 3D", "اعرضها ثلاثية الأبعاد")} line={t("Customers see this part on their own car.", "يرى العملاء هذه القطعة على سياراتهم.")} actions={menu.length ? menu : undefined}
     scrollRef={scrollRef} onRefresh={() => void state.reload()} refreshing={state.loading && !!state.data}
-    footer={primary ? <GButton icon={primary.icon} label={primary.label} busy={busy} disabled={primary.disabled} onPress={primary.onPress} /> : undefined}>
+    footer={primary ? <GButton icon={primary.icon} label={primary.label} busy={busy} disabled={primary.disabled} onPress={pressPrimary} /> : undefined}>
     <View style={{ gap: 14 }}>
       {state.error && !state.data ? <Note tone="danger">{state.error}</Note> : null}
       {!state.data ? <GText>{t("Loading…", "جارٍ التحميل…")}</GText> : !state.data.eligible ? (
@@ -405,7 +411,7 @@ export function AdminAccessoryZones() {
   const [mode, setMode] = useState<Mode>(params.mode==="fits"?"fits":params.mode==="zones"?"zones":"parts");
   if (params.mode === "fits" && params.key && params.accessoryId && params.generationId) return <FitReview fitKey={params.key} accessoryId={params.accessoryId} generationId={params.generationId} requestId={params.requestId} />;
   const carKey = params.model3dKey || params.key;
-  if (carKey && params.mode !== "fits") return params.mode === "zones" ? <ZoneEditor carKey={carKey} /> : <PartMapEditor carKey={carKey} />;
+  if (carKey && params.mode !== "fits") return params.mode === "zones" ? <ZoneEditor carKey={carKey} /> : <PartMapEditor key={carKey} carKey={carKey} />;
   const tabs: ModeTabs = { value: mode, options: [{ key: "parts", label: t("Part maps", "خرائط القطع") }, { key: "fits", label: t("Fits", "التركيب") }, { key: "zones", label: t("Zones", "المناطق") }], onChange: k => setMode(k as Mode) };
   return mode === "parts" ? <PartMapList tabs={tabs} /> : mode === "fits" ? <FitsByCar tabs={tabs} initialCar={params.car} /> : <ZoneList tabs={tabs} />;
 }
@@ -534,7 +540,17 @@ function PartMapEditor({ carKey: key }: { carKey: string }) {
   const [detail, setDetail] = useState<PartMapDetail | null>(null), [draft, setDraft] = useState<PartMap>({}), [pieces, setPieces] = useState<number | null>(null);
   const car = detail?.viewerConfig ?? null;
   const assetLoader = useMemo(() => key ? () => adminAccessoryApi.partMapAsset(key) : undefined, [key]);
-  useEffect(() => { setDetail(null); setPieces(null); if (key) void work(async () => { const d = await adminAccessoryApi.partMap(key); setDetail(d); setDraft(fromProposal(d)); }); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [loadFailure, setLoadFailure] = useState<unknown>(null);
+  useEffect(() => {
+    if (!key) return;
+    let active = true;
+    adminAccessoryApi.partMap(key).then(d => {
+      if (!active) return;
+      setDetail(d);
+      setDraft(fromProposal(d));
+    }, e => { if (active) setLoadFailure(e); });
+    return () => { active = false; };
+  }, [key]);
   // a tap: the piece joins the chosen label (and leaves any other), or leaves it when it was already there
   const pick = (id: string) => setDraft(d => {
     const was = (d[label] ?? []).includes(id), next: PartMap = {};
@@ -553,7 +569,12 @@ function PartMapEditor({ carKey: key }: { carKey: string }) {
   const name = labelFor(labels, key, detail?.name ?? "", t);
   const short = !detail ? null : detail.status === "confirmed" ? { label: t("Confirmed", "مؤكدة"), tone: "success" as const } : detail.status === "proposed" ? { label: t("To confirm", "بانتظار التأكيد"), tone: "accent" as const }
     : detail.status === "single" ? { label: t("One piece", "قطعة واحدة"), tone: "neutral" as const } : { label: t("Splitting…", "جارٍ التقسيم…"), tone: "neutral" as const };
-  const reload = () => work(async () => { const d = await adminAccessoryApi.partMap(key); setDetail(d); });
+  const reload = () => work(async () => {
+    const d = await adminAccessoryApi.partMap(key);
+    if (!detail) setDraft(fromProposal(d));
+    setDetail(d);
+    setLoadFailure(null);
+  });
   const actions: ItemAction[] = detail ? [
     ...(car ? [{ key: "full", label: t("Full screen", "ملء الشاشة"), icon: "expand-outline" as const, run: () => setFull(true) },
       { key: "reset", label: t("Reset view", "إعادة ضبط العرض"), icon: "refresh" as const, run: () => setResetView(n => n + 1) }] : []),
@@ -583,7 +604,8 @@ function PartMapEditor({ carKey: key }: { carKey: string }) {
         </SafeAreaView>
       </Modal>
       <View style={{ gap: 12 }}>
-        {!detail && !error ? <SkeletonRows count={4} /> : null}
+        {!detail && !error && !loadFailure ? <SkeletonRows count={4} /> : null}
+        {!error && loadFailure != null ? <Note tone="danger">{threeDError(loadFailure, t)}</Note> : null}
         {detail && short ? <>
           <View style={[row, { alignItems: "center", gap: 8, flexWrap: "wrap" }]}>
             <StatusChip label={short.label} tone={short.tone} />
@@ -643,7 +665,7 @@ const fitReviewHref = (key: string, accessoryId: string, generationId: string) =
 type CarRow = { key: string; name: string; label: CarLabel; c: FitCounts | null; b: CarBucket };
 
 function FitsByCar({ tabs, initialCar }: { tabs: ModeTabs; initialCar?: string }) {
-  const { t, isArabic } = useL();
+  const { t } = useL();
   const twoPane = useTwoPane();
   const models = useLoad(() => adminAccessoryApi.partMaps(), []);
   const labels = useCarLabels();
@@ -701,6 +723,20 @@ function CarFits({ carKey, onPick }: { carKey: string; onPick: (key: string, acc
     sub={`${t(...ACCESSORY_TYPE_LABELS[f.type])} · ${f.generation}`} status={{ label: t(l.en, l.ar), tone: l.tone }} onPress={() => onPick(carKey, f.accessoryId, f.generationId)} />; })}</View>;
 }
 
+function useFitPreview(r: AutoFitRow | null, shownAdj: FitAdjust, live: boolean, adjusting: boolean) {
+  // while the correction panel is open the viewer measures the part where it is now (FIT-QA clip / gap) after every change
+  const kit = useMemo(() => { const k = r ? fitKit(r, shownAdj, live) : null; return k && adjusting ? { ...k, qaLive: true } : k; }, [r, shownAdj, live, adjusting]);
+  // at the saved position the server's own check of this stored fit is the answer (a replayed bumper corner can measure differently from the
+  // fit that was checked); every other position is measured live by the viewer
+  const savedCheck = useMemo((): FitCheck | null => {
+    const q = (r?.fit?.fit.info as { qa?: { clipMm?: number; gapMm?: number; limitMm?: number; tier?: string; correction?: { adj?: FitAdjust; clipMm?: number; gapMm?: number; tier?: string } } } | undefined)?.qa;
+    const c = !q ? null : sameAdj(shownAdj, NO_ADJUST) ? q : q.correction?.adj && sameAdj(shownAdj, q.correction.adj) ? q.correction : null;
+    if (!q || !c || typeof c.clipMm !== "number" || typeof q.limitMm !== "number" || !(c.tier === "PERFECT" || c.tier === "GOOD" || c.tier === "REFUSED")) return null;
+    return { clipMm: c.clipMm, gapMm: r!.type === "RIMS" ? null : c.gapMm ?? null, limitMm: q.limitMm, tier: c.tier };
+  }, [r, shownAdj]);
+  return { kit, savedCheck };
+}
+
 /** One fit on one car: the 3D view, its state, Approve / Needs correction (the footer). The position correction opens under the viewer (nudges,
  *  live fit check, before / after, Undo, apply to similar cars); rerun and the wheel position are in ⋮. */
 function FitReview({ fitKey, accessoryId, generationId, requestId }: { fitKey: string; accessoryId: string; generationId: string; requestId?: string }) {
@@ -712,9 +748,15 @@ function FitReview({ fitKey, accessoryId, generationId, requestId }: { fitKey: s
   const [adj, setAdjNow] = useState<FitAdjust>(NO_ADJUST), [history, setHistory] = useState<FitAdjust[]>([]), [view, setView] = useState<"before" | "after">("after");
   const [panel, setPanel] = useState<"adjust" | "wheels" | null>(null), [similar, setSimilar] = useState(false), [check, setCheck] = useState<FitCheck | null>(null);
   const [viewerFitError, setViewerFitError] = useState<string | null>(null), [fitReviewed, setFitReviewed] = useState(false);
-  useEffect(() => { setViewerFitError(null); setFitReviewed(false); }, [r?.modelRevision, r?.fit?.approvedAt, adj]);
+  if (useInputsChanged(r?.modelRevision, r?.fit?.approvedAt, adj)) {
+    setViewerFitError(null);
+    setFitReviewed(false);
+  }
   const savedKey = JSON.stringify(r?.fit?.adj ?? null);
-  useEffect(() => { setAdjNow(r?.fit?.adj ?? NO_ADJUST); setHistory([]); }, [r?.fit?.approvedAt, savedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (useInputsChanged(r?.fit?.approvedAt, savedKey)) {
+    setAdjNow(r?.fit?.adj ?? NO_ADJUST);
+    setHistory([]);
+  }
   const saved = r?.fit?.adj ?? NO_ADJUST;
   // every change can be undone (the last 50); a change always shows "After"
   const setAdj = (next: FitAdjust) => { if (sameAdj(next, adj)) return; setHistory(h => [...h.slice(-49), adj]); setAdjNow(next); setView("after"); };
@@ -734,24 +776,15 @@ function FitReview({ fitKey, accessoryId, generationId, requestId }: { fitKey: s
   const draft = inset && (inset.front !== savedInset.front || inset.rear !== savedInset.rear) ? inset : null;
   const previewCar = useMemo(() => car && draft ? { ...car, zones: { ...(car.zones ?? {}), RIMS: { ...(car.zones?.RIMS ?? {}), wheelInsetMm: draft } } } : car, [car, draft]);
   const saveInset = (v: { front: number; rear: number }) => work(async () => {
-    const { wheelInsetMm: _old, ...rest } = car?.zones?.RIMS ?? {}; // eslint-disable-line @typescript-eslint/no-unused-vars
+    const { wheelInsetMm: _old, ...rest } = car?.zones?.RIMS ?? {};
     const zone = v.front || v.rear ? { ...rest, wheelInsetMm: v } : Object.keys(rest).length ? rest : null;
     await adminAccessoryApi.setZone(fitKey, "RIMS", zone);
   }, async () => { setInset(null); await Promise.all([fits.reload(), refreshRuntimeModels()]); });
   // a failed fit stores only its reason: the part is fitted live with the viewer's evidence flags (placed where the auto-fit put it, never
   // refused), so the admin sees why; it still cannot be approved (here or on the server)
   const shownAdj = view === "before" ? saved : adj;
-  // while the correction panel is open the viewer measures the part where it is now (FIT-QA clip / gap) after every change
-  const kit = useMemo(() => { const k = r ? fitKit(r, shownAdj, !!draft) : null; return k && panel === "adjust" ? { ...k, qaLive: true } : k; }, [r, shownAdj, draft, panel]);
-  useEffect(() => { setCheck(null); }, [shownAdj, panel]);
-  // at the saved position the server's own check of this stored fit is the answer (a replayed bumper corner can measure differently from the
-  // fit that was checked); every other position is measured live by the viewer
-  const savedCheck = useMemo((): FitCheck | null => {
-    const q = (r?.fit?.fit.info as { qa?: { clipMm?: number; gapMm?: number; limitMm?: number; tier?: string; correction?: { adj?: FitAdjust; clipMm?: number; gapMm?: number; tier?: string } } } | undefined)?.qa;
-    const c = !q ? null : sameAdj(shownAdj, NO_ADJUST) ? q : q.correction?.adj && sameAdj(shownAdj, q.correction.adj) ? q.correction : null;
-    if (!q || !c || typeof c.clipMm !== "number" || typeof q.limitMm !== "number" || !(c.tier === "PERFECT" || c.tier === "GOOD" || c.tier === "REFUSED")) return null;
-    return { clipMm: c.clipMm, gapMm: r!.type === "RIMS" ? null : c.gapMm ?? null, limitMm: q.limitMm, tier: c.tier };
-  }, [r, shownAdj]);
+  if (useInputsChanged(shownAdj, panel)) setCheck(null);
+  const { kit, savedCheck } = useFitPreview(r, shownAdj, !!draft, panel === "adjust");
   const gaps = (info.feetGapMm ?? info.topGapMm ?? []).map(x => x === null ? "—" : `${x} mm`).join(" / ");
   const corrected = isCorrected(adj), changed = !sameAdj(adj, saved);
   const state = !r ? null : r.computing ? { label: t("Computing the fit…", "جارٍ حساب التركيب…"), tone: "warning" as const } : failed ? { label: t("Does not fit this car", "لا تناسب هذه السيارة"), tone: "danger" as const }
@@ -840,7 +873,7 @@ function FitReview({ fitKey, accessoryId, generationId, requestId }: { fitKey: s
 // ---------------- zone editor (fallback) ----------------
 /** One car's zones, one task: pick a type, shape its boxes, save. Reset and the car's part map are in ⋮. */
 function ZoneEditor({ carKey: key }: { carKey: string }) {
-  const { t } = useL(); const { g, row, align } = useGarageTheme();
+  const { t } = useL(); const { g, align } = useGarageTheme();
   const labels = useCarLabels();
   const list = useLoad(() => adminAccessoryApi.zones(), []);
   const { busy, error, work } = useWork();
@@ -853,11 +886,11 @@ function ZoneEditor({ carKey: key }: { carKey: string }) {
   const replaces = REPLACES_STOCK.includes(type), bodyKit = type === "FRONT_BUMPER" || type === "REAR_BUMPER" || type === "SIDE_SKIRTS";
   const fixedBox = !!DEFAULT_BOX[type] || bodyKit; // these always have a fit box (default or computed)
   const source = model?.zones[type] ? t("Admin-tuned", "مضبوطة من الإدارة") : model?.fileZones[type] ? t("From the model file", "من ملف النموذج") : DEFAULT_BOX[type] ? t("Default", "افتراضية") : t("Computed (wheels / roof / mirrors)", "محسوبة (العجلات / السقف / المرايا)");
-  useEffect(() => { // the editor starts from the saved zone of this car + type
+  if (useInputsChanged(key, type, model) || !fit.length) { // Start from the saved zone.
     const b = current?.box ?? DEFAULT_BOX[type];
     setFitOn(!!current?.box); setFit(toFields(b ?? { x: [0, 1], y: [0, .15], z: [.25, .75] }));
     setRepOn(!!current?.replace?.box); setRep(toFields(current?.replace?.box ?? REPLACE_START[type] ?? { x: [0, 1], y: [0, 1], z: [0, 1] }));
-  }, [key, type, model]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
   const fitBox = toBox(fit), repBox = toBox(rep);
   const valid = (!fitOn || !!fitBox) && (!repOn || !!repBox);
   const draft: AccessoryZone | null = useMemo(() => {
@@ -878,7 +911,7 @@ function ZoneEditor({ carKey: key }: { carKey: string }) {
     const zones = { ...(car.zones ?? {}) }; if (shown) zones[type] = shown; else delete zones[type];
     return { ...car, zones };
   }, [car, shown, type]);
-  useEffect(() => { setZoneInfo(null); }, [previewModel]);
+  if (useInputsChanged(previewModel)) setZoneInfo(null);
   const howLabel = (h: string | null) => h === "stock meshes" ? t("the model's own separate part", "القطعة المنفصلة في النموذج") : h === "separate meshes" ? t("separate parts", "أجزاء منفصلة") : h ? t("cut out of the body", "مقصوصة من الهيكل") : "";
   const name = labelFor(labels, key, model?.name ?? "", t);
   const inset = model?.zones[type]?.wheelInsetMm; // the RIMS wheel position (Fits tab) is kept when the box is saved / reset here

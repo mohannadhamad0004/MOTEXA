@@ -1,4 +1,5 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
+import { ReactNode, useEffect, useState } from "react";
 import { StyleProp, View, ViewStyle } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { closeMs, ease, M, useReduced } from "../../motion";
@@ -7,12 +8,10 @@ import { alpha } from "../../theme/tokens";
 import { useTheme } from "../../theme/useTheme";
 
 /** Entering / exiting props that skip the very first mount, so nothing animates on first render. */
-function useFades() {
+function useFades(value: string | boolean) {
   const reduced = useReduced();
   const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  if (useInputsChanged(value) && !mounted) setMounted(true);
   const ms = reduced ? M.reduced : M.chip;
   return {
     entering: mounted ? FadeIn.duration(ms) : undefined,
@@ -22,7 +21,7 @@ function useFades() {
 
 /** StatusContinuity: when `k` changes (a polled status label) the content crossfades over 190 ms; nothing else moves. */
 export function CrossFade({ k, children, style }: { k: string; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const f = useFades();
+  const f = useFades(k);
   return (
     <Animated.View key={k} entering={f.entering} exiting={f.exiting} style={style}>
       {children}
@@ -32,7 +31,7 @@ export function CrossFade({ k, children, style }: { k: string; children: ReactNo
 
 /** Content that fades in / out when `show` flips (buttons that became valid / invalid). No animation on first render. */
 export function FadeSwitch({ show, children, style }: { show: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const f = useFades();
+  const f = useFades(show);
   return show ? (
     <Animated.View entering={f.entering} exiting={f.exiting} layout={LinearTransition.duration(M.detail)} style={style}>
       {children}
@@ -103,19 +102,13 @@ export function Flash({ active, radius = 16 }: { active: boolean; radius?: numbe
  */
 export function Resolved({ k, kind, children }: { k: string; kind: "check" | "x" | "warn" | null; children: ReactNode }) {
   const { c, row } = useTheme();
-  const first = useRef(true);
   const [mark, setMark] = useState(false);
+  if (useInputsChanged(k)) setMark(!!kind);
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    if (!kind) return;
-    setMark(true);
+    if (!mark) return;
     const id = setTimeout(() => setMark(false), 1800);
     return () => clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [k]);
+  }, [k, mark]);
   const color = kind === "check" ? c.success : kind === "x" ? c.danger : c.warning;
   return (
     <View style={[row, { alignItems: "center", gap: 6 }]}>

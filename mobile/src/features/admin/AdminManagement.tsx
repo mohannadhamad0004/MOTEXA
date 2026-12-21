@@ -2,9 +2,10 @@
 // search, compact rows with ⋮ (suspend / reactivate / revoke: adminAccountActions), the account in a sheet (phone) or side panel
 // (wide). "Invite administrator" is an entry row that opens the invite Form in a sheet (Send invitation = its one primary);
 // `?invite=1` opens it directly, `?filter=invited` starts on the invitations. Same endpoints as before (/admin-invitations).
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { Field, GButton, GIcon, GText, Note, Sheet, type GIconName, type Tone } from "../../components/garage";
 import { showToast } from "../../components/ItemActionsMenu";
@@ -42,7 +43,10 @@ export function AdminManagement() {
   const state = useLoad(loadAccounts, []);
   const [dept, setDept] = useState<Dept | "ALL">("ALL"), [status, setStatus] = useState<Status | "all">(isStatus(params.filter) ? params.filter : "all"), [q, setQ] = useState("");
   const [open, setOpen] = useState<Account | null>(null), [inviting, setInviting] = useState(params.invite === "1"), [link, setLink] = useState<string | null>(null);
-  useEffect(() => { if (params.invite === "1") setInviting(true); if (isStatus(params.filter)) setStatus(params.filter); }, [params.invite, params.filter]);
+  if (useInputsChanged(params.invite, params.filter)) {
+    if (params.invite === "1") setInviting(true);
+    if (isStatus(params.filter)) setStatus(params.filter);
+  }
   const statusLabel = (s: Status) => ({ active: t("Active", "نشط"), invited: t("Invited", "بانتظار التفعيل"), suspended: t("Suspended", "معلّق") })[s];
   const tone: Record<Status, Tone> = { active: "success", invited: "accent", suspended: "warning" };
   const deptLabel = (d: Dept | null) => {

@@ -1,3 +1,4 @@
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { View, ViewStyle } from "react-native";
@@ -18,8 +19,8 @@ export function PartPhoto({ uri, style, onFail }: { uri?: string | null; style?:
   const [authenticated, setAuthenticated] = useState<{ uri: string; headers: Record<string, string> } | null>(null);
   const gated = !!uri && uri.startsWith(`${API_URL}/files/private/`);
   const source = gated ? authenticated?.uri === uri ? authenticated : null : uri ? { uri } : null;
+  if (useInputsChanged(uri)) { setBad(false); setAuthenticated(null); }
   useEffect(() => {
-    setBad(false);
     if (gated && uri) {
       let alive = true;
       void privateImageSource(uri.slice(API_URL.length)).then(value => { if (alive) setAuthenticated(value); }, () => { if (alive) setBad(true); });

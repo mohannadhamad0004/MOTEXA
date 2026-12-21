@@ -56,6 +56,7 @@ export async function revokeSession(token: unknown) {
  */
 export function createLimiter(name: string, max: number, windowMs: number, now = () => Date.now()) {
   const id = (key: string) => `${name}:${key}`;
+  let cleaning: Promise<unknown> | undefined;
   return {
     async blocked(key: string) {
       const row = await prisma.rateLimit.findUnique({ where: { key: id(key) } });
@@ -64,8 +65,12 @@ export function createLimiter(name: string, max: number, windowMs: number, now =
     /** Counts one hit (atomic). true = this hit is still inside the limit. */
     async hit(key: string) {
       const at = new Date(now()), expired = new Date(now() - windowMs);
-      // cleanup on use: this limiter's rows whose window is over count nothing any more
-      await prisma.rateLimit.deleteMany({ where: { key: { startsWith: `${name}:` }, windowStart: { lte: expired } } });
+      // Overlapping hits share only the housekeeping query. The atomic upsert
+      // below independently applies the exact window and count to every key.
+      cleaning ??= prisma.rateLimit.deleteMany({
+        where: { key: { startsWith: `${name}:` }, windowStart: { lte: expired } },
+      }).finally(() => { cleaning = undefined; });
+      await cleaning;
       const [row] = await prisma.$queryRaw<{ count: number }[]>`
         INSERT INTO "RateLimit" ("key", "windowStart", "count") VALUES (${id(key)}, ${at}, 1)
         ON CONFLICT ("key") DO UPDATE SET

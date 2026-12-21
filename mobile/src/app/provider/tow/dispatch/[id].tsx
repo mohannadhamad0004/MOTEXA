@@ -1,3 +1,4 @@
+import { DispatchTip } from "../../../../features/tow/TowInsights";
 // One request, company side = Detail: who has it (and who the customer asked for), the live map, the timeline, the facts. ONE primary
 // in the footer: assign / transfer to a FREE driver (a sheet of free drivers, nearest to the pickup first: live point while Online,
 // else the truck / company base; until the driver is on the way), or, for a company
@@ -79,6 +80,7 @@ export default function CompanyDispatchDetail() {
       )}</Loaded>
       <Sheet visible={picking} onClose={() => setPicking(false)} title={r?.driver ? t("Transfer to a free driver", "التحويل إلى سائق متاح") : t("Assign to a free driver", "الإسناد إلى سائق متاح")} closeLabel={t("Close", "إغلاق")}>
         <View style={{ gap: 8 }}>
+          {picking && free.length > 0 && r?.canReassign ? <DispatchTip key={[id, r.status, r.driver?.id, ...free.map(d => d.id)].join(":")} id={id} free={free} /> : null}
           {free.length ? free.map((d, i) => <ManageEntry key={d.id} icon={i === 0 ? "navigate-outline" : "person-outline"} title={i === 0 ? `${d.name} · ${t("nearest", "الأقرب")}` : d.name} sub={away(d)} onPress={() => void assign(d.id)} />)
             : <Note>{t("No other driver is free right now.", "لا يوجد سائق آخر متاح الآن.")}</Note>}
           {error ? <Note tone="danger" icon="alert-circle-outline">{error}</Note> : null}

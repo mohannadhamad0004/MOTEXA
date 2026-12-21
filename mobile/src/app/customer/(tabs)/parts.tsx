@@ -11,7 +11,7 @@ import { BrandStrip, QuickCategories, SectionHead, ShopsStrip } from "../../../f
 // The Parts tab: garage hero (real count + Fits my car), search + filters, quick category groups, approved shops, then the products.
 export default function CustomerParts() {
   const { t } = useL();
-  const params = useLocalSearchParams<{ q?: string; sort?: string; fit?: string }>();
+  const params = useLocalSearchParams<{ q?: string; sort?: string }>();
   const SORTS = ["relevance", "price_asc", "price_desc", "newest", "discount"];
   const sortParam = SORTS.includes(params.sort ?? "") ? (params.sort as PartSort) : undefined;
   const [group, setGroup] = useState<string | null>(null);
@@ -24,7 +24,6 @@ export default function CustomerParts() {
       entry="parts"
       initialQ={params.q}
       initialSort={sortParam}
-      initialFit={params.fit === "1"}
       group={group}
       hero={(s) => (
         <HeroLayout

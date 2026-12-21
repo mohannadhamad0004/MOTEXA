@@ -18,8 +18,11 @@
   "dependencies": {
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
+    "@tesseract.js-data/ara": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
     "argon2": "^0.45.1",
     "cors": "^2.8.5",
     "dotenv": "^16.0.0",
@@ -30,7 +33,7 @@
     "pg": "^8.23.1",
     "resend": "^6.33.0",
     "sharp": "^0.35.5",
-    "@gltf-transform/functions": "^4.5.1"
+    "tesseract.js": "6.0.1"
   },
   "devDependencies": {
     "@types/cors": "^2.8.0",

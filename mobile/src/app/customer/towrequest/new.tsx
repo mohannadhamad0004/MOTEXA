@@ -1,4 +1,6 @@
+import { TowProblemTip } from "../../../features/tow/TowInsights";
 import { isTowCompanyAvailable } from "../../../features/tow/truckAvailability";
+import { useFavoritesFirst } from "../../../features/favorites/Favorites";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -27,6 +29,7 @@ export default function NewTowRequest() {
   const form = useTowRequestForm(companyId ? { id: companyId, city: state.data?.company.city ?? "" } : null);
   // who comes: any driver of the company (it assigns) or one of its FREE drivers
   const drivers = useLoad(() => (companyId ? freeDriversOf(companyId) : Promise.resolve([])), [companyId]);
+  const driverChoices = useFavoritesFirst("driver", drivers.data ?? []);
   useEffect(() => {
     if (nearest) form.setNearest(true);
     if (driverId) form.setDriverId(driverId);
@@ -141,7 +144,8 @@ export default function NewTowRequest() {
               </View>
               <Card style={{ marginTop: 16 }}>
                 <Field label={t("Contact phone", "هاتف التواصل")} value={form.phone} onChangeText={form.setPhone} keyboardType="phone-pad" maxLength={20} />
-                <Field label={t("Notes (optional)", "ملاحظات (اختياري)")} value={form.notes} onChangeText={form.setNotes} multiline maxLength={500} />
+                <Field label={t("Notes (optional)", "ملاحظات (اختياري)")} placeholder={t("Describe the issue for an AI suggestion", "صِف المشكلة للحصول على اقتراح ذكي")} value={form.notes} onChangeText={form.setNotes} multiline maxLength={500} />
+                <TowProblemTip chosen={form.problem} notes={form.notes} apply={form.setProblem} />
               </Card>
             </>
           ) : (
@@ -151,7 +155,7 @@ export default function NewTowRequest() {
                 <GText style={[gType.label, { fontWeight: "800" }, align]}>{t("Who should come?", "من يأتي؟")}</GText>
                 <View style={[row, { flexWrap: "wrap", gap: 8 }]}>
                   <Chip icon="business-outline" label={t(`Any driver from ${co.name}`, `أي سائق من ${co.name}`)} on={!form.driverId} onPress={() => form.setDriverId(null)} />
-                  {(drivers.data ?? []).map((d) => (
+                  {driverChoices.map((d) => (
                     <Chip key={d.id} icon="person-outline" label={d.truck ? `${d.name} · ${d.truck.make}` : d.name} on={form.driverId === d.id} onPress={() => form.setDriverId(d.id)} />
                   ))}
                 </View>
@@ -163,6 +167,10 @@ export default function NewTowRequest() {
               <ListRow divider icon="flag-outline" title={t("Destination", "الوجهة")} sub={form.dropoff.trim()} />
               <ListRow divider icon="car-sport-outline" title={t("Car", "السيارة")} sub={[form.make, form.model, form.year].map((x) => x.trim()).filter(Boolean).join(" ")} />
               <ListRow divider icon="alert-circle-outline" title={t("Problem", "المشكلة")} sub={form.problem ? problem[form.problem] : undefined} />
+              {form.notes.trim() ? <View style={{ gap: 4, paddingVertical: 10 }}>
+                <GText style={[gType.label, align]}>{t("Notes", "الملاحظات")}</GText>
+                <GText soft style={[gType.bodySm, align]}>{form.notes.trim()}</GText>
+              </View> : null}
               <ListRow divider icon="call-outline" title={t("Contact phone", "هاتف التواصل")} sub={form.phone.trim()} />
             </Card>
           )}

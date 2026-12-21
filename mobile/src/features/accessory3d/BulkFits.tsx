@@ -4,6 +4,7 @@
 // left; approved fits are skipped unless the admin explicitly includes them) and "Approve passed fits" (only fits that PASSED the automatic
 // check; the server re-checks every one and says how many were skipped and why). "Select all matching" sends the filter, never the ids.
 // 3D only on demand: tapping a row previews that one car (a sheet on phones, a side panel on wide screens), never several viewers at once.
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useLayoutEffect, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
@@ -65,7 +66,6 @@ const skippedText = (skipped: Record<string, number>, t: T) => Object.entries(sk
 const skippedTotal = (skipped: Record<string, number>) => Object.values(skipped).reduce((a, b) => a + b, 0);
 const carName = (r: FitRow, ar: boolean) => (ar ? `${r.makeAr} ${r.modelAr}` : `${r.make} ${r.model}`);
 const years = (r: { yearFrom: number; yearTo: number }) => `${r.yearFrom}–${r.yearTo}`;
-const ROW_H = 64;
 
 /** The list of accessories that have fits to review (published or ready for final review). */
 export function BulkFitsPicker() {
@@ -99,22 +99,16 @@ export function BulkFits() {
 
 type Confirm = { kind: "approve"; approvable: number; skipped: Record<string, number>; error?: string } | { kind: "fit"; summary: FitJobSummary; include: boolean; includeCorrections: boolean; error?: string };
 
-function BulkFitsList({ accessoryId, status }: { accessoryId: string; status?: FitFilter["status"] }) {
-  const { t, isArabic } = useL();
-  const { g, row, align } = useGarageTheme();
-  const twoPane = useTwoPane(), { table, onListWidth } = useListWidth();
-
-  // ---- filter + paged rows (the server filters; only the latest answer counts)
-  const [filter, setFilter] = useState<FitFilter>(status ? { status } : {});
-  const [q, setQ] = useState("");
-  useEffect(() => { const id = setTimeout(() => setFilter(f => ((f.q ?? "") === q.trim() ? f : { ...f, q: q.trim() || undefined })), 300); return () => clearTimeout(id); }, [q]);
+function useFitRows(accessoryId: string, filter: FitFilter) {
+  const { t } = useL();
   const [page, setPage] = useState<FitsPage | null>(null), [cars, setCars] = useState<FitRow[]>([]);
-  const [loading, setLoading] = useState(true), [loadingMore, setLoadingMore] = useState(false), [pulling, setPulling] = useState(false), [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true), [loadingMore, setLoadingMore] = useState(false), [failure, setFailure] = useState<unknown>(null);
+  const error = failure == null ? null : errText(failure, t);
+  if (useInputsChanged(accessoryId, filter)) setLoading(true);
   const req = useRef(0), loaded = useRef(0);
   useLayoutEffect(() => { loaded.current = cars.length; }, [cars.length]);
-  const load = useCallback(async (mode: "reset" | "more" | "refresh") => {
+  const fetchRows = useCallback(async (mode: "reset" | "more" | "refresh") => {
     const id = ++req.current;
-    if (mode === "more") setLoadingMore(true); else if (mode === "reset") setLoading(true);
     try {
       if (mode === "more") {
         const p = await adminAccessoryApi.fitsPage(accessoryId, filter, loaded.current);
@@ -129,13 +123,40 @@ function BulkFitsList({ accessoryId, status }: { accessoryId: string; status?: F
         if (id !== req.current) return;
         setPage(p); setCars(rows);
       }
-      setError(null);
-    } catch (e) { if (id === req.current) setError(errText(e, t)); }
+      setFailure(null);
+    } catch (e) { if (id === req.current) setFailure(e); }
     finally { if (id === req.current) { setLoading(false); setLoadingMore(false); } }
-  }, [accessoryId, filter, t]);
+  }, [accessoryId, filter]);
+  const load = useCallback((mode: "reset" | "more" | "refresh") => {
+    if (mode === "more") setLoadingMore(true);
+    if (mode === "reset") setLoading(true);
+    return fetchRows(mode);
+  }, [fetchRows]);
+  useEffect(() => {
+    void fetchRows("reset");
+    const requests = req;
+    return () => { requests.current++; };
+  }, [fetchRows]);
+
+  return { page, cars, loading, loadingMore, error, load };
+}
+
+function BulkFitsList({ accessoryId, status }: { accessoryId: string; status?: FitFilter["status"] }) {
+  const { t, isArabic } = useL();
+  const { g, row, align } = useGarageTheme();
+  const twoPane = useTwoPane(), { table, onListWidth } = useListWidth();
+
+  // ---- filter + paged rows (the server filters; only the latest answer counts)
+  const [filter, setFilter] = useState<FitFilter>(status ? { status } : {});
+  const [q, setQ] = useState("");
+  useEffect(() => { const id = setTimeout(() => setFilter(f => ((f.q ?? "") === q.trim() ? f : { ...f, q: q.trim() || undefined })), 300); return () => clearTimeout(id); }, [q]);
+  const { page, cars, loading, loadingMore, error, load } = useFitRows(accessoryId, filter);
+  const [pulling, setPulling] = useState(false);
   const [sel, setSel] = useState<Selection>(NONE);
   // a new filter = a new list and a new selection
-  useEffect(() => { setSel(NONE); void load("reset"); }, [load]);
+  if (useInputsChanged(accessoryId, filter)) {
+    setSel(NONE);
+  }
 
   // ---- the background job (polled from the server: it survives leaving the screen)
   const [job, setJob] = useState<FitJob | null>(null), [hiddenJob, setHiddenJob] = useState<string | null>(null);
@@ -182,7 +203,7 @@ function BulkFitsList({ accessoryId, status }: { accessoryId: string; status?: F
 
   // ---- one row's ⋮ menu (one shared sheet) and the on-demand 3D preview
   const [menu, setMenu] = useState<FitRow | null>(null), [preview, setPreview] = useState<FitRow | null>(null);
-  useEffect(() => { if (preview && !cars.some(c => c.generationId === preview.generationId)) setPreview(null); }, [cars]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (preview && !cars.some(c => c.generationId === preview.generationId)) setPreview(null);
   const shown = preview ? cars.find(c => c.generationId === preview.generationId) ?? preview : null;
   const openReview = (r: FitRow) => router.push(`/dept/accessory-zones?mode=fits&key=${encodeURIComponent(r.model3dKey)}&accessoryId=${encodeURIComponent(accessoryId)}&generationId=${encodeURIComponent(r.generationId)}` as Href);
   const rowActions = (r: FitRow): ItemAction[] => {
@@ -210,12 +231,10 @@ function BulkFitsList({ accessoryId, status }: { accessoryId: string; status?: F
   };
 
   const onToggle = useCallback((id: string) => setSel(s => toggle(s, id)), []);
-  const onOpen = useCallback((r: FitRow) => setPreview(r), []);
-  const onMenu = useCallback((r: FitRow) => setMenu(r), []);
   const limit = atLimit(sel);
   const renderItem = useCallback((item: FitRow) => (
-    <FitRowView r={item} on={isSelected(sel, item.generationId)} blocked={rowBlocked(sel, item.generationId)} active={twoPane && preview?.generationId === item.generationId} table={table} onToggle={onToggle} onOpen={onOpen} onMenu={onMenu} />
-  ), [sel, twoPane, preview?.generationId, table, onToggle, onOpen, onMenu]);
+    <FitRowView r={item} on={isSelected(sel, item.generationId)} blocked={rowBlocked(sel, item.generationId)} active={twoPane && preview?.generationId === item.generationId} table={table} onToggle={onToggle} onOpen={setPreview} onMenu={setMenu} />
+  ), [sel, twoPane, preview?.generationId, table, onToggle, setPreview, setMenu]);
 
   const onScreen = cars.map(c => c.generationId), allOnScreen = !sel.all && cars.length > 0 && onScreen.every(id => sel.ids.has(id));
   const a = page?.accessory;
@@ -383,7 +402,7 @@ function JobCard({ job, busy, onCancel, onResume, onHide }: { job: FitJob; busy:
 
 /** The two confirmations, with the server's own counts (dry run): approve passed fits / run auto-fit (+ the explicit approved-fits option). */
 function ConfirmSheet({ confirm, busy, onClose, setConfirm, onApprove, onRun }: { confirm: Confirm | null; busy: boolean; onClose: () => void; setConfirm: (c: Confirm) => void; onApprove: () => void; onRun: (c: Extract<Confirm, { kind: "fit" }>) => void }) {
-  const { t, isArabic } = useL();
+  const { t } = useL();
   const { align } = useGarageTheme();
   if (!confirm) return null;
   if (confirm.kind === "approve") {
@@ -441,7 +460,7 @@ function ConfirmSheet({ confirm, busy, onClose, setConfirm, onApprove, onRun }: 
 
 /** ONE car in 3D with this part, on demand (the only viewer on the screen). */
 function FitPreview({ accessoryId, r, onReview }: { accessoryId: string; r: FitRow; onReview: () => void }) {
-  const { t, isArabic } = useL();
+  const { t } = useL();
   const { g, row, align } = useGarageTheme();
   const fits = useLoad(() => adminAccessoryApi.autoFits(r.model3dKey), [r.model3dKey, r.status]);
   const stored = (fits.data ?? []).find(x => x.accessoryId === accessoryId && x.generation.id === r.generationId) ?? null;

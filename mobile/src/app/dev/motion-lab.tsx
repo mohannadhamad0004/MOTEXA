@@ -1,4 +1,4 @@
-import { Redirect } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { ReactNode, useEffect, useState } from "react";
 import { View } from "react-native";
 import {
@@ -28,7 +28,6 @@ import { Text } from "../../components/ui/Text";
 import { useL } from "../../core/hooks/useL";
 import { ServiceMap } from "../../features/shared/maps";
 import { MiniMap } from "../../features/shared/MiniMap";
-import { router } from "expo-router";
 import { M, hapticSuccess, setReducedOverride, useReduced } from "../../motion";
 import { useTheme } from "../../theme/useTheme";
 

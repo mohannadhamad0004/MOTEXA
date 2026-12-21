@@ -1,5 +1,6 @@
 // Shared pieces of the parts-order screens (customer, shop owner, parts admin): labels, tones, the status timeline, the money
 // card, a quantity stepper, the order map and the owner's live location while he delivers.
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { useLayoutEffect, useCallback, useEffect, useRef, useState } from "react";
 import { pingWarning } from "../shared/locationPolicy";
 import { View } from "react-native";
@@ -201,7 +202,8 @@ export function useShareLocation(key: string, sharing: boolean, send: (p: Point)
   const lastPoint = useRef<Point | null>(null);
   const minMs = opts.minMs ?? 9_000, minMeters = opts.minMeters ?? 0;
   const [failures, setFailures] = useState(0);
-  useEffect(() => { last.current = 0; lastPoint.current = null; setFailures(0); }, [key, sharing]);
+  if (useInputsChanged(key, sharing)) setFailures(0);
+  useEffect(() => { last.current = 0; lastPoint.current = null; }, [key, sharing]);
   // sent at most every `minMs`, and (when minMeters is set) only once the driver moved that far OR 3x the interval passed
   const onFix = useCallback((fix: { point: Point }) => {
     const now = Date.now();

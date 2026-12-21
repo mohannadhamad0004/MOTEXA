@@ -13,6 +13,8 @@ import { PartPhoto } from "../catalog/PartPhoto";
 import { pickImage } from "../../core/hooks/nav";
 import { useL } from "../../core/hooks/useL";
 import { gType, useGarageTheme } from "../../theme/garage";
+import { ListingAssistant } from "./ListingAssistant";
+import { applyListingDraft, type ProtectedFields } from "./listingDraft";
 import { Fitment, Product, ProductInput } from "./partsService";
 import { CONDITIONS, PART_TYPES, usePartLabels } from "../catalog/partAttrs";
 import { CATALOG_GROUPS, labelOf } from "../../core/constants/categories";
@@ -38,6 +40,8 @@ export function ProductForm({ initial, product, isNew, onSubmit, onDone, admin =
   const { g, row, align } = useGarageTheme();
   const labels = usePartLabels();
   const [f, setF] = useState(initial);
+  const [protectedFields, setProtectedFields] = useState<ProtectedFields>({});
+  const protect = (key: keyof ProtectedFields) => setProtectedFields(prev => prev[key] ? prev : { ...prev, [key]: true });
   const [price, setPrice] = useState(String(initial.price ?? ""));
   const [stock, setStock] = useState(String(initial.stock ?? ""));
   const [err, setErr] = useState<string | null>(null);
@@ -196,6 +200,19 @@ export function ProductForm({ initial, product, isNew, onSubmit, onDone, admin =
 
       {step === 1 ? (
         <View style={{ gap: 14 }}>
+          {isNew && !admin ? <ListingAssistant product={f} protectedFields={protectedFields} onApply={(fields, confirmFit) => {
+            const applied = applyListingDraft(f, fields, confirmFit);
+            setF(applied.product);
+            // An omitted value is unknown. Don't silently accept the blank form's initial zero.
+            if (!protectedFields.price) setPrice(applied.price == null ? "" : String(applied.price));
+            if (applied.price != null) protect("price");
+            if (!protectedFields.stock) setStock(applied.stock == null ? "" : String(applied.stock));
+            if (applied.stock != null) protect("stock");
+            if (fields.condition) protect("condition");
+            if (fields.partType) protect("partType");
+            setIssue(null);
+            setErr(null);
+          }} /> : null}
           {field("name", <Field label={t("Part name", "اسم القطعة")} value={f.name} onChangeText={(v) => { if (issue?.field === "name") setIssue(null); setF({ ...f, name: v }); }} />)}
           {field("brand", <Field label={t("Brand", "العلامة التجارية")} value={f.brand} onChangeText={(v) => { if (issue?.field === "brand") setIssue(null); setF({ ...f, brand: v }); }} />)}
           {field("partNumber", <Field label={t("Part number", "رقم القطعة")} value={f.partNumber} autoCapitalize="characters" onChangeText={(v) => { if (issue?.field === "partNumber") setIssue(null); setF({ ...f, partNumber: v }); }} />)}
@@ -203,13 +220,13 @@ export function ProductForm({ initial, product, isNew, onSubmit, onDone, admin =
             hint={!f.category && !isNew ? t("This part has no category yet. Choose one to save changes.", "ليس لهذه القطعة فئة بعد. اختر فئة لحفظ التغييرات.") : isBroad(f.category) ? t("Pick the exact type (for example Bulbs or Headlights), so the part shows in one place only.", "اختر النوع الدقيق (مثل اللمبات أو الأضواء الأمامية) حتى تظهر القطعة في مكان واحد فقط.") : undefined} />)}
           <View style={{ gap: 8 }}>
             <GText style={[gType.label, align, { fontWeight: "700" }]}>{t("Condition", "الحالة")}</GText>
-            <View style={[row, { flexWrap: "wrap", gap: 8 }]}>{CONDITIONS.map((c) => <Chip key={c} label={labels.condition[c]} on={f.condition === c} onPress={() => setF({ ...f, condition: c })} />)}</View>
+            <View style={[row, { flexWrap: "wrap", gap: 8 }]}>{CONDITIONS.map((c) => <Chip key={c} label={labels.condition[c]} on={f.condition === c} onPress={() => { protect("condition"); setF({ ...f, condition: c }); }} />)}</View>
           </View>
           <View style={{ gap: 8 }}>
             <GText style={[gType.label, align, { fontWeight: "700" }]}>{t("Type", "النوع")}</GText>
             <View style={[row, { flexWrap: "wrap", gap: 8 }]}>
-              {PART_TYPES.map((p) => <Chip key={p} label={labels.type[p]} on={f.partType === p} onPress={() => setF({ ...f, partType: p })} />)}
-              <Chip label={labels.notSpecified} on={f.partType === null} onPress={() => setF({ ...f, partType: null })} />
+              {PART_TYPES.map((p) => <Chip key={p} label={labels.type[p]} on={f.partType === p} onPress={() => { protect("partType"); setF({ ...f, partType: p }); }} />)}
+              <Chip label={labels.notSpecified} on={f.partType === null} onPress={() => { protect("partType"); setF({ ...f, partType: null }); }} />
             </View>
           </View>
           <Field label={t("Description (optional)", "الوصف (اختياري)")} value={f.description} multiline onChangeText={(v) => setF({ ...f, description: v })} />
@@ -218,8 +235,8 @@ export function ProductForm({ initial, product, isNew, onSubmit, onDone, admin =
 
       {step === 2 ? (
         <View style={{ gap: 12 }}>
-          {field("price", <Field label={t("Price (₪)", "السعر (₪)")} value={price} keyboardType="decimal-pad" onChangeText={(v) => { if (issue?.field === "price") setIssue(null); setPrice(normalizeNumberText(v)); }} />)}
-          {field("stock", <Field label={t("Stock quantity", "الكمية المتوفرة")} value={stock} keyboardType="number-pad" onChangeText={(v) => { if (issue?.field === "stock") setIssue(null); setStock(normalizeNumberText(v)); }} />)}
+          {field("price", <Field label={t("Price (₪)", "السعر (₪)")} value={price} keyboardType="decimal-pad" onChangeText={(v) => { if (issue?.field === "price") setIssue(null); protect("price"); setPrice(normalizeNumberText(v)); }} />)}
+          {field("stock", <Field label={t("Stock quantity", "الكمية المتوفرة")} value={stock} keyboardType="number-pad" onChangeText={(v) => { if (issue?.field === "stock") setIssue(null); protect("stock"); setStock(normalizeNumberText(v)); }} />)}
         </View>
       ) : null}
 

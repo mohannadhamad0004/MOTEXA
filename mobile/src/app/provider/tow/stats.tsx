@@ -1,4 +1,5 @@
-// The company's numbers = Dashboard (a sub-page: no hero), counted from its real jobs and reviews (nothing estimated).
+import { DemandForecast, ReviewInsights, WorkloadPanel } from "../../../features/tow/TowInsights";
+// The company's numbers = Dashboard (a sub-page: no hero), counted from its real jobs and reviews plus a separate labeled forecast.
 import { View } from "react-native";
 import { GText } from "../../../components/garage";
 import { gType } from "../../../theme/garage";
@@ -21,6 +22,9 @@ export default function CompanyStats() {
             { label: t("Not answered in time", "لم يُرد عليها في الوقت"), value: s.timeouts }, { label: t("Distance towed (km)", "المسافة المسحوبة (كم)"), value: s.distanceKm },
           ]} />
           <Block><Facts rows={[[t("Company rating", "تقييم الشركة"), <RatingText key="r" rating={s.rating} />]]} /></Block>
+          <WorkloadPanel />
+          <DemandForecast />
+          <ReviewInsights />
           {s.drivers.length ? (
             <Block title={t("Drivers", "السائقون")}>
               <Facts rows={s.drivers.map((d) => [d.name, <View key={d.id} style={{ gap: 2 }}><GText style={gType.bodySm}>{t(`${d.completed} completed`, `${d.completed} مكتملة`)}</GText><RatingText rating={d.rating} /></View>] as [string, React.ReactNode])} />

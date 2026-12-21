@@ -1,6 +1,7 @@
 // Customer Parts landing pieces (garage style): section header, quick category cards, approved-shop cards and the closing strip.
 // Real data only: group list from the catalogue, shops from GET /catalog/shops (approved only), nothing invented.
 import { Image } from "expo-image";
+import { FavoriteButton, useFavoritesFirst } from "../favorites/Favorites";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -71,27 +72,32 @@ function ShopCard({ s }: { s: CatalogShopRow }) {
   const sub = [s.brandName, s.branchName].filter(Boolean).join(" · ");
   const cats = s.categories.slice(0, 2).map((k) => labelOf(findCategory(k), isArabic)).filter(Boolean);
   return (
-    <Tap label={name} onPress={() => router.push(`/customer/shops/${s.id}`)} style={[{ width: 236, borderRadius: gShape.card, backgroundColor: g.card, padding: 8 }, shadow(1)]}>
-      <PrivatePhoto uri={s.storefrontUri} fallback="service.parts" radius={16} style={{ width: "100%", height: 108 }} />
-      <View style={{ padding: 8, gap: 2 }}>
-        <View style={[row, { alignItems: "center", gap: 6 }]}>
-          <GText numberOfLines={1} style={[gType.label, { flex: 1, fontWeight: "800" }, align]}>{name}</GText>
-          <GIcon name="shield-checkmark" size={16} color={g.success} />
+    <View>
+      <Tap label={name} onPress={() => router.push(`/customer/shops/${s.id}`)} style={[{ width: 236, borderRadius: gShape.card, backgroundColor: g.card, padding: 8 }, shadow(1)]}>
+        <PrivatePhoto uri={s.storefrontUri} fallback="service.parts" radius={16} style={{ width: "100%", height: 108 }} />
+        <View style={{ padding: 8, gap: 2 }}>
+          <View style={[row, { alignItems: "center", gap: 6 }]}>
+            <GText numberOfLines={1} style={[gType.label, { flex: 1, fontWeight: "800" }, align]}>{name}</GText>
+            <GIcon name="shield-checkmark" size={16} color={g.success} />
+          </View>
+          {sub ? <GText numberOfLines={1} style={[gType.caption, { color: g.accentText, fontWeight: "700" }, align]}>{sub}</GText> : null}
+          <GText soft numberOfLines={1} style={[gType.caption, align]}>{`${cityLabel(s.city, isArabic)} · ${s.productCount} ${s.productCount === 1 ? t("part", "قطعة") : t("parts", "قطع")}`}</GText>
+          {cats.length ? <GText soft numberOfLines={1} style={[gType.caption, align]}>{cats.join(" · ")}</GText> : null}
         </View>
-        {sub ? <GText numberOfLines={1} style={[gType.caption, { color: g.accentText, fontWeight: "700" }, align]}>{sub}</GText> : null}
-        <GText soft numberOfLines={1} style={[gType.caption, align]}>{`${cityLabel(s.city, isArabic)} · ${s.productCount} ${s.productCount === 1 ? t("part", "قطعة") : t("parts", "قطع")}`}</GText>
-        {cats.length ? <GText soft numberOfLines={1} style={[gType.caption, align]}>{cats.join(" · ")}</GText> : null}
+      </Tap>
+      <View style={{ position: "absolute", top: 12, end: 12 }}>
+        <FavoriteButton kind="shop" id={s.id} name={name} />
       </View>
-    </Tap>
+    </View>
   );
 }
 
-/** Approved shops, busiest first (the server order). Hidden when there are none; a quiet retry when the call fails. */
+/** Favorites first, preserving the catalog order in each group. */
 export function ShopsStrip() {
   const { g } = useGarageTheme();
   const { t } = useL();
   const state = useLoad(() => catalogService.getShops(), []);
-  const shops = state.data ?? [];
+  const shops = useFavoritesFirst("shop", state.data ?? []);
   if (!state.loading && !state.error && !shops.length) return null;
   return (
     <Section title={t("Parts shops", "متاجر القطع")} action={{ label: t("Map", "الخريطة"), onPress: () => router.push("/customer/parts/map") }}>

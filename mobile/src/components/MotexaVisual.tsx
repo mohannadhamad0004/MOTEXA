@@ -1,6 +1,6 @@
 import {motion} from './DesignTokens';
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, Animated, Easing, StyleSheet, Text as NativeText, TextProps, View, ViewProps } from 'react-native';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, StyleSheet, Text as NativeText, TextProps, View, ViewProps } from 'react-native';
 import { useFonts } from 'expo-font';
 
 const FontsReady = createContext(false);

@@ -56,12 +56,27 @@ export type TowApp = Prisma.TowCompanyProfileGetPayload<{ include: typeof towInc
 export type ShopApp = Prisma.PartsShopProfileGetPayload<{ include: typeof shopInclude }>;
 export type App = { kind: "TOW"; row: TowApp } | { kind: "PARTS"; row: ShopApp };
 
-export async function loadApp(kind: Kind, where: { id?: string; userId?: string }): Promise<App | null> {
+export async function loadApp(kind: Kind, where: { id?: string; userId?: string }, db: Prisma.TransactionClient = prisma): Promise<App | null> {
+  // Prisma fans out sibling includes. A transaction has only one PostgreSQL connection,
+  // so read each relation in sequence there, still fetching the fleet in one batch.
+  if (db !== prisma) {
+    if (kind === "TOW") {
+      const row = await db.towCompanyProfile.findFirst({ where, include: { user: towInclude.user } });
+      if (!row) return null;
+      const files = await db.providerFile.findMany({ where: { towCompanyId: row.id }, ...towInclude.files });
+      const trucks = await db.truck.findMany({ where: { companyId: row.id }, ...towInclude.trucks });
+      return { kind, row: { ...row, files, trucks } };
+    }
+    const row = await db.partsShopProfile.findFirst({ where, include: { user: shopInclude.user } });
+    if (!row) return null;
+    const files = await db.providerFile.findMany({ where: { partsShopId: row.id }, ...shopInclude.files });
+    return { kind, row: { ...row, files } };
+  }
   if (kind === "TOW") {
-    const row = await prisma.towCompanyProfile.findFirst({ where, include: towInclude });
+    const row = await db.towCompanyProfile.findFirst({ where, include: towInclude });
     return row ? { kind, row } : null;
   }
-  const row = await prisma.partsShopProfile.findFirst({ where, include: shopInclude });
+  const row = await db.partsShopProfile.findFirst({ where, include: shopInclude });
   return row ? { kind, row } : null;
 }
 

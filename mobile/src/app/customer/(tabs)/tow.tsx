@@ -1,4 +1,5 @@
 import { isTowCompanyAvailable } from "../../../features/tow/truckAvailability";
+import { FavoriteButton, FavoritesRail, useFavorites, useFavoritesFirst } from "../../../features/favorites/Favorites";
 import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
@@ -55,9 +56,10 @@ function CompanyCard({ x }: { x: TowCompanyRow }) {
             />
           </View>
         </View>
+        <FavoriteButton kind="company" id={x.id} name={x.name} />
       </View>
       <View style={[row, { gap: 10, marginTop: 14 }]}>
-        <GButton flex variant="secondary" disabled={!free} label={t("View", "عرض")} onPress={() => router.push(`/customer/tow/${x.id}`)} />
+        <GButton flex variant="secondary" label={t("View", "عرض")} onPress={() => router.push(`/customer/tow/${x.id}`)} />
         <GButton disabled={!free} flex icon="car-outline" label={t("Request", "اطلب")} onPress={() => router.push({ pathname: "/customer/towrequest/new", params: { companyId: x.id } })} />
       </View>
     </Card>
@@ -112,6 +114,10 @@ export default function CustomerTow() {
   };
 
   const [items, setItems] = useState<TowCompanyRow[]>([]);
+  const favorites = useFavorites();
+  const ordered = useFavoritesFirst("company", items, sortChoice !== null);
+  const favoritesLabel = t("Favorites first", "المفضلة أولًا");
+  const hasSaved = favorites.favorites.some(f => f.kind === "company");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -172,7 +178,7 @@ export default function CustomerTow() {
       tabs
       entry="tow"
       refreshing={refreshing}
-      onRefresh={() => run("refresh")}
+      onRefresh={() => Promise.all([run("refresh"), favorites.reload()]).then(() => undefined)}
       hero={
         <HeroLayout
           config={{
@@ -185,6 +191,7 @@ export default function CustomerTow() {
       }
     >
       {loc.dialog}
+      {!filtered && !sortChoice ? <FavoritesRail towOnly /> : null}
       <Card pad={12}>
         <GText style={[gType.label, { fontWeight: "800", marginBottom: 4 }, align]}>{t("How do you want your tow?", "كيف تريد السحب؟")}</GText>
         <ListRow icon="navigate-outline" title={t("Nearest available", "الأقرب المتاح")} sub={t("We offer it to the nearest free driver.", "نعرضه على أقرب سائق متاح.")} onPress={requestNearest} />
@@ -206,7 +213,7 @@ export default function CustomerTow() {
           <GText soft style={[gType.caption, { fontWeight: "700" }]}>{`${items.length} ${items.length === 1 ? t("company", "شركة") : t("companies", "شركات")}`}</GText>
           <Tap label={t("Sort", "ترتيب")} onPress={() => setSheet("sort")} style={[row, { minHeight: 44, alignItems: "center", gap: 4, paddingHorizontal: 4 }]}>
             <GIcon name="swap-vertical-outline" size={16} />
-            <GText style={[gType.caption, { fontWeight: "800", color: g.accentText }]}>{sortLabel[sort]}</GText>
+            <GText style={[gType.caption, { fontWeight: "800", color: g.accentText }]}>{hasSaved && !sortChoice ? favoritesLabel : sortLabel[sort]}</GText>
           </Tap>
         </View>
       ) : null}
@@ -225,7 +232,7 @@ export default function CustomerTow() {
         ) : (
           <>
             {error ? <Note tone="danger" icon="alert-circle-outline">{t("Could not refresh. The results below may be out of date.", "تعذّر التحديث. قد تكون النتائج أدناه قديمة.")}</Note> : null}
-            {items.map((x) => (
+            {ordered.map((x) => (
               <CompanyCard key={x.id} x={x} />
             ))}
             {items.some((x) => x.distanceKm != null) ? <GText soft style={[gType.tiny, { textAlign: isArabic ? "right" : "left" }]}>{t("Distances are straight lines, not driving routes.", "المسافات خطوط مستقيمة وليست مسارات قيادة.")}</GText> : null}
@@ -280,10 +287,10 @@ export default function CustomerTow() {
         onClose={() => setSheet(null)}
         closeLabel={t("Close", "إغلاق")}
         title={t("Sort by", "ترتيب حسب")}
-        value={sort}
-        options={[...(me ? [{ key: "nearest" as Sort, label: sortLabel.nearest }] : []), { key: "available" as Sort, label: sortLabel.available }, { key: "name" as Sort, label: sortLabel.name }]}
+        value={hasSaved && !sortChoice ? "favorites" : sort}
+        options={[...(hasSaved ? [{ key: "favorites" as const, label: favoritesLabel }] : []), ...(me ? [{ key: "nearest" as Sort, label: sortLabel.nearest }] : []), { key: "available" as Sort, label: sortLabel.available }, { key: "name" as Sort, label: sortLabel.name }]}
         onSelect={(k) => {
-          setSortChoice(k);
+          setSortChoice(k === "favorites" ? null : k);
           setSheet(null);
         }}
       />

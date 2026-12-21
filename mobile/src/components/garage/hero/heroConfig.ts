@@ -15,10 +15,10 @@ export type HeroConfig = {
   line?: string;
   /** omitted on screens whose one main action is in the page itself (provider Home) */
   action?: HeroAction;
-  /** providers: replaces the customer's car chip / bell / map row with their own label (start) and round icon buttons (end) */
   /** a role's own clip in the same box (administrators); null = that tab's photo placeholder. Left out = the tab's customer clip */
   media?: { clip: MoClipSource | null; framing?: MoFraming; label: string };
-  top?: { label: string; /** back button before the label (screens reached from another one) */ back?: () => void; actions: { icon: GIconName; label: string; onPress: () => void; badge?: number }[] };
+  /** Default shows customer controls. Roles can provide their own row or use null for just the brand header. */
+  top?: null | { label: string; back?: () => void; actions: { icon: GIconName; label: string; onPress: () => void; badge?: number }[] };
 };
 
 /** Per-tab fixed parts: the Map button's route and the media's accessibility label. */

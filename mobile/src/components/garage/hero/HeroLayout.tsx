@@ -1,7 +1,9 @@
 // The ONE hero of Home, Parts and Tow. Tabs pass a HeroConfig (content only); everything else is fixed here:
+//   Brand header and optional back button, followed by the role-specific controls.
 //   top row: car chip (start) · bell + map (end, 44 px round)
 //   body (exactly HERO_BOX tall): title → data line → the action pill pinned to the bottom | media box (end side)
 // Arabic mirrors the whole layout through `row`; the clip / photo is never flipped.
+import BrandHeader from "../../BrandHeader";
 import { router } from "expo-router";
 import { ActivityIndicator, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -95,27 +97,28 @@ function CustomerTop({ tab }: { tab: HeroConfig["tab"] }) {
 
 export function HeroLayout({ config }: { config: HeroConfig }) {
   const { g, row, align } = useGarageTheme();
-  const { t } = useL();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const f = titleSize(config.title, width - HERO.padX * 2 - HERO_BOX.w - HERO.gap);
   return (
     <View style={{ backgroundColor: g.heroTone, borderBottomLeftRadius: gShape.hero, borderBottomRightRadius: gShape.hero, paddingTop: insets.top + 8, paddingHorizontal: HERO.padX, paddingBottom: 20 + OVERLAP, overflow: "hidden" }}>
-      <View style={[row, { height: HERO.topRow, alignItems: "center", gap: 10 }]}>
-        {config.top ? (
-          <>
-            <View style={[row, { flex: 1, minWidth: 0, alignItems: "center", gap: 10 }]}>
-              {config.top.back ? <IconButton icon="arrow-back" label={t("Back", "رجوع")} onPress={config.top.back} flip /> : null}
-              <View style={[row, { height: HERO.topRow, alignItems: "center", paddingHorizontal: 14, borderRadius: gShape.pill, backgroundColor: g.card, flexShrink: 1 }]}>
-                <GText numberOfLines={1} style={[gType.caption, { fontWeight: "700", flexShrink: 1 }]}>{config.top.label}</GText>
+      <BrandHeader inset={0} onBack={config.top?.back} />
+      {config.top !== null ? (
+        <View style={[row, { height: HERO.topRow, alignItems: "center", gap: 10 }]}>
+          {config.top ? (
+            <>
+              <View style={[row, { flex: 1, minWidth: 0, alignItems: "center", gap: 10 }]}>
+                <View style={[row, { height: HERO.topRow, alignItems: "center", paddingHorizontal: 14, borderRadius: gShape.pill, backgroundColor: g.card, flexShrink: 1 }]}>
+                  <GText numberOfLines={1} style={[gType.caption, { fontWeight: "700", flexShrink: 1 }]}>{config.top.label}</GText>
+                </View>
               </View>
-            </View>
-            {config.top.actions.map((a) => <IconButton key={a.label} icon={a.icon} label={a.label} onPress={a.onPress} badge={a.badge} />)}
-          </>
-        ) : (
-          <CustomerTop tab={config.tab} />
-        )}
-      </View>
+              {config.top.actions.map((a) => <IconButton key={a.label} icon={a.icon} label={a.label} onPress={a.onPress} badge={a.badge} />)}
+            </>
+          ) : (
+            <CustomerTop tab={config.tab} />
+          )}
+        </View>
+      ) : null}
       <View style={[row, { height: HERO_BOX.h, gap: HERO.gap, marginTop: HERO.topGap }]}>
         <View style={{ flex: 1, minWidth: 0, justifyContent: "space-between" }}>
           <View>

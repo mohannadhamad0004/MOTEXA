@@ -67,6 +67,7 @@ export function ProviderHome({ area }: { area: ProviderArea }) {
         </View>
       </Section>
       <Kpis items={cfg.stats.map((s) => ({ label: t(s.en, s.ar), value: m ? s.value(m) : null, icon: s.icon, onPress: () => go(s.path) }))} />
+      {area === "parts" && !suspended ? <ManageEntry icon="trending-up-outline" title={t("Shop insights", "مؤشرات المتجر")} onPress={() => go("/provider/parts/insights")} /> : null}
       <Section title={t("Shortcuts", "اختصارات")}>
         <View style={{ gap: 8 }}>{shortcuts.map((s) => <ManageEntry key={s.to} icon={s.icon} title={t(s.en, s.ar)} onPress={() => go(s.to)} />)}</View>
       </Section>

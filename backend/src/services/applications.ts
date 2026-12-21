@@ -53,7 +53,7 @@ export async function approvalBlocked(userId: string) {
  * Inside the approving admin's transaction: a CUSTOMER applicant becomes TOW_PROVIDER or PARTS_PROVIDER. Their sessions end
  * (sessionVersion), so the next sign-in lands in the provider area. Accounts that already have a provider role are left alone.
  */
-export async function promoteApplicant(tx: Prisma.TransactionClient, userId: string, kind: ApplyKind, actorId: string) {
+export async function promoteApplicant(tx: Prisma.TransactionClient, userId: string, kind: ApplyKind, actorId: string | null) {
   const role = ROLE_FOR[kind];
   const r = await tx.user.updateMany({ where: { id: userId, role: "CUSTOMER" }, data: { role, sessionVersion: { increment: 1 } } });
   if (r.count) await tx.auditLog.create({ data: { actorId, action: "ROLE_PROMOTED", targetId: userId, details: { from: "CUSTOMER", to: role, kind } } });

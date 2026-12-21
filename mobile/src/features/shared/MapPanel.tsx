@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { PanResponder, ScrollView, View, useWindowDimensions } from "react-native";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { ease, M, useReduced } from "../../motion";
@@ -46,39 +46,41 @@ export function MapPanel({
   // the sheet springs to its height (no bounce); reduced motion: a 150 ms fade of the height change
   const h = useSharedValue(target);
   const sheetStyle = useAnimatedStyle(() => ({ height: h.get() }));
-  const latest = useRef({ collapsedH, expandedH, snap, onSnap, reduced });
-  useLayoutEffect(() => {
-    latest.current = { collapsedH, expandedH, snap, onSnap, reduced };
-  }, [collapsedH, expandedH, onSnap, reduced, snap]);
   useEffect(() => {
     if (!wide) h.set(reduced ? withTiming(target, { duration: M.reduced, easing: ease }) : withSpring(target, M.spring));
     onInset(wide ? 0 : target);
   }, [h, onInset, reduced, target, wide]);
 
-  const start = useRef(0);
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onPanResponderGrant: () => {
-          cancelAnimation(h);
-          start.current = h.get();
-        },
-        onPanResponderMove: (_, g) => {
-          const { collapsedH: lo, expandedH: hi } = latest.current;
-          h.set(Math.max(lo * 0.7, Math.min(hi, start.current - g.dy)));
-        },
-        onPanResponderRelease: (_, g) => {
-          const { collapsedH: lo, expandedH: hi, snap: cur, onSnap: set } = latest.current;
-          const tapped = Math.abs(g.dy) < 6 && Math.abs(g.dx) < 6;
-          const next: Snap = tapped ? (cur === "expanded" ? "collapsed" : "expanded") : g.vy < -0.4 ? "expanded" : g.vy > 0.4 ? "collapsed" : start.current - g.dy > (lo + hi) / 2 ? "expanded" : "collapsed";
-          const height = next === "expanded" ? hi : lo;
-          h.set(latest.current.reduced ? withTiming(height, { duration: M.reduced }) : withSpring(height, M.spring));
-          set(next);
-        },
-      }),
-    [h]
-  );
+  // A gesture keeps its start height while the sheet animates or props change.
+  const [drag] = useState(() => {
+    type Options = { collapsedH: number; expandedH: number; snap: Snap; onSnap: (s: Snap) => void; reduced: boolean };
+    let latest: Options;
+    let start = 0;
+    const pan = PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        cancelAnimation(h);
+        start = h.get();
+      },
+      onPanResponderMove: (_, g) => {
+        const { collapsedH: lo, expandedH: hi } = latest;
+        h.set(Math.max(lo * 0.7, Math.min(hi, start - g.dy)));
+      },
+      onPanResponderRelease: (_, g) => {
+        const { collapsedH: lo, expandedH: hi, snap: cur, onSnap: set } = latest;
+        const tapped = Math.abs(g.dy) < 6 && Math.abs(g.dx) < 6;
+        const next: Snap = tapped ? (cur === "expanded" ? "collapsed" : "expanded") : g.vy < -0.4 ? "expanded" : g.vy > 0.4 ? "collapsed" : start - g.dy > (lo + hi) / 2 ? "expanded" : "collapsed";
+        const height = next === "expanded" ? hi : lo;
+        h.set(latest.reduced ? withTiming(height, { duration: M.reduced }) : withSpring(height, M.spring));
+        set(next);
+      },
+    });
+    return { pan, sync: (next: Options) => { latest = next; } };
+  });
+  useLayoutEffect(() => {
+    drag.sync({ collapsedH, expandedH, snap, onSnap, reduced });
+  }, [drag, collapsedH, expandedH, onSnap, reduced, snap]);
+  const { pan } = drag;
 
   if (wide) {
     if (!visible) return null;

@@ -1,3 +1,6 @@
+import { shopInventory, inventoryPriority } from "../services/inventory-insights.js";
+import { marketOpportunities, MIN_CUSTOMERS } from "../services/market-demand.js";
+import { listingDraft, listingText } from "../services/listing-assistant.js";
 import { limits } from "../middleware/rate-limit.js";
 import { Router } from "express";
 import express from "express";
@@ -317,6 +320,34 @@ async function ownProduct(req: any, res: any) {
   return { shop: s, product: p };
 }
 
+// The opportunity report depends only on the shop's public specialties.
+// Share simultaneous reads, never a shop's inventory or a completed report.
+const reports = new Map<string, ReturnType<typeof marketOpportunities>>();
+function readOpportunities(categories: string[]) {
+  const key = JSON.stringify([...categories].sort());
+  const current = reports.get(key);
+  if (current) return current;
+  const visible = { isHidden: false, ownerPausedAt: null, shop: openForBusiness, ...hasPhoto };
+  const result = marketOpportunities(prisma, visible, categories).finally(() => reports.delete(key));
+  reports.set(key, result);
+  return result;
+}
+
+router.get("/parts/me/insights", ...approved, limits.shopInsights, async (req, res) => {
+  try {
+    const shop = await prisma.partsShopProfile.findUniqueOrThrow({
+      where: { userId: res.locals.authUser.id }, select: { id: true, categories: true },
+    });
+    const [opportunities, inventory] = await Promise.all([
+      readOpportunities(shop.categories), shopInventory(prisma, shop.id),
+    ]);
+    const priority = req.query.prioritize === "1" ? await inventoryPriority(inventory.items) : null;
+    return res.set("Cache-Control", "no-store").json({ success: true, minCustomers: MIN_CUSTOMERS, opportunities, inventory, priority });
+  } catch (e) {
+    return fail(res, "Parts insights error", e);
+  }
+});
+
 router.get("/parts/me/shop", ...provider, async (_req, res) => {
   try {
     const s = await myShop(res);
@@ -430,6 +461,27 @@ const createProduct = async (req: any, res: any) => {
     return fail(res, "Parts product create error", e);
   }
 };
+const readVehicles = async () => prisma.vehicle.findMany({
+  where: { isActive: true },
+  select: { make: true, model: true, makeAr: true, modelAr: true, yearFrom: true, yearTo: true },
+});
+let vehicleRead: ReturnType<typeof readVehicles> | undefined;
+
+// A preview only. Saving still goes through the regular product validators and audit trail.
+router.post("/parts/me/listing-draft", requireAuth, requirePartsProvider, requireApprovedProvider,
+  limits.listingDraft, express.json({ limit: "8kb" }), async (req, res) => {
+    const input = listingText(req.body?.text);
+    if (!input) return bad(res, 400, "Describe a part in 3 to 600 characters.");
+    try {
+      vehicleRead ??= readVehicles().finally(() => { vehicleRead = undefined; });
+      const vehicles = await vehicleRead;
+      const draft = await listingDraft(input, vehicles);
+      return res.set("Cache-Control", "no-store").json({ success: true, ...draft });
+    } catch (e) {
+      return fail(res, "Parts listing draft error", e);
+    }
+  });
+
 router.post("/parts/me/products", ...productUpload, createProduct);
 
 const editProduct = async (req: any, res: any) => {

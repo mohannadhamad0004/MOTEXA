@@ -2,8 +2,9 @@
 // (Photos → 3D model → Checked → Fits approved → Published, progress.ts) names the current step; the sticky footer is its ONE next action;
 // secondary actions are in ⋮. The fits are one summary row that opens the bulk fits screen; file sizes, limits and model info are in a
 // collapsed "Technical details". Internal notes (fitment notes, admin review notes) stay in the data and are not shown here.
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { type Href, router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { GButton, GIcon, GText, Note, Sheet, SkeletonRows } from "../../components/garage";
 import { type ItemAction } from "../../components/ItemActionsMenu";
@@ -226,7 +227,7 @@ function TechFacts({ a }: { a: AdminAccessory }) {
 function Credits({ a, onSaved }: { a: AdminAccessory; onSaved: () => void }) {
   const { t } = useL(); const { g, row, align } = useGarageTheme();
   const [cap, setCap] = useState(String(a.monthlyCredits)), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
-  useEffect(() => { setCap(String(a.monthlyCredits)); }, [a.monthlyCredits]);
+  if (useInputsChanged(a.monthlyCredits)) { setCap(String(a.monthlyCredits)); }
   const save = async () => { setBusy(true); setErr(null); try { await adminAccessoryApi.setCredits(a.product!.shop.id, Number(cap)); onSaved(); } catch (e) { setErr(threeDError(e, t)); } finally { setBusy(false); } };
   const label = t("Paid 3D generations per month for this shop", "إنشاءات مدفوعة شهريًا لهذا المتجر");
   return <View style={{ gap: 6, paddingTop: 10 }}>
@@ -248,7 +249,7 @@ function TextInputBox({ label, value, onChange }: { label: string; value: string
 function StartSheet({ visible, replace, a, left, busy, onClose, onConfirm }: { visible: boolean; replace: boolean; a: AdminAccessory; left: number; busy: boolean; onClose: () => void; onConfirm: (body: Record<string, unknown>) => void }) {
   const { t } = useL(); const { align } = useGarageTheme();
   const [paid, setPaid] = useState(false);
-  useEffect(() => { if (visible) setPaid(false); }, [visible]);
+  if (useInputsChanged(visible) && visible) setPaid(false);
   const cost = a.estimatedProviderCredits ?? (replace ? 30 : null);
   return <Sheet visible={visible} onClose={onClose} title={replace ? t("Generate a new 3D model?", "إنشاء نموذج جديد؟") : t("Start 3D generation?", "بدء إنشاء النموذج؟")} closeLabel={t("Close", "إغلاق")}>
     <View style={{ gap: 12 }}>
@@ -268,7 +269,7 @@ function StartSheet({ visible, replace, a, left, busy, onClose, onConfirm }: { v
 function PublishSheet({ visible, a, busy, onClose, onConfirm }: { visible: boolean; a: AdminAccessory; busy: boolean; onClose: () => void; onConfirm: () => void }) {
   const { t } = useL(); const { align } = useGarageTheme();
   const [ok, setOk] = useState(false);
-  useEffect(() => { if (visible) setOk(false); }, [visible]);
+  if (useInputsChanged(visible) && visible) setOk(false);
   return <Sheet visible={visible} onClose={onClose} tall title={t("Publish this 3D model?", "هل تريد نشر هذا النموذج؟")} closeLabel={t("Close", "إغلاق")}>
     <View style={{ gap: 12 }}>
       {a.preview ? <PreviewGrid preview={a.preview} load={v => () => adminAccessoryApi.asset(a.id, v)} /> : null}

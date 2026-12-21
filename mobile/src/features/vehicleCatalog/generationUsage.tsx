@@ -1,5 +1,4 @@
 import {useState} from "react";
-import {View} from "react-native";
 import {Card,GButton,GText,Note} from "../../components/garage";
 import {useL} from "../../core/hooks/useL";
 import {useLoad} from "../../core/hooks/useLoad";

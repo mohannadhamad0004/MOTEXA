@@ -1,13 +1,13 @@
 import { RoleGate } from "../../components/layout/RoleGate";
+import { FavoritesProvider } from "../../features/favorites/Favorites";
 import { Stack } from "expo-router";
-import { GarageFonts } from "../../components/garage";
+import { GarageFonts, GText } from "../../components/garage";
 import { SessionUser } from "../../features/shared/session";
 import { MyCarSheet } from "../../features/catalog/VehiclePicker";
 import { GarageSelectionSheet } from "../../features/catalog/GarageSheets";
 import { closeMyCarPicker, garageStore, useGarage } from "../../features/catalog/myCar";
 import { useEffect } from "react";
 import { View } from "react-native";
-import { GText } from "../../components/garage";
 import { useL } from "../../core/hooks/useL";
 
 function CustomerGarage() {
@@ -25,7 +25,7 @@ export default function CustomerLayout() {
   return (
     <RoleGate allow={(u: SessionUser) => u.role === "CUSTOMER"}>
       <GarageFonts>
-        <CustomerGarage />
+        <FavoritesProvider><CustomerGarage /></FavoritesProvider>
       </GarageFonts>
     </RoleGate>
   );

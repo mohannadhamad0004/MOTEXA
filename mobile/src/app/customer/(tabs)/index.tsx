@@ -21,7 +21,9 @@ import { useL } from "../../../core/hooks/useL";
 import { useLoad } from "../../../core/hooks/useLoad";
 import { carName } from "../../../features/catalog/catalogBits";
 import { CatalogShopRow, catalogService } from "../../../features/catalog/catalogService";
-import { useMyCar } from "../../../features/catalog/myCar";
+import { useGarage } from "../../../features/catalog/myCar";
+import { GaragePicks } from "../../../features/catalog/GaragePicks";
+import { FavoriteButton, FavoritesRail, useFavorites, useFavoritesFirst } from "../../../features/favorites/Favorites";
 import { CarPreview } from "../../../features/car3d/CarPreview";
 import { Active, useActiveRequest } from "../../../features/requests/activeRequest";
 import { useSessionUser } from "../../../features/shared/session";
@@ -64,27 +66,31 @@ function ShopTile({ s }: { s: CatalogShopRow }) {
   const { g, shadow, align } = useGarageTheme();
   const { t } = useL();
   return (
-    <Tap label={s.name} onPress={() => router.push(`/customer/shops/${s.id}`)} style={[{ width: 220, backgroundColor: g.card, borderRadius: gShape.card, padding: 8 }, shadow(1)]}>
-      <PrivatePhoto uri={s.storefrontUri} fallback="service.parts" radius={16} style={{ width: "100%", height: 110 }} />
-      <View style={{ padding: 6, gap: 2 }}>
-        <GText numberOfLines={1} style={[gType.label, { fontWeight: "800" }, align]}>{s.name}</GText>
-        <GText soft numberOfLines={1} style={[gType.caption, align]}>{`${s.city} · ${s.productCount} ${s.productCount === 1 ? t("part", "قطعة") : t("parts", "قطع")}`}</GText>
+    <View>
+      <Tap label={s.name} onPress={() => router.push(`/customer/shops/${s.id}`)} style={[{ width: 220, backgroundColor: g.card, borderRadius: gShape.card, padding: 8 }, shadow(1)]}>
+        <PrivatePhoto uri={s.storefrontUri} fallback="service.parts" radius={16} style={{ width: "100%", height: 110 }} />
+        <View style={{ padding: 6, gap: 2 }}>
+          <GText numberOfLines={1} style={[gType.label, { fontWeight: "800" }, align]}>{s.name}</GText>
+          <GText soft numberOfLines={1} style={[gType.caption, align]}>{`${s.city} · ${s.productCount} ${s.productCount === 1 ? t("part", "قطعة") : t("parts", "قطع")}`}</GText>
+        </View>
+      </Tap>
+      <View style={{ position: "absolute", top: 12, end: 12 }}>
+        <FavoriteButton kind="shop" id={s.id} name={s.name} />
       </View>
-    </Tap>
+    </View>
   );
 }
 
 export default function CustomerHome() {
+  const favorites = useFavorites();
   const user = useSessionUser();
   const { t, isArabic } = useL();
   const { g, row, align } = useGarageTheme();
   const [refreshing, setRefreshing] = useState(false);
 
   // the account's car: set anywhere (Home, Parts, Profile), every screen updates at once
-  const { car } = useMyCar();
-  const carKey = car ? `${car.make}|${car.model}|${car.year}` : "";
-
-  const fit = useLoad(() => (car ? catalogService.searchParts({ make: car.make, model: car.model, year: car.year }) : Promise.resolve(null)), [carKey]);
+  const { activeCar: car, garageCars } = useGarage();
+  const [refreshPicks, setRefreshPicks] = useState(0);
   const recent = useLoad(() => catalogService.searchParts({ sort: "newest" }), []);
   const shops = useLoad(() => catalogService.getShops(), []);
   const tow = useLoad(() => catalogService.listTowCompanies(), []);
@@ -92,7 +98,8 @@ export default function CustomerHome() {
 
   const refresh = async () => {
     setRefreshing(true);
-    await Promise.allSettled([fit.reload(), recent.reload(), shops.reload(), tow.reload(), reloadActive()]);
+    setRefreshPicks(n => n + 1);
+    await Promise.allSettled([recent.reload(), shops.reload(), tow.reload(), reloadActive(), favorites.reload()]);
     setRefreshing(false);
   };
 
@@ -100,14 +107,13 @@ export default function CustomerHome() {
 
   // real counts only; a subline is left out until its number is known
   const driversFree = tow.data ? tow.data.reduce((n, c) => n + c.freeDrivers, 0) : null;
-  const fitCount = car && fit.data ? fit.data.total : null;
   const partCount = recent.data ? recent.data.total : null;
-  const shopList = (shops.data ?? []).filter((s) => s.productCount > 0);
+  const shopList = useFavoritesFirst("shop", (shops.data ?? []).filter((s) => s.productCount > 0));
 
   // about the user, not the catalogue
   const line = car ? t(`Your ${carName(car)}`, `سيارتك ${carName(car)}`) : t("Set your car to get matching parts", "حدّد سيارتك لتظهر القطع المناسبة");
 
-  const rail = car ? fit : recent;
+  const rail = recent;
   const railItems = rail.data?.products.slice(0, 10) ?? [];
 
   return (
@@ -136,6 +142,7 @@ export default function CustomerHome() {
         </View>
       ) : null}
 
+      <FavoritesRail />
       <Section title={t("What does your car need?", "ماذا تحتاج سيارتك؟")} style={active ? undefined : { marginTop: 4 }}>
         <View style={[row, { gap: 10 }]}>
           <ServiceCard
@@ -148,20 +155,20 @@ export default function CustomerHome() {
           <ServiceCard
             photo="service.parts"
             title={t("Parts", "قطع")}
-            sub={fitCount !== null ? t(`${fitCount} fit you`, `${fitCount} تناسبك`) : partCount !== null ? t(`${partCount} ${partCount === 1 ? "part" : "parts"}`, `${partCount} قطعة`) : undefined}
+            sub={partCount !== null ? t(`${partCount} ${partCount === 1 ? "part" : "parts"}`, `${partCount} قطعة`) : undefined}
             onPress={() => router.navigate("/customer/parts")}
           />
         </View>
       </Section>
 
-      <Section
-        title={car ? `${t("For your", "لسيارتك")} ${carName({ ...car, year: "" })}` : t("New on MOTEXA", "جديد على موتكسا")}
-        action={{ label: t("See all", "عرض الكل"), onPress: () => router.navigate({ pathname: "/customer/parts", params: car ? { fit: "1" } : {} }) }}
+      {garageCars.length ? <GaragePicks home refresh={refreshPicks} /> : <Section
+        title={t("New on MOTEXA", "جديد على موتكسا")}
+        action={{ label: t("See all", "عرض الكل"), onPress: () => router.navigate("/customer/parts") }}
       >
         {railItems.length ? (
           <Rail>
             {railItems.map((p) => (
-              <ProductCard key={p.id} p={p} compact width={164} car={car} onPress={() => router.push(`/customer/parts/${p.id}`)} />
+              <ProductCard key={p.id} p={p} compact width={164} onPress={() => router.push(`/customer/parts/${p.id}`)} />
             ))}
           </Rail>
         ) : rail.error ? (
@@ -173,10 +180,10 @@ export default function CustomerHome() {
           </View>
         ) : (
           <Card soft>
-            <GText soft style={[gType.bodySm, align]}>{car ? t("No parts match this car yet.", "لا توجد قطع مطابقة لهذه السيارة بعد.") : t("No parts are available yet.", "لا توجد قطع متاحة بعد.")}</GText>
+            <GText soft style={[gType.bodySm, align]}>{t("No parts are available yet.", "لا توجد قطع متاحة بعد.")}</GText>
           </Card>
         )}
-      </Section>
+      </Section>}
 
       <Section title={t("Shops on MOTEXA", "متاجر على موتكسا")} action={shopList.length ? { label: t("Map", "الخريطة"), onPress: () => router.push("/customer/parts/map") } : undefined}>
         {shopList.length ? (

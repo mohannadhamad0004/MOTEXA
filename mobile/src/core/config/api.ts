@@ -114,6 +114,12 @@ async function send(method: string, path: string, token: string | null, json: st
   return { ok: res.ok, status: res.status, data: await res.json().catch(() => null) };
 }
 
+// Best-effort events use the caller's original token. Never refresh and replay
+// a delayed event under another session, or sign out a newer session on failure.
+export function postSessionEvent(path: string, token: string, body: unknown) {
+  return send("POST", path, token, JSON.stringify(body));
+}
+
 /** Authenticated JSON request to the real backend. Throws Error(message) on non-2xx (with `status` and `data`; no `status` = it never reached the server). */
 export async function api<T = any>(method: string, path: string, body?: unknown, createKey?: string): Promise<T> {
   const token = await getAccessToken();

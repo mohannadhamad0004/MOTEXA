@@ -14,18 +14,24 @@ import { CATALOG_GROUPS, SUBCATEGORIES, categoriesOfGroup, categoryFamily, isAny
 import { SERVICE_CITIES, canonicalCity } from "../cities.js";
 import { GEO_BOX_MESSAGE, cityCentre, haversineKm, inBox, round3 } from "../geo.js";
 import { CONDITIONS, PART_TYPES } from "../partAttributes.js";
-import { requireAuth } from "../middleware/auth.middleware.js";
+import { requireAuth, requireCustomer } from "../middleware/auth.middleware.js";
+import { limits } from "../middleware/rate-limit.js";
+import { demandCategory, demandVehicle, recordDemand } from "../services/market-demand.js";
+import { DemandBusyError, searchIntent } from "../services/parts-search-intent.js";
+import { garageCandidates, rankGarage } from "../services/garage-recommendations.js";
 import { fitWhere } from "../services/fitment.js";
 import { GEN_FIELDS } from "../services/garage.js";
 import { createGarageRouter } from "./garage.routes.js";
+import { customerFavorites } from "./customer-favorites.routes.js";
 
-// Read-only customer catalog: parts and tow companies. Any logged-in (ACTIVE) account may read it.
+// Customer catalog: parts and tow companies. Any logged-in (ACTIVE) account may read it.
 //
 // PRIVACY: this is the only place customers get provider data, so every response is built from an explicit
 // field list. Never returned: hidden products, anything from a PENDING/REJECTED shop or company, truck plates,
 // phones, emails, licence numbers, documents, storage paths, exact stock numbers.
 const router = Router();
 router.use(requireAuth);
+router.use("/favorites", customerFavorites);
 
 const PAGE_SIZE = 20;
 /** Same threshold as the mobile `LOW_STOCK_AT`: 0 = out, 1..5 = low, above = in. */
@@ -45,9 +51,34 @@ const stockState = (n: number) => (n <= 0 ? "OUT" : n <= LOW_STOCK_AT ? "LOW" : 
 
 // ---- parts ----
 
+// The catalog is mounted before the global JSON parser. Suggestions never read or change inventory.
+router.post("/parts/suggest", requireCustomer, limits.partsSearch, express.json({ limit: "2kb" }), async (req, res) => {
+  const q = req.body?.q;
+  if (typeof q !== "string" || !q.trim() || q.length > 100) return bad(res, 400, "Expected a part query of 1 to 100 characters.");
+  return res.set("Cache-Control", "no-store").json({ success: true, ...await searchIntent(q) });
+});
+
 /** Only products a customer may ever see. */
 /** A customer never sees a part without a real photo (see hasPhoto). Products without one stay available to the provider and the admin. */
 const visible: Prisma.PartsProductWhereInput = { isHidden: false, ownerPausedAt: null, shop: openForBusiness, ...hasPhoto };
+
+// Explicit, best-effort submissions only. Ignore storefront, price and city filters when measuring availability.
+router.post("/parts/demand", requireCustomer, limits.demand, express.json({ limit: "2kb" }), async (req, res) => {
+  try {
+    const vehicle = await demandVehicle(prisma, req.body?.vehicle);
+    const category = vehicle && await demandCategory(req.body?.q);
+    if (!category || !vehicle) return res.json({ success: true, recorded: false, reason: "unclassified" });
+    const recorded = await recordDemand(prisma, visible, res.locals.authUser.id, { category, ...vehicle });
+    return res.json({ success: true, recorded, ...(recorded ? {} : { reason: "duplicate" }) });
+  } catch (e) {
+    if (e instanceof DemandBusyError) {
+      return res.set("Retry-After", "5").status(429).json({
+        success: false, recorded: false, code: "DEMAND_BUSY", message: "Demand classifier busy.",
+      });
+    }
+    return fail(res, "Catalog demand error", e);
+  }
+});
 
 const productInclude = {
   files: { where: { purpose: "PRODUCT_IMAGE" as const } },
@@ -82,6 +113,48 @@ const shapeProduct = (p: ProductRow, withDescription = false) => ({
   model3d: p.accessory3d.length ? { kit: p.accessory3d.some((a) => a.kitPart !== "MAIN"), parts: p.accessory3d.map((a) => ({ part: a.kitPart, type: a.accessoryType })), generationIds: [...new Set(p.accessory3d.flatMap((a) => a.fits.map((f) => f.generationId)))],
     // a rim on a Universal product ("Universal by size") is shown on any car that has a 3D model
     universal: p.isUniversal && p.accessory3d.some((a) => a.accessoryType === "RIMS") } : null,
+});
+
+// Garage membership always comes from the session. An optional shop narrows the public catalog only.
+router.get("/garage/recommendations", requireCustomer, limits.garagePicks, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const userId = res.locals.authUser.id;
+    const shopId = text(req.query.shopId, 64);
+    const cars = await prisma.customerGarageCar.findMany({
+      where: { userId }, select: { id: true, make: true, model: true, year: true, generationId: true },
+      orderBy: { id: "asc" },
+    });
+    if (!cars.length) return res.json({ success: true, source: "catalog", picks: [] });
+    const where: Prisma.PartsProductWhereInput = {
+      ...visible, ...(shopId ? { shopId } : {}),
+      stock: { gt: prisma.partsProduct.fields.reservedStock },
+      OR: cars.map(car => fitWhere(car)),
+    };
+    const candidates = await prisma.partsProduct.findMany({
+      where,
+      select: { id: true, category: true, isUniversal: true, fitments: {
+        select: { make: true, model: true, yearFrom: true, yearTo: true, generationId: true, trim: true },
+      } },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    });
+    const ranking = await rankGarage(cars, candidates);
+    // Recheck public visibility and availability after the model call.
+    const rows = await prisma.partsProduct.findMany({
+      where: { ...where, id: { in: ranking.picks.map(p => p.id) } }, include: productInclude,
+    });
+    const byId = new Map(rows.map(p => [p.id, p]));
+    const ordered = ranking.picks.flatMap(({ id }) => {
+      const row = byId.get(id);
+      return row ? [row] : [];
+    });
+    const picks = garageCandidates(cars, ordered).map(({ id, carIds, checkVariant }) => ({
+      product: shapeProduct(byId.get(id)!), carIds, checkVariant,
+    }));
+    return res.json({ success: true, source: ranking.source, picks });
+  } catch (error) {
+    return fail(res, "Garage recommendations", error);
+  }
 });
 
 // Product names are English: the common Arabic body-kit words also match their English name ("مصد E36" finds "E36 M3 front bumper").

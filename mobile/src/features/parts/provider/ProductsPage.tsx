@@ -1,8 +1,9 @@
 // The shop's products = List (docs/guide/10-ui-system.md): search, ONE chip row (All · Sold out · Low stock · No photo, counts from the
 // shop summary), compact rows with the photo, price, free stock and whether customers can see it; sold out first; ⋮ per row.
 // "Add product" is an entry row above the list. The old Inventory / Fitment routes are this same list.
+import { useInputsChanged } from "../../../core/hooks/useInputsChanged";
 import { router, useLocalSearchParams, type Href } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import { FilterChips, ManageEntry, ManagePage, ManageRow } from "../../../components/manage/ManagePage";
 import { formatPrice } from "../../../core/constants/money";
@@ -33,14 +34,17 @@ export default function ProductsPage({ mode = "products" }: { mode?: "products" 
   const params = useLocalSearchParams<{ filter?: string }>();
   const fromUrl = (FILTERS as string[]).includes(params.filter ?? "") ? (params.filter as Filter) : "";
   const [filter, setFilter] = useState<Filter>(fromUrl);
-  useEffect(() => { if (params.filter && (FILTERS as string[]).includes(params.filter)) setFilter(params.filter as Filter); }, [params.filter]);
+  if (useInputsChanged(params.filter) && params.filter && (FILTERS as string[]).includes(params.filter)) setFilter(params.filter as Filter);
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<Product[]>([]);
   const state = useLoad(() => partsShopService.getMyInventory(asActor(user), { page, q, stock: SERVER[filter] }), [user.id, page, q, filter]);
   const summary = useLoad(() => portalApi.summary("parts"), [user.id]);
   // pages add up while scrolling; a new search / filter starts again at page 1
-  useEffect(() => { if (state.data) setItems((prev) => (page === 1 ? state.data!.products : [...prev, ...state.data!.products.filter((p) => !prev.some((x) => x.id === p.id))])); }, [state.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (useInputsChanged(state.data) && state.data) {
+    const { products } = state.data;
+    setItems(page === 1 ? products : [...items, ...products.filter(p => !items.some(x => x.id === p.id))]);
+  }
   const restart = () => { setPage(1); };
   const m = summary.data?.metrics;
   const suspended = !!summary.data?.identity.suspendedAt;

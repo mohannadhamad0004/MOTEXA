@@ -1,3 +1,4 @@
+import { ReviewInsights } from "../../../features/tow/TowInsights";
 // One tow job for tow admins = Detail (read only): company, driver (live / last seen), customer first name, car, map, route trail,
 // reports, steps. Only the assigned driver moves the job; the company assigns. Cancelling an open job (reason required, audited) is in ⋮.
 import { useLocalSearchParams } from "expo-router";
@@ -33,6 +34,7 @@ export default function AdminTowJob() {
           <Block title={t("Job", "المهمة")}>
             <Facts rows={[[t("Driver", "السائق"), j.driver ? `${j.driver.name} · ${liveLabel(live, t)}` : t("No driver yet", "لا يوجد سائق بعد")], [t("Pickup", "الاستلام"), j.pickupAddress], [t("Destination", "الوجهة"), j.dropoffAddress], [t("Problem", "المشكلة"), problem[j.problemType]]]} />
           </Block>
+          <ReviewInsights companyId={j.company.id} />
           {j.pickup ? <OrderMap orderId={`tow:${j.id}`} height={260} delivery={j.status === "IN_PROGRESS" && j.dropoff ? j.dropoff : j.pickup} shop={null} courier={live ? { lat: live.lat, lng: live.lng } : null} /> : null}
           <Block title={t("Trip", "الرحلة")}>
             <Facts rows={[

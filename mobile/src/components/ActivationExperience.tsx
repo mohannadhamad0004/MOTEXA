@@ -26,8 +26,8 @@ export default function ActivationExperience(p:Props){
  const {dark}=useAppearance();const {isArabic:ar}=useLanguage();const insets=useSafeAreaInsets();
  const otpInput=useRef<TextInput>(null);const [focused,setFocused]=useState('');
  const [now,setNow]=useState(Date.now);
- useEffect(()=>{if(!p.lastSentAt||p.step!=='verify')return;setNow(Date.now());const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[p.lastSentAt,p.step]);
- const resendWait=p.lastSentAt?Math.max(0,Math.ceil((60000-(now-p.lastSentAt))/1000)):0;
+ useEffect(()=>{if(!p.lastSentAt||p.step!=='verify')return;const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[p.lastSentAt,p.step]);
+ const resendWait=p.lastSentAt?Math.max(0,Math.ceil((60000-Math.max(0,now-p.lastSentAt))/1000)):0;
  const text=(en:string,arabic:string)=>ar?arabic:en;
  const ink=dark?'#FFF1DF':'#432D1E',muted=dark?'#D6BB98':'#80654C';
  const canvas=dark?'#30231B':'#FFF9EF',surface=dark?'#392A20':'#FFFAF1',border=dark?'#977047':'#D9B68B';

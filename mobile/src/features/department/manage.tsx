@@ -1,6 +1,7 @@
 // MOTEXA admin editors for the Parts and Tow departments (Form template). A department admin edits records on behalf of providers,
 // inside their own domain only; the server enforces it (backend routes /admin/parts/* and /admin/tow/*). These screens never touch the
 // approval status (that stays in the review) and never involve the provider's login. ONE primary action: Save, fixed at the bottom.
+import { useClock } from "../../core/hooks/useClock";
 import { Image } from "expo-image";
 import { useState } from "react";
 import { View } from "react-native";
@@ -215,6 +216,7 @@ export function CompanyEditor({ id }: { id: string }) {
 const DOC_KINDS: DocKind[] = ["REGISTRATION", "INSURANCE", "OPERATING_LICENSE"];
 
 function TruckForm({ truck, companyId }: { truck?: Truck; companyId?: string }) {
+  const now = useClock();
   const { t } = useL();
   const { row } = useGarageTheme();
   const { type } = useTruckLabels();
@@ -279,7 +281,7 @@ function TruckForm({ truck, companyId }: { truck?: Truck; companyId?: string }) 
                   <GButton variant="ghost" icon={has ? "checkmark-circle-outline" : "attach-outline"} label={has ? t("Replace file", "استبدال الملف") : t("Attach file", "إرفاق ملف")} onPress={() => void attach(k)} />
                 </View>
                 {has ? <Field label={t("Expiry date (YYYY-MM-DD)", "تاريخ الانتهاء (YYYY-MM-DD)")} value={ex} placeholder="2027-12-31" onChangeText={v => setExpiry(k, v)} /> : null}
-                {has && ex && isRealDate(ex) && new Date(ex).getTime() < Date.now() ? <Note tone="danger" icon="alert-circle-outline">{t("This document has expired. Ask the company to renew it, or archive the truck.", "انتهت صلاحية هذا المستند. اطلب من الشركة تجديده أو أرشف الشاحنة.")}</Note> : null}
+                {has && ex && isRealDate(ex) && new Date(ex).getTime() < now ? <Note tone="danger" icon="alert-circle-outline">{t("This document has expired. Ask the company to renew it, or archive the truck.", "انتهت صلاحية هذا المستند. اطلب من الشركة تجديده أو أرشف الشاحنة.")}</Note> : null}
               </View>
             );
           })}

@@ -1,3 +1,4 @@
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { router } from "expo-router";
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
@@ -6,12 +7,85 @@ import { findCategory, labelOf } from "../../core/constants/categories";
 import { useL } from "../../core/hooks/useL";
 import { gType, useGarageTheme } from "../../theme/garage";
 import { carName } from "./catalogBits";
-import { CatalogProduct, PartSort, appendDistinct, catalogService } from "./catalogService";
+import { CatalogProduct, PartSort, type VehicleRow, appendDistinct, catalogService } from "./catalogService";
+import { GaragePicks } from "./GaragePicks";
 import { ActiveFilters, FilterSheet } from "./FilterSheet";
 import { Car, openMyCarPicker, openAddGarageCar, activateCar, garageError, matchingGarageCars, canAddGarageCar, useGarage } from "./myCar";
 import { useVehicleList } from "./VehiclePicker";
-import { matchVehicle } from "./vehicleMatch";
-import { EMPTY_FILTERS, PartFilters, countFilters, filterMemory, filterParams } from "./filters";
+import { CITIES } from "../../core/constants/cities";
+import { matchPartsRequest, matchVehicle } from "./vehicleMatch";
+import { EMPTY_FILTERS, PartFilters, countFilters, filterMemory, filterParams, priceProblem } from "./filters";
+
+type Proposal = { car: Car | null; category: string | null; filters: PartFilters; remaining: string; ai: boolean };
+
+/** Keyed by the query so a late response cannot replace a newer search. */
+function SmartSearch({ query, vehicles, filters, carLabel, onApply }: {
+  query: string;
+  vehicles: VehicleRow[];
+  filters: PartFilters;
+  carLabel: (c: Car) => string;
+  onApply: (proposal: Proposal) => void;
+}) {
+  const { t, row, align, isArabic } = useL();
+  const [pending, setPending] = useState(false);
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [empty, setEmpty] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+
+  const suggest = async () => {
+    if (pending) return;
+    setUnavailable(false);
+    setPending(true);
+    const parsed = matchPartsRequest(query, vehicles, CITIES);
+    const result = parsed.remaining ? await catalogService.suggestPart(parsed.remaining).catch(() => null) : null;
+    const part = result?.suggestion;
+    const match = parsed.vehicle;
+    const category = findCategory(part?.category)?.key ?? null;
+    const next = { ...filters, ...parsed.filters };
+    if (priceProblem(next)) {
+      // An existing opposite bound can conflict with the new explicit budget.
+      next.minPrice = parsed.filters.minPrice ?? "";
+      next.maxPrice = parsed.filters.maxPrice ?? "";
+    }
+    if (priceProblem(next) || (!match && !category && !Object.keys(parsed.filters).length)) {
+      if (parsed.remaining && (!result || result.reason)) setUnavailable(true);
+      else setEmpty(true);
+    } else {
+      setProposal({
+        car: match ? { make: match.v.make, model: match.v.model, year: match.year ? String(match.year) : "", trim: "" } : null,
+        filters: next, category, remaining: category && part ? part.remaining : parsed.remaining,
+        ai: part?.source === "local-ai",
+      });
+    }
+    setPending(false);
+  };
+
+  if (empty) return <Note>{t("No clear filters found. Try the filter button or edit your search.", "لم نجد فلاتر واضحة. جرّب زر التصفية أو عدّل بحثك.")}</Note>;
+  if (!proposal) return (
+    <View style={{ marginTop: 6, gap: 6 }}>
+      {unavailable && <Note>{t("Suggestions are temporarily unavailable. You can still search or use filters.", "الاقتراحات غير متاحة مؤقتًا. يمكنك البحث أو استخدام الفلاتر.")}</Note>}
+      <View style={row}>
+        <GButton variant="ghost" icon="sparkles-outline" label={t("Suggest filters", "اقتراح فلاتر")} busy={pending} onPress={() => void suggest()} />
+      </View>
+    </View>
+  );
+  const details = [
+    labelOf(findCategory(proposal.category), isArabic),
+    proposal.car && carLabel(proposal.car),
+    proposal.remaining,
+  ].filter(Boolean).join(" · ");
+  return (
+    <View style={{ marginTop: 12, gap: 6 }}>
+      <GText style={[gType.caption, align]}>{proposal.ai ? t("Review local AI suggestion", "راجع اقتراح الذكاء الاصطناعي المحلي") : t("Review filters", "راجع الفلاتر")}</GText>
+      {details ? <GText style={[gType.title, align]}>{details}</GText> : null}
+      <ActiveFilters value={proposal.filters} onChange={(value) => setProposal({ ...proposal, filters: value })} />
+      <View style={[row, { gap: 8 }]}>
+        <GButton flex label={t("Apply", "تطبيق")} disabled={!details && !countFilters(proposal.filters)} onPress={() => onApply(proposal)} />
+        <GButton flex variant="secondary" label={t("Cancel", "إلغاء")} onPress={() => setProposal(null)} />
+      </View>
+    </View>
+  );
+}
 
 /** What a page hero may show: the real result count, the car, and the "Fits my car" switch. */
 export type BrowserState = {
@@ -34,12 +108,11 @@ export function ProductBrowser({
   footerExtra,
   topExtra,
   afterSearch,
-  category,
+  category: fixedCategory,
   group,
   shopId,
   initialQ,
   initialSort,
-  initialFit,
   tabs = false,
   entry,
   emptyText,
@@ -58,8 +131,6 @@ export function ProductBrowser({
   initialQ?: string;
   /** from a link such as "See all" on Home */
   initialSort?: PartSort;
-  /** from the Home link "Set your car": open the car sheet (or switch the fit on) */
-  initialFit?: boolean;
   tabs?: boolean;
   /** main tab key for the first-visit entrance */
   entry?: string;
@@ -68,12 +139,16 @@ export function ProductBrowser({
   const { t, row, align, isArabic } = useL();
   const { g } = useGarageTheme();
   const [q, setQ] = useState(initialQ ?? "");
+  const [suggestedCategory, setSuggestedCategory] = useState<string | null>(null);
+  if (useInputsChanged(group, initialQ, fixedCategory)) setSuggestedCategory(null);
+  const category = fixedCategory ?? suggestedCategory;
   // the account's car (shared by every screen) and, from a search like "elantra 2018", another car being browsed
   const { activeCar: myCar, garageCars, selectionRevision, busy, error: garageLoadError } = useGarage();
   const [browse, setBrowse] = useState<Car | null>(null);
-  const [fitEnabled, setFitEnabled] = useState(true);
+  const [fitEnabled, setFitEnabled] = useState(false);
+  const [refreshPicks, setRefreshPicks] = useState(0);
   const vehicles = useVehicleList().list;
-  const [sort, setSort] = useState<PartSort>("relevance");
+  const [sort, setSort] = useState<PartSort>(initialSort ?? "relevance");
   const [sortOpen, setSortOpen] = useState(false);
   const [filters, setFilters] = useState<PartFilters>(filterMemory.current);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -83,6 +158,12 @@ export function ProductBrowser({
     setSheetOpen(false);
   };
   const activeCount = countFilters(filters);
+  const clearCar = () => { setBrowse(null); setFitEnabled(false); };
+  const clearFilters = () => {
+    setSuggestedCategory(null);
+    clearCar();
+    applyFilters(EMPTY_FILTERS);
+  };
 
   const [items, setItems] = useState<CatalogProduct[]>([]);
   // products whose photo could not be shown are dropped from the list (never replaced by a drawing)
@@ -97,13 +178,8 @@ export function ProductBrowser({
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0); // ignore answers of searches that were replaced by a newer one
 
-  useEffect(() => {
-    if (initialSort) setSort(initialSort);
-  }, [initialSort]);
-  // A query coming from the Home search box.
-  useEffect(() => {
-    if (typeof initialQ === "string") setQ(initialQ);
-  }, [initialQ]);
+  if (useInputsChanged(initialSort) && initialSort) setSort(initialSort);
+  if (useInputsChanged(initialQ) && typeof initialQ === "string") setQ(initialQ);
 
   const car = browse ?? myCar;
   const carSet = !!car;
@@ -111,24 +187,16 @@ export function ProductBrowser({
   const { make = "", model = "", year = "", trim = "" } = fitOn && car ? car : {};
 
   const openCar = openMyCarPicker;
-  // a newly saved car is the one shown (any browsed car is dropped), with the fit on
+  // Changing a Garage selection must never silently narrow the catalog.
   const myKey = myCar ? `${myCar.id}|${myCar.make}|${myCar.model}|${myCar.year}|${myCar.generation?.id ?? ""}` : "";
-  useEffect(() => {
+  if (useInputsChanged(myKey, selectionRevision)) {
     setBrowse(null);
-    setFitEnabled(true);
-  }, [myKey, selectionRevision]);
-  useEffect(() => {
-    if (!initialFit) return;
-    if (carSet) setFitEnabled(true);
-    else openCar();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialFit]);
+    setFitEnabled(false);
+  }
   const onFitPress = () => {
     if (!carSet) openCar();
     else setFitEnabled(!fitEnabled);
   };
-  // "Fits my car" off; a browsed car is simply dropped
-  const clearCar = () => (browse ? setBrowse(null) : setFitEnabled(false));
 
   // car-aware search: "corolla 2016" / "كورولا 2016" offers that car as a filter (my car is not changed)
   const hit = useMemo(() => (vehicles && q.trim() ? matchVehicle(q, vehicles) : null), [q, vehicles]);
@@ -139,8 +207,19 @@ export function ProductBrowser({
     const name = v && isArabic ? `${v.makeAr} ${v.modelAr}` : `${c.make} ${c.model}`;
     return c.year ? `${name} ${c.year}` : name;
   };
+  // A deliberate search only. Pagination, refreshes, keystrokes and a single shop never count.
+  const submitDemand = () => {
+    if (!tabs || shopId || group || category || !vehicles || q.length > 100 || /[@:]|[0-9٠-٩]{5}/.test(q)) return;
+    const parsed = matchPartsRequest(q, vehicles, CITIES);
+    if (!parsed.remaining || !/\p{L}/u.test(parsed.remaining)) return;
+    const vehicle = parsed.vehicle
+      ? { make: parsed.vehicle.v.make, model: parsed.vehicle.v.model, year: parsed.vehicle.year ?? 0 }
+      : fitOn ? { make, model, year: Number(year) || 0 } : null;
+    void catalogService.recordDemand(parsed.remaining, vehicle).catch(() => undefined);
+  };
   const applyHit = () => {
     if (!hit || !hitCar) return;
+    submitDemand();
     setBrowse(hitCar);
     setFitEnabled(true);
     setQ(hit.rest);
@@ -222,22 +301,49 @@ export function ProductBrowser({
       tabs={tabs}
       entry={entry}
       refreshing={refreshing}
-      onRefresh={() => run(1, "refresh")}
+      onRefresh={() => {
+        setRefreshPicks(n => n + 1);
+        setBroken([]);
+        return run(1, "refresh");
+      }}
       hero={hero?.({ total, car: fitOn ? car : myCar, browsing: fitOn && !!browse, fitOn, setFit: (on) => (on && !myCar ? openCar() : (setBrowse(null), setFitEnabled(on))), openCar })}
     >
       {topExtra}
+      {tabs && !category && !group && !shopId && !q.trim() && !activeCount && !fitOn && sort === "relevance" ? (
+        <View style={{ marginBottom: 16 }}>
+          <GaragePicks refresh={refreshPicks} />
+        </View>
+      ) : null}
       <View style={[row, { alignItems: "center", gap: 10 }]}>
         <View style={{ flex: 1 }}>
-          <SearchBar value={q} onChangeText={setQ} placeholder={t("Search parts, OEM, brand", "ابحث عن قطعة أو رقم أو ماركة")} />
+          <SearchBar value={q} onChangeText={setQ} onSubmit={submitDemand} placeholder={t("Search parts, OEM, brand", "ابحث عن قطعة أو رقم أو ماركة")} />
         </View>
         <IconButton icon="options-outline" label={t("Filters", "التصفية")} onPress={() => setSheetOpen(true)} tone={activeCount ? "accent" : "card"} badge={activeCount || undefined} />
       </View>
+      {tabs && !category && !group && vehicles && q.trim().length >= 2 && q.length <= 100 && !/^(?=.*\d)[a-z\d./-]+$/i.test(q.trim()) ? (
+        <SmartSearch key={JSON.stringify([q, filters])} query={q} vehicles={vehicles} filters={filters} carLabel={carLabel}
+          onApply={(p) => {
+            submitDemand();
+            if (p.car) {
+              setBrowse(p.car);
+              setFitEnabled(true);
+            }
+            setSuggestedCategory(p.category);
+            applyFilters(p.filters);
+            setQ(p.remaining);
+          }} />
+      ) : null}
+      {suggestedCategory ? (
+        <View style={[row, { marginTop: 8 }]}>
+          <Chip on icon="close" label={labelOf(findCategory(suggestedCategory), isArabic)} onPress={() => setSuggestedCategory(null)} />
+        </View>
+      ) : null}
       {hitCar && !hitIsActive ? (
         <View style={[row, { marginTop: 10 }]}>
           <Chip icon="search" label={`${t("Show parts for", "عرض قطع")} ${carLabel(hitCar)}`} onPress={applyHit} />
         </View>
       ) : null}
-      <View style={[row, { marginTop: 12, alignItems: "center", gap: 8, flexWrap: "wrap" }]}>
+      {(!tabs || fitOn) && <View style={[row, { marginTop: 12, alignItems: "center", gap: 8, flexWrap: "wrap" }]}>
         {fitOn && car ? (
           <>
             <View style={{ flexShrink: 1 }}>
@@ -251,7 +357,7 @@ export function ProductBrowser({
         ) : (
           <Chip icon="car-sport-outline" label={carSet ? `${t("Show parts for", "عرض قطع")} ${carLabel(car!)}` : t("Find parts for your car", "ابحث عن قطع لسيارتك")} onPress={carSet ? onFitPress : openCar} />
         )}
-      </View>
+      </View>}
       {browse && !canAddGarageCar(garageCars) && !savedMatches.length ? <Note>{t("You've reached the 10-car Garage limit.", "وصلت إلى الحد الأقصى للكراج: 10 سيارات.")}</Note> : null}
       {saveErr ? <Note tone="danger" icon="alert-circle-outline">{saveErr}</Note> : null}
 
@@ -264,7 +370,7 @@ export function ProductBrowser({
           <GText style={[gType.caption, { fontWeight: "800", color: g.accentText }]}>{sort === "relevance" ? t("Sort", "ترتيب") : sortLabel}</GText>
         </Tap>
       </View>
-      <ActiveFilters value={filters} onChange={applyFilters} />
+      <ActiveFilters value={filters} onChange={(f) => f === EMPTY_FILTERS ? clearFilters() : applyFilters(f)} />
 
       <View style={{ marginTop: 10 }}>
         {loading && !items.length ? (
@@ -274,8 +380,8 @@ export function ProductBrowser({
         ) : !visibleItems.length ? (
           <EmptyState
             photo="empty.search"
-            text={fitOn && car && !q.trim() && !activeCount && !category && !group && !shopId ? `${t("No compatible parts found for", "لا توجد قطع متوافقة مع")} ${carName(car)}.` : fitOn || q.trim() || activeCount ? t("No parts match your current search, filters or car.", "لا توجد قطع مطابقة للبحث أو التصفية أو السيارة الحالية.") : (emptyText ?? t("No parts are available yet.", "لا توجد قطع متاحة بعد."))}
-            action={activeCount ? { label: t("Clear filters", "مسح التصفية"), onPress: () => applyFilters(EMPTY_FILTERS) } : undefined}
+            text={fitOn && car && !q.trim() && !activeCount && !category && !group && !shopId ? `${t("No compatible parts found for", "لا توجد قطع متوافقة مع")} ${carName(car)}.` : fitOn || q.trim() || activeCount || suggestedCategory ? t("No parts match your current search, filters or car.", "لا توجد قطع مطابقة للبحث أو التصفية أو السيارة الحالية.") : (emptyText ?? t("No parts are available yet.", "لا توجد قطع متاحة بعد."))}
+            action={activeCount || suggestedCategory ? { label: t("Clear filters", "مسح التصفية"), onPress: clearFilters } : undefined}
           />
         ) : (
           <>
@@ -309,7 +415,14 @@ export function ProductBrowser({
 
       {footerExtra}
 
-      <FilterSheet visible={sheetOpen} value={filters} category={category} group={group} onApply={applyFilters} onClose={() => setSheetOpen(false)} />
+      <FilterSheet visible={sheetOpen} value={filters} category={category} group={group}
+        activeName={myCar ? carLabel(myCar) : undefined} browsedName={browse ? carLabel(browse) : undefined}
+        vehicle={fitOn ? (browse ? "browsed" : "active") : "off"}
+        onApply={(next, vehicle) => {
+          if (vehicle !== "browsed") setBrowse(null);
+          setFitEnabled(vehicle !== "off");
+          applyFilters(next);
+        }} onClose={() => setSheetOpen(false)} />
       <OptionSheet visible={sortOpen} onClose={() => setSortOpen(false)} closeLabel={t("Close", "إغلاق")} title={t("Sort by", "ترتيب حسب")} value={sort} options={SORTS} onSelect={(k) => { setSort(k); setSortOpen(false); }} />
     </GaragePage>
   );

@@ -1,8 +1,9 @@
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { createLocationLifetime } from "./locationPolicy";
 import * as Location from "expo-location";
 import { useFocusEffect } from "expo-router";
 import { AppState, Platform, View } from "react-native";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isFreshLocation, LocationFix, Point, rememberLocation } from "../../core/constants/geo";
 import { GButton, GText, Note, Sheet } from "../../components/garage";
 import { gType, useGarageTheme } from "../../theme/garage";
@@ -200,19 +201,14 @@ export function useCurrentLocation(
     </Sheet>
   );
 
-  const problemState: ProblemState = {
-    message,
-    issue,
-    canOpenSettings: issue === "permission-denied" || issue === "services-disabled",
-    openSettings,
-  };
+  const canOpenSettings = issue === "permission-denied" || issue === "services-disabled";
   return {
     status,
     message,
     issue,
     fix,
     blocked,
-    canOpenSettings: problemState.canOpenSettings && Platform.OS !== "web",
+    canOpenSettings: canOpenSettings && Platform.OS !== "web",
     locating: status === "locating",
     locate,
     openSettings,
@@ -248,9 +244,9 @@ export function useForegroundLocationWatch({
   const [clock, setClock] = useState(Date.now);
   const message = shown ? t(shown[0], shown[1]) : null;
 
-  useEffect(() => {
-    setFix(initialFix ?? null);
-  }, [initialFix, restartKey]);
+  if (useInputsChanged(initialFix, restartKey)) setFix(initialFix);
+  // Changing jobs must start a new subscription even when the callback is shared.
+  const watch = useMemo(() => ({ restartKey, onFix }), [restartKey, onFix]);
 
   useFocusEffect(
     useCallback(() => {
@@ -310,7 +306,7 @@ export function useForegroundLocationWatch({
               setFix(nextFix);
               setClock(Date.now());
               rememberLocation(ownerId, { point: nextFix.point, accuracy: nextFix.accuracy, timestamp: nextFix.timestamp });
-              onFix?.(nextFix);
+              watch.onFix?.(nextFix);
               setIssue(null);
               setShown(null);
             },
@@ -344,7 +340,7 @@ export function useForegroundLocationWatch({
         appState.remove();
         removeSubscription();
       };
-    }, [enabled, ownerId, purpose, requestIfUndetermined, onFix, restartKey])
+    }, [enabled, ownerId, purpose, requestIfUndetermined, watch])
   );
 
   const openSettings = useCallback(async () => {

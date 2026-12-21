@@ -62,7 +62,7 @@ export function CompanyLine({ company }: { company: { id: string; name: string; 
  * Customer-facing driver card with a photo, short name, rating, completed tows, and truck details.
  * The optional extra line shows travel information supplied by the caller.
  */
-export function DriverCard({ d, extra, onPress, selected }: { d: DriverCardData; extra?: string | null; onPress?: () => void; selected?: boolean }) {
+export function DriverCard({ d, extra, onPress, selected, action }: { d: DriverCardData; extra?: string | null; onPress?: () => void; selected?: boolean; action?: React.ReactNode }) {
   const { t } = useL();
   const { type } = useTruckLabels();
   const { g, row, align } = useGarageTheme();
@@ -99,7 +99,10 @@ export function DriverCard({ d, extra, onPress, selected }: { d: DriverCardData;
       ) : null}
       </Pressable>
       <View style={{ height: 1, backgroundColor: g.line, marginVertical: 6 }} />
-      <CompanyLine company={d.company} />
+      <View style={[row, { alignItems: "center", gap: 6 }]}>
+        <View style={{ flex: 1 }}><CompanyLine company={d.company} /></View>
+        {action}
+      </View>
     </Card>
   );
 }

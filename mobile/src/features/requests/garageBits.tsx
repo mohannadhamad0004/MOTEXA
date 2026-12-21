@@ -1,7 +1,7 @@
 // Request pieces in the garage style: chat thread (customer), timeline mapping and status tones (everyone).
 import { useState } from "react";
 import { TextInput, View } from "react-native";
-import { Bubble, DateSeparator, GButton, GText, Note, SystemPill, TimelineStep, Tone } from "../../components/garage";
+import { Bubble, DateSeparator, GButton, Note, SystemPill, TimelineStep, Tone } from "../../components/garage";
 import { useL } from "../../core/hooks/useL";
 import { gShape, useGarageTheme } from "../../theme/garage";
 import { fmtDateTime, type TimelineItem } from "./requestBits";

@@ -5,7 +5,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Chip as GChip, GButton, GIcon, GIconName, GText, Note, OptionSheet, Rail, SearchBar, StatusChip, Tone } from "../../components/garage";
+import { Chip as GChip, GButton, GIcon, GIconName, GText, Note, OptionSheet, Rail, SearchBar, StatusChip } from "../../components/garage";
 import { useDelayed, useReduced } from "../../motion";
 import { CITIES, cityCentre, cityLabel } from "../../core/constants/cities";
 import { findCategory, labelOf } from "../../core/constants/categories";
@@ -208,7 +208,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
   // Radar: sonar rings on the map ONLY while a location lookup / search is really running.
   const [searching, setSearching] = useState(false);
   const [loadCount, setLoadCount] = useState(0);
-  const pendingNear = useRef<number | null>(null);
+  const [pendingNear, setPendingNear] = useState<number | null>(null);
   const [highlight, setHighlight] = useState<{ id: string; key: string } | null>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [citySheet, setCitySheet] = useState(false);
@@ -310,20 +310,15 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
     setSelectedId(p.id);
     setStep("select");
     setSnap("collapsed");
-    setFocus({ lat: p.lat, lng: p.lng, key: `${p.id}-${Date.now()}` });
+    setFocus(prev => ({ lat: p.lat, lng: p.lng, key: prev?.key === p.id ? p.id + "-again" : p.id }));
   };
   // "Show on map" from a profile page: select that provider once the data is in
-  const focused = useRef(false);
-  useEffect(() => {
-    if (focusParam && !focused.current) {
-      const p = providers.find((x) => x.id === focusParam);
-      if (p) {
-        focused.current = true;
-        select(p);
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [providers, focusParam]);
+  const [focused, setFocused] = useState(false);
+  const fromProfile = !focused && focusParam ? providers.find(x => x.id === focusParam) : null;
+  if (fromProfile) {
+    setFocused(true);
+    select(fromProfile);
+  }
 
   const pickNearest = (list: Provider[]) => {
     const withKm = list.filter((p) => p.distanceKm !== null);
@@ -342,28 +337,26 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
     setSearching(true);
     const p = await loc.locate();
     if (p) {
-      pendingNear.current = loadCount;
+      setPendingNear(loadCount);
       setSeedFix({ point: p, timestamp: Date.now(), source: "gps" });
       setTracking(true);
       setFocus({ lat: p.lat, lng: p.lng, key: `me-${Date.now()}` });
     } else setSearching(false);
   };
   // Near me: when the nearby results are in, the nearest valid pin is highlighted (no line, nothing selected)
-  useEffect(() => {
-    if (pendingNear.current === null || loading || loadCount <= pendingNear.current) return;
-    pendingNear.current = null;
+  if (pendingNear !== null && !loading && loadCount > pendingNear) {
+    setPendingNear(null);
     const best = pickNearest(providers);
-    if (best) setHighlight({ id: best.id, key: `hl-${Date.now()}` });
+    if (best) setHighlight({ id: best.id, key: "near-" + loadCount });
     setSearching(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadCount, loading, providers]);
+  }
   // never leave the radar running if something stalls
   useEffect(() => {
     if (!searching) return;
     const h = setTimeout(() => {
       setSearching(false);
       setWantNearest(false);
-      pendingNear.current = null;
+      setPendingNear(null);
     }, 15000);
     return () => clearTimeout(h);
   }, [searching]);
@@ -379,16 +372,13 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
     });
     else setWantNearest(true);
   };
-  useEffect(() => {
-    if (!wantNearest || loading || !me) return;
-    const best = pickNearest(providers);
-    if (!best) return;
+  const nearestMatch = wantNearest && !loading && me ? pickNearest(providers) : null;
+  if (nearestMatch) {
     setWantNearest(false);
     setSearching(false);
-    select(best);
-    setHighlight({ id: best.id, key: `hl-${Date.now()}` });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wantNearest, loading, me, providers]);
+    select(nearestMatch);
+    setHighlight(prev => ({ id: nearestMatch.id, key: prev?.key === "nearest" ? "nearest-again" : "nearest" }));
+  }
 
   const startForm = () => {
     if (!selected || selected.kind === "shop" || !canSelectProvider(selected)) return;
@@ -490,9 +480,7 @@ export function ServiceMapScreen({ mode }: { mode: Mode }) {
     setSnap("collapsed");
   };
 
-  useEffect(() => {
-    if (dirId && (!selected?.routeDestination || serviceRouteIdentity(selected) !== dirId)) setDirId(null);
-  }, [dirId, selected]);
+  if (dirId && (!selected?.routeDestination || serviceRouteIdentity(selected) !== dirId)) setDirId(null);
 
   // ---- map props ----
   const pinOf = (p: Provider, dim: boolean): ServicePin => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, kind: p.kind, dim, unavailableLabel: dim ? t("Unavailable right now", "غير متاحة حاليًا") : undefined, color: PLACE_COLOR[p.kind] });

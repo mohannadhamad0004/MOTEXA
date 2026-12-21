@@ -1,3 +1,4 @@
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { StyleProp, View, ViewStyle } from "react-native";
@@ -37,10 +38,9 @@ export function Photo({ k, style, radius = gShape.card, icon }: { k: PhotoKey; s
 export function PrivatePhoto({ uri, fallback, style, radius = gShape.card }: { uri: string | null | undefined; fallback: PhotoKey; style?: StyleProp<ViewStyle>; radius?: number }) {
   const [src, setSrc] = useState<{ uri: string; headers: Record<string, string> } | null>(null);
   const [failed, setFailed] = useState(false);
+  if (useInputsChanged(uri)) { setSrc(null); setFailed(false); }
   useEffect(() => {
     let alive = true;
-    setSrc(null);
-    setFailed(false);
     if (uri) privateImageSource(uri).then((s) => alive && setSrc(s), () => alive && setFailed(true));
     return () => {
       alive = false;

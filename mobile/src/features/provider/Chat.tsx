@@ -1,5 +1,6 @@
 // Application chat (provider <-> department admins), full screen: bubbles, date separators, system pills, attachment previews,
 // an unread divider, an input bar pinned at the bottom and auto-scroll to the newest message. Polls every 15 s while open.
+import { useClock } from "../../core/hooks/useClock";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
@@ -231,8 +232,9 @@ export function ChatScreen({
     }
   }
 
-  const today = dayKey(new Date().toISOString());
-  const yesterday = dayKey(new Date(Date.now() - 86400000).toISOString());
+  const now = useClock();
+  const today = dayKey(new Date(now).toISOString());
+  const yesterday = dayKey(new Date(now - 86400000).toISOString());
   const dayLabel = (iso: string) => (dayKey(iso) === today ? d.t("Today", "اليوم") : dayKey(iso) === yesterday ? d.t("Yesterday", "أمس") : iso.slice(0, 10));
   const canSend = !busy && (!!text.trim() || !!file);
 

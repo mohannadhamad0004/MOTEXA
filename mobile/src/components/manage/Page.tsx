@@ -1,6 +1,8 @@
 // ONE page frame for every provider / admin screen (docs/guide/10-ui-system.md). Top: ← back + the trail ("Parts admin › 3D models ›
 // W202 import"); then the title block (title, one short line, ⋮); then the page; an optional sticky footer with the page's ONE primary
 // action. Dashboards pass a `hero` instead of the top bar. Also the small Detail / Dashboard pieces: facts rows, blocks, KPI tiles.
+import BrandHeader from "../BrandHeader";
+import { useClock } from "../../core/hooks/useClock";
 import { router, usePathname, type Href } from "expo-router";
 import { createContext, useContext, useState, type ReactNode, type RefObject } from "react";
 import { Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, View, useWindowDimensions } from "react-native";
@@ -52,15 +54,10 @@ function TopBar({ back, title, extra }: { back: boolean; title: string; extra?: 
   const { crumbs } = useTrail(title, extra);
   const parent = crumbs[crumbs.length - 1]!.href;
   return (
-    <View style={[row, { paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 4, alignItems: "center", gap: 6 }]}>
+    <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: 4 }}>
+      <BrandHeader inset={0} onBack={back ? () => goBack(parent) : undefined} />
       {back ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={t("Back", "رجوع")} onPress={() => goBack(parent)} hitSlop={4}
-          style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: g.line, backgroundColor: pressed ? g.tint : g.card })}>
-          <GIcon name={isArabic ? "chevron-forward" : "chevron-back"} size={22} />
-        </Pressable>
-      ) : null}
-      {back ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={[row, { alignItems: "center", flexGrow: 1 }]}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={[row, { alignItems: "center", flexGrow: 1 }]}>
           {crumbs.map((c, i) => (
             <View key={`${c.href}-${i}`} style={[row, { alignItems: "center" }]}>
               <Pressable accessibilityRole="link" accessibilityLabel={`${t("Go to", "الانتقال إلى")} ${t(c.en, c.ar)}`} onPress={() => router.dismissTo(c.href as Href)}
@@ -105,7 +102,7 @@ export function Page({ title, line, actions, back = true, children, footer, onRe
   const { height } = useWindowDimensions();
   const top = hero ? hero : <TopBar back={back} title={title} extra={trail} />;
   const areaRow = !back && area.top ? area.top : null;
-  const pad = footer ? 200 : tabBar ? 130 : 40;
+  const pad = footer ? 200 : tabBar ? 112 + insets.bottom : 40;
   return (
     <View style={{ flex: 1 }}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: g.page }]} />
@@ -273,6 +270,7 @@ export function LogOut() {
 
 /** Private documents (owner + MOTEXA only): label, file name and expiry; tap opens it (image full screen, PDF in the system viewer). */
 export function DocRows({ docs }: { docs: { label: string; fileName: string; expiresAt?: string | null; uri?: string | null; mimeType?: string }[] }) {
+  const now = useClock();
   const { t } = useL();
   const { g, row, align } = useGarageTheme();
   const viewer = useDocViewer();
@@ -280,7 +278,7 @@ export function DocRows({ docs }: { docs: { label: string; fileName: string; exp
     <View>
       {viewer.element}
       {docs.map((d, i) => {
-        const expired = !!d.expiresAt && new Date(d.expiresAt).getTime() < Date.now();
+        const expired = !!d.expiresAt && new Date(d.expiresAt).getTime() < now;
         return (
           <Pressable key={`${d.label}-${i}`} disabled={!d.uri} accessibilityRole="button" accessibilityLabel={d.label}
             onPress={() => d.uri && viewer.open({ uri: d.uri, label: d.label, mimeType: d.mimeType ?? (/\.pdf$/i.test(d.fileName) ? "application/pdf" : "image/jpeg") })}

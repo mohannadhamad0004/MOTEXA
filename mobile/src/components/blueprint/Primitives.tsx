@@ -1,3 +1,4 @@
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { IBMPlexMono_400Regular, IBMPlexMono_600SemiBold } from "@expo-google-fonts/ibm-plex-mono";
 import { useFonts } from "expo-font";
 import { ReactNode, useContext, useEffect, useRef, useState } from "react";
@@ -230,11 +231,11 @@ export function Chip({
   const p = useSharedValue(on ? 1 : 0);
   const [ink, setInk] = useState(on);
   const [mounted, setMounted] = useState(false);
+  if (useInputsChanged(on) && !mounted) setMounted(true);
   useEffect(() => {
     p.value = withTiming(on ? 1 : 0, { duration: reduced ? M.reduced : M.chip, easing: ease });
     // the label colour flips half-way through the fill
     const id = setTimeout(() => setInk(on), reduced ? 0 : M.chip / 2);
-    setMounted(true);
     return () => clearTimeout(id);
   }, [on, reduced, p]);
   const { field, btn, line } = c; // strings only: the worklet must not capture the whole theme

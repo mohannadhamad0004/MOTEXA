@@ -1,3 +1,4 @@
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { ACCESSORY_FIT_UNAVAILABLE } from "../../features/car3d/availabilityText";
 // "My car in 3D": the customer's car as a real 3D model (features/car3d/models.ts) in their paint. Drag to turn, pinch to zoom,
 // double-tap to reset. Under it: "Change car or colour" and the model's credit (CC BY requires it). Accessories come only from real
@@ -42,7 +43,7 @@ export default function MyCar3D() {
   useEffect(()=>{const timer=setInterval(()=>{setPoll(v=>v+1);void refreshGarage();},6000);return()=>clearInterval(timer);},[]);
   const genId = car?.generation?.id ?? null;
   const [loadedFor,setLoadedFor]=useState("");
-  useEffect(()=>{setOff({});setFitErrors({});setPaint(false);},[product,genId]);
+  if (useInputsChanged(product, genId)) { setOff({}); setFitErrors({}); setPaint(false); }
   const parts: CustomerPart[] = useMemo(() => acc&&loadedFor===`${product}|${genId}` ? acc.parts ?? [{ part: "MAIN", type: acc.type, fitsIds: acc.fits.map(f => f.id), model: acc.model, autoFit: acc.autoFit ?? null }] : [], [acc,loadedFor,product,genId]);
   useEffect(() => {
     let live = true;

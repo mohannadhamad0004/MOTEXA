@@ -1,3 +1,4 @@
+import { queueCheck, verificationFor, wakeVerificationWorker } from "../services/provider-verification/queue.js";
 import { limits } from "../middleware/rate-limit.js";
 // Department admins review provider applications. Three mounts of the same router:
 //   /api/admin/providers/tow     requireTowAdmin        (SUPER_ADMIN or ADMIN + MANAGE_TOWING)
@@ -62,6 +63,7 @@ export function createProviderReviewRouter(kind: Kind) {
       rejectionReason: r.rejectionReason,
       submittedAt: r.submittedAt ? r.submittedAt.toISOString() : null,
       submissionVersion: r.submissionVersion,
+      verification: await verificationFor(app, true),
       flaggedFields: r.flaggedFields,
       owner: { fullName: r.user.fullName, email: r.user.email },
       info: shapeInfo(app),
@@ -123,6 +125,17 @@ export function createProviderReviewRouter(kind: Kind) {
       return res.json({ success: true, application: await detail(await load(String(req.params.id))) });
     } catch (e) {
       return sendError(res, e, "Provider detail error");
+    }
+  });
+
+  router.post("/applications/:id/verify", async (req, res) => {
+    try {
+      const app = await load(String(req.params.id));
+      await prisma.$transaction(tx => queueCheck(tx, app, actor(res).id));
+      wakeVerificationWorker();
+      return res.status(202).json({ success: true });
+    } catch (e) {
+      return sendError(res, e, "Provider verification error");
     }
   });
 

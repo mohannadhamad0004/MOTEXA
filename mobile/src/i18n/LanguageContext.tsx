@@ -7,12 +7,12 @@ import {
 } from "react";
 import * as SessionStore from "../components/SessionStore";
 
-const LANGUAGE_KEY = "motexa_language";
-
 import {
   Language,
   translations,
 } from "./translations";
+
+const LANGUAGE_KEY = "motexa_language";
 
 type LanguageContextType = {
   language: Language;

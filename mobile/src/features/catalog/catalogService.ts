@@ -3,7 +3,8 @@ import type { ProviderMedia } from "../provider/portal/types";
 // The server only returns what a customer may see (approved shops/companies, visible products, no plates,
 // documents or contact data) and stock as a state, never an exact number.
 
-import { api } from "../shared/api";
+import { api, getAccessToken, postSessionEvent } from "../shared/api";
+import { submitDemandEvent } from "./demandRetry";
 import { publicImageUrl } from "../../core/constants/files";
 import type { Fitment } from "../parts/partsService";
 import type { Operational, TruckType } from "../tow/towService";
@@ -161,7 +162,16 @@ const qs = (params: Record<string, string | number | undefined>) => {
   return parts.length ? `?${parts.join("&")}` : "";
 };
 
+type GaragePicksResponse = {
+  source: "local-ai" | "catalog";
+  picks: { product: CatalogProduct; carIds: string[]; checkVariant: boolean }[];
+};
+
 export const catalogService = {
+  async garagePicks(shopId?: string): Promise<GaragePicksResponse> {
+    const r = await api<GaragePicksResponse>("GET", "/catalog/garage/recommendations" + qs({ shopId }));
+    return { source: r.source, picks: r.picks.map(p => ({ ...p, product: withImage(p.product) })) };
+  },
   async getGarage(): Promise<GarageCar[]> {
     return (await api<{ success: boolean; cars: GarageCar[] }>("GET", "/catalog/garage")).cars;
   },
@@ -176,6 +186,13 @@ export const catalogService = {
   },
   async activateGarageCar(id: string): Promise<GarageCarScalar> {
     return (await api<{ car: GarageCarScalar }>("POST", `/catalog/garage/${encodeURIComponent(id)}/activate`)).car;
+  },
+  recordDemand(q: string, vehicle: { make: string; model: string; year: number } | null) {
+    return submitDemandEvent(getAccessToken, token => postSessionEvent("/catalog/parts/demand", token, { q, vehicle }));
+  },
+  async suggestPart(q: string) {
+    type Suggestion = { category: string; remaining: string; source: "dictionary" | "local-ai" };
+    return api<{ suggestion: Suggestion | null; reason?: "busy" | "unavailable" }>("POST", "/catalog/parts/suggest", { q });
   },
   async searchParts(query: PartsQuery): Promise<PartsPage> {
     const r = await api<PartsPage>("GET", `/catalog/parts${qs({ ...query })}`);
@@ -227,9 +244,10 @@ export const catalogService = {
     const r = await api<{ shop: CatalogShop; products: CatalogProduct[] }>("GET", `/catalog/shops/${id}`);
     return { shop: r.shop, products: r.products.map(withImage) };
   },
-  async listTowCompanies(f: TowFilters = {}) {
-    const r = await api<{ companies: TowCompanyRow[] }>("GET", `/catalog/tow/companies${qs({ ...f, availableOnly: f.availableOnly ? "1" : undefined })}`);
-    return r.companies;
+  listTowCompanies(f: TowFilters = {}) {
+    const query = qs({ ...f, availableOnly: f.availableOnly ? "1" : undefined });
+    // Keep the response projection in a separate callback in Android's optimized bundle.
+    return api<{ companies: TowCompanyRow[] }>("GET", `/catalog/tow/companies${query}`).then(({ companies }) => companies);
   },
   async getTowCompany(id: string, from?: { lat: number; lng: number } | null) {
     const r = await api<{ company: TowCompanyDetail; trucks: TowTruck[] }>("GET", `/catalog/tow/companies/${id}${qs({ lat: from?.lat, lng: from?.lng })}`);

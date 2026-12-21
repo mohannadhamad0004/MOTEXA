@@ -1,8 +1,9 @@
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { ACCESSORY_FIT_UNAVAILABLE } from "../car3d/availabilityText";
 // Feature 2 on the customer's product page: "View on my car" (published part + a 3D model of the customer's fitting generation),
 // "This part doesn't fit your <car>", and the always-visible "Installed look" gallery (drag-to-spin when the shop gave a 360° set).
 import { router } from "expo-router";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Image, PanResponder, ScrollView, View } from "react-native";
 import { Badge, GButton, GText, Note, Section } from "../../components/garage";
 import { useL } from "../../core/hooks/useL";
@@ -20,8 +21,9 @@ function usePhotos(ids: string[]) {
   const [uris, setUris] = useState<(string | null)[]>(() => ids.map(() => null));
   const [failed, setFailed] = useState(false), [tick, setTick] = useState(0);
   const key = ids.join(",");
+  if (useInputsChanged(key, tick)) { setUris(ids.map(() => null)); setFailed(false); }
   useEffect(() => {
-    let live = true; setUris(ids.map(() => null)); setFailed(false);
+    let live = true;
     ids.forEach((id, i) => void customerAccessoryApi.photo(id).then(b => live && setUris(u => u.map((x, j) => j === i ? `data:image/jpeg;base64,${b}` : x)), () => { if (live) { setFailed(true); setUris(u => u.map((x, j) => j === i ? "" : x)); } })); // "" = this photo failed (null = still loading)
     return () => { live = false; };
   }, [key, tick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -30,20 +32,29 @@ function usePhotos(ids: string[]) {
 /** Drag sideways to walk around the car: the photos are in order around it, one full drag across the width = one turn. */
 function Spin({ uris, label }: { uris: (string | null)[]; label: string }) {
   const { g } = useGarageTheme(); const { t, isArabic } = useL();
-  const [i, setI] = useState(0), start = useRef(0), width = useRef(320), at = useRef(0);
+  const [i, setI] = useState(0);
   const count = uris.length;
-  useLayoutEffect(() => { at.current = i; }, [i]);
-  const pan = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: (_e, s) => Math.abs(s.dx) > 4,
-    onPanResponderGrant: () => { start.current = at.current; },
-    onPanResponderMove: (_e, s) => {
-      if (!count) return;
-      const step = Math.round((s.dx * (isArabic ? -1 : 1)) / (width.current / count));
-      setI(((start.current - step) % count + count) % count);
-    },
-  }), [count, isArabic]);
+  const [drag] = useState(() => {
+    let start = 0, width = 320, index = 0, length = 0, rtl = false;
+    const pan = PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, s) => Math.abs(s.dx) > 4,
+      onPanResponderGrant: () => { start = index; },
+      onPanResponderMove: (_, s) => {
+        if (!length || !width) return;
+        const step = Math.round(s.dx * (rtl ? -1 : 1) / (width / length));
+        setI(((start - step) % length + length) % length);
+      },
+    });
+    return {
+      pan,
+      resize: (next: number) => { width = next; },
+      sync: (at: number, size: number, arabic: boolean) => { index = at; length = size; rtl = arabic; },
+    };
+  });
+  useLayoutEffect(() => { drag.sync(i, count, isArabic); }, [drag, i, count, isArabic]);
   const uri = uris[i];
-  return <View onLayout={e => { width.current = e.nativeEvent.layout.width; }} {...pan.panHandlers}
+  return <View onLayout={e => { drag.resize(e.nativeEvent.layout.width); }} {...drag.pan.panHandlers}
     accessible accessibilityRole="adjustable" accessibilityLabel={`${label}, ${t("photo", "صورة")} ${i + 1} / ${uris.length}`}
     accessibilityActions={[{ name: "increment" }, { name: "decrement" }]} onAccessibilityAction={e => setI(v => (v + (e.nativeEvent.actionName === "increment" ? 1 : -1) + uris.length) % uris.length)}
     style={{ height: 240, borderRadius: 16, overflow: "hidden", backgroundColor: g.cardSoft, alignItems: "center", justifyContent: "center" }}>

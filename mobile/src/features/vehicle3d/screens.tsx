@@ -1,16 +1,15 @@
 // REMOVED FROM UX (Dec 2026) – delete after the defense
 import { type Href, router, useLocalSearchParams } from "expo-router";
 import { photoErrorText, pickPhoto } from "../../core/hooks/pickPhoto";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Image, Pressable, TextInput, View } from "react-native";
-import { Card, Chip, GarageHero, GaragePage, GButton, GText, Note } from "../../components/garage";
+import { useEffect, useState } from "react";
+import { TextInput, View } from "react-native";
+import { Card, GarageHero, GaragePage, GButton, GText, Note } from "../../components/garage";
 import { useL } from "../../core/hooks/useL";
 import { useLoad } from "../../core/hooks/useLoad";
 import { useGarage, refreshGarage } from "../catalog/myCar";
-import { Car3DView } from "../car3d/Car3DView";
 import { refreshRuntimeModels } from "../car3d/runtimeModels";
 import { gType, useGarageTheme } from "../../theme/garage";
-import { privateAssetBase64, submissionApi, submissionModel, views, type Submission, type ViewName } from "./api";
+import { submissionApi, views, type Submission, type ViewName } from "./api";
 import { Check, ModelPreview, Photo, stageLabels, statusLabels, validationArabic } from "./submission";
 
 function SubmissionBody({ s, admin, reload }: { s: Submission; admin: boolean; reload: () => Promise<unknown> }) {

@@ -1,3 +1,4 @@
+import { TowProblemTip } from "../tow/TowInsights";
 import { hapticError, hapticSuccess } from "../../motion";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
@@ -295,7 +296,8 @@ export function TowRequestFields({ form, pinMap, numbered = true }: { form: TowF
           <View style={{ height: 12 }} />
           <Card>
             <Input label={t("Contact phone", "هاتف التواصل")} value={form.phone} onChangeText={form.setPhone} keyboardType="phone-pad" maxLength={20} />
-            <Input label={t("Notes (optional)", "ملاحظات (اختياري)")} value={form.notes} onChangeText={form.setNotes} multiline maxLength={500} />
+            <Input label={t("Notes (optional)", "ملاحظات (اختياري)")} placeholder={t("Describe the issue for an AI suggestion", "صِف المشكلة للحصول على اقتراح ذكي")} value={form.notes} onChangeText={form.setNotes} multiline maxLength={500} />
+            <TowProblemTip chosen={form.problem} notes={form.notes} apply={form.setProblem} />
           </Card>
         </>
       )}

@@ -4,6 +4,7 @@
 // The product image is stored by the server (ProviderFile) and only uploaded when the user picked a new one.
 // NOT persisted yet (later step): vehicle fitment (returned empty, form rows are not sent).
 
+import type { ListingDraft } from "./listingDraft";
 import type { PartCondition, PartType } from "../catalog/partAttrs";
 import { api } from "../shared/api";
 import { fileNameOf, isServerFile, localFileToBase64, publicImageUrl } from "../../core/constants/files";
@@ -180,7 +181,22 @@ async function toBody(i: ProductInput) {
 }
 
 // ---- Provider (PARTS_PROVIDER). The actor argument is kept for the screens; the server uses the token. ----
+export type ShopInsights = {
+  inventory: { total: number; estimated: number; items: {
+    id: string; name: string; available: number; sold: number; daysLeft: number | null; reorder: number | null;
+  }[] };
+  priority: { source: "local-ai" | "sales"; id: string | null } | null;
+  minCustomers: number;
+  opportunities: { category: string; make: string; model: string; year: number; searches: number; missed: number; inStockNow: boolean }[];
+};
+
 export const partsShopService = {
+  insights(prioritize = false) {
+    return api<ShopInsights>("GET", "/parts/me/insights" + (prioritize ? "?prioritize=1" : ""));
+  },
+  draftListing(text: string) {
+    return api<ListingDraft>("POST", "/parts/me/listing-draft", { text });
+  },
   async getMyInventory(_actor: Actor, options?: {page:number;q:string;stock?:string}) {
     const [s, p] = await Promise.all([
       api<{ shop: ApiShop }>("GET", "/parts/me/shop"),

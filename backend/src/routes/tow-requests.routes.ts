@@ -1,3 +1,4 @@
+import towInsights from "./tow-ai.routes.js";
 import { limits } from "../middleware/rate-limit.js";
 import { lockProvider, openForBusiness, SUSPENDED_PROVIDER } from "../services/provider-suspension.js";
 import { errorBody } from "../services/error-codes.js";
@@ -35,6 +36,7 @@ import { haversineKm } from "../geo.js";
 // Privacy: the company sees the customer's NAME and what they typed (phone, addresses); never the email.
 // The customer never sees plates, the company's phone, or documents.
 const router = Router();
+router.use("/tow/insights", towInsights);
 
 const ACTIVE = ["REQUESTED", "ACCEPTED", "EN_ROUTE", "IN_PROGRESS"] as const;
 const CHOICES = ["NEAREST", "COMPANY", "DRIVER"] as const;

@@ -24,35 +24,22 @@ export function useRoute(requestId: string | null, from: LatLng | null, to: LatL
   const routeFrom = nextAnchor?.from ?? from;
   const routeTo = nextAnchor?.to ?? to;
   const key = requestId && routeFrom && routeTo ? routeCacheKey(requestId, routeFrom, routeTo) : null;
-  const [route, setRoute] = useState<RouteResult | null>(key ? cachedRoute(key) : null);
-  const [loading, setLoading] = useState(!!key && !(key && cachedRoute(key)));
+  // Keep endpoints stable for small GPS changes. Re-opening retries uncached straight-line fallbacks.
+  const [request, setRequest] = useState({ key, from: routeFrom, to: routeTo });
+  const [route, setRoute] = useState<RouteResult | null>(() => key ? cachedRoute(key) : null);
+  if (key !== request.key) {
+    setRequest({ key, from: routeFrom, to: routeTo });
+    setRoute(key ? cachedRoute(key) : null);
+  }
   useEffect(() => {
-    if (!key || !routeFrom || !routeTo) {
-      setRoute(null);
-      setLoading(false);
-      return;
-    }
-    const hit = cachedRoute(key);
-    if (hit) {
-      setRoute(hit);
-      setLoading(false);
-      return;
-    }
+    if (!request.key || !request.from || !request.to || route) return;
     let live = true;
-    setRoute(null);
-    setLoading(true);
-    getRoute(key, routeFrom, routeTo).then((r) => {
-      if (live) {
-        setRoute(r);
-        setLoading(false);
-      }
+    getRoute(request.key, request.from, request.to).then(value => {
+      if (live) setRoute(value);
     });
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  return { route, loading };
+    return () => { live = false; };
+  }, [request, route]);
+  return { route, loading: !!key && !route };
 }
 
 /** "≈ 12.3 km by road" + "Estimated drive time (no traffic) ≈ 18 min", or "Straight line ≈ 10 km". Honest labels only. */

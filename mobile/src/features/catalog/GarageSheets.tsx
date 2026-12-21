@@ -1,3 +1,4 @@
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -27,7 +28,8 @@ export function GarageSelectionSheet() {
   const { g, row } = useGarageTheme();
   const [err, setErr] = useState<string | null>(null);
   const open = picker?.mode === "select";
-  useEffect(() => { if (open) { setErr(null); void refreshGarage(); } }, [open]);
+  if (useInputsChanged(open) && open) setErr(null);
+  useEffect(() => { if (open) void refreshGarage(); }, [open]);
   const select = async (id: string) => {
     setErr(null);
     try { await activateCar(id); closeMyCarPicker(); }

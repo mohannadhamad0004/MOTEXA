@@ -14,7 +14,7 @@ import { GText as Text } from "../../components/garage";
 import { Page } from "../../components/manage/Page";
 import { AppStatusChip, FormButton, FormPanel, IconField, cardStyle, useFormTheme } from "./formTheme";
 import { CATALOG_GROUPS } from "../../core/constants/categories";
-import { CITIES, MAX_SERVICE_CITIES, cityCentre, cityLabel } from "../../core/constants/cities";
+import { CITIES, MAX_SERVICE_CITIES, cityLabel } from "../../core/constants/cities";
 import { localFileToBase64, fileNameOf } from "../../core/constants/files";
 import { pickImage } from "../../core/hooks/nav";
 import { LocationRow } from "../department/LocationRow";
@@ -22,7 +22,7 @@ import { takePickedLocation } from "./LocationPicker";
 import { TRUCK_TYPES, towFleetService } from "../tow/towService";
 import type { TruckType } from "../tow/towService";
 import { Application, Doc, Info, TruckRow, onboarding } from "./api";
-import { actionLabel, appStatusLabel, bi, docLabel, docStatusLabel, fmtDay, fmtTime, keyLabel, truckTypeLabel } from "./labels";
+import { actionLabel, docLabel, fmtDay, fmtTime, keyLabel, truckTypeLabel } from "./labels";
 import { VerticalStepper, useDocViewer } from "./ui";
 import { useSessionUser } from "../shared/session";
 import { ProviderAccountNote, applicationStatus } from "../work/ProviderAccountNote";
@@ -458,6 +458,10 @@ function ReviewStep({ app, onEdit, onSubmitted }: { app: Application; onEdit: (s
       ) : (
         <ProviderNote>{m.t("Everything is in place. MOTEXA will review your application.", "كل شيء جاهز. ستراجع MOTEXA طلبك.")}</ProviderNote>
       )}
+      <ProviderNote>{m.t(
+        "MOTEXA Verify reads document images locally on our server to flag possible issues. A department admin makes the decision.",
+        "يقرأ MOTEXA Verify صور المستندات محليًا على خادمنا لرصد المشاكل المحتملة. يتخذ مسؤول القسم القرار النهائي."
+      )}</ProviderNote>
       <ProviderButton label={app.status === "NEEDS_CHANGES" ? m.t("Resubmit for review", "أعد الإرسال للمراجعة") : m.t("Submit for review", "أرسل للمراجعة")} onPress={submit} busy={busy} disabled={busy || missing.length > 0} />
     </View>
   );
@@ -527,6 +531,11 @@ function StatusView({ app, onFix }: { app: Application; onFix: () => void }) {
           <Text style={{ fontSize: 15, lineHeight: 22, fontWeight: "700", color: d.ink, textAlign: "center" }}>{app.info.name}</Text>
           <Text style={{ fontSize: 14, lineHeight: 23, color: d.muted, textAlign: "center" }}>{next}</Text>
         </View>
+        {app.status === "PENDING" && app.verification ? (
+          <ProviderNote>{["QUEUED", "RUNNING"].includes(app.verification.outcome)
+            ? m.t("MOTEXA Verify is checking your documents. You can leave this page.", "يفحص MOTEXA Verify مستنداتك. يمكنك مغادرة هذه الصفحة.")
+            : m.t("MOTEXA Verify has finished its check. Your application is with the department admin.", "أتمّ MOTEXA Verify الفحص الأولي. طلبك لدى مسؤول القسم.")}</ProviderNote>
+        ) : null}
         {app.status === "REJECTED" ? (
           <View style={{ gap: 6, marginTop: 4 }}>
             <Text style={{ fontSize: 13, fontWeight: "700", color: d.ink, textAlign: d.align }}>{m.t("Reason from MOTEXA", "السبب من MOTEXA")}</Text>

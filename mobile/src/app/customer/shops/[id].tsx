@@ -1,4 +1,6 @@
+import { useInputsChanged } from "../../../core/hooks/useInputsChanged";
 import { ShopPublicProfile } from "../../../features/catalog/ShopPublicProfile";
+import { FavoriteButton } from "../../../features/favorites/Favorites";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -10,6 +12,7 @@ import { useL } from "../../../core/hooks/useL";
 import { useLoad } from "../../../core/hooks/useLoad";
 import { carName } from "../../../features/catalog/catalogBits";
 import { CatalogProduct, appendDistinct, catalogService } from "../../../features/catalog/catalogService";
+import { GaragePicks } from "../../../features/catalog/GaragePicks";
 import { useMyCar } from "../../../features/catalog/myCar";
 import { gShape, gType, useGarageTheme } from "../../../theme/garage";
 
@@ -37,45 +40,50 @@ export default function CustomerShop() {
   const [all, setAll] = useState(false);
   const [broken, setBroken] = useState<string[]>([]);
   const dropBroken = useCallback((id: string) => setBroken((b) => (b.includes(id) ? b : [...b, id])), []);
-  // the account's car filters this shop's parts (server-side, with category and paging); "x" shows all of them here only
+  // The active car filters this storefront only after an explicit choice.
   const { car: myCar } = useMyCar();
-  const [useCar, setUseCar] = useState(true);
+  const [useCar, setUseCar] = useState(false);
   const car = useCar ? myCar : null;
-  const carKey = car ? `${car.make}|${car.model}|${car.year}` : "";
+  const make = car?.make, model = car?.model, year = car?.year, trim = car?.trim;
   const [items, setItems] = useState<CatalogProduct[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  if (useInputsChanged(id, cat, make, model, year, trim)) { setLoading(true); setError(null); setMore(false); }
   const seq = useRef(0);
-  const load = useCallback(
-    async (pageNo: number) => {
+  const fetchPage = useCallback(
+    (pageNo: number) => {
       const mine = ++seq.current;
-      if (pageNo === 1) setLoading(true);
-      else setMore(true);
-      setError(null);
-      try {
-        const r = await catalogService.searchParts({ shopId: id, ...(cat ? { category: cat } : {}), ...(car ? { make: car.make, model: car.model, year: car.year, trim: car.trim } : {}), sort: "newest", page: pageNo });
+      return catalogService.searchParts({ shopId: id, ...(cat ? { category: cat } : {}), ...(make ? { make, model, year, trim } : {}), sort: "newest", page: pageNo }).then(r => {
         if (mine !== seq.current) return;
         setItems((cur) => (pageNo === 1 ? r.products : appendDistinct(cur, r.products)));
         setPage(r.page);
         setHasMore(r.hasMore);
-      } catch (e: any) {
+      }).catch((e: Error) => {
         if (mine === seq.current) setError(e.message);
-      } finally {
+      }).finally(() => {
         if (mine === seq.current) {
           setLoading(false);
           setMore(false);
         }
-      }
+      });
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [id, cat, carKey]
+    [id, cat, make, model, year, trim]
   );
   useEffect(() => {
-    load(1);
-  }, [load]);
+    void fetchPage(1);
+    const requests = seq;
+    return () => { requests.current++; };
+  }, [fetchPage]);
+
+  const load = (pageNo: number) => {
+    if (pageNo === 1) setLoading(true);
+    else setMore(true);
+    setError(null);
+    return fetchPage(pageNo);
+  };
 
 
   return (
@@ -86,6 +94,8 @@ export default function CustomerShop() {
           <PrivatePhoto uri={shop?.storefrontUri} fallback="service.parts" radius={0} style={{ width: "100%", height: "100%" }} />
           <View style={[row, { position: "absolute", top: insets.top + 8, left: 20, right: 20 }]}>
             <IconButton icon="arrow-back" label={t("Back", "رجوع")} onPress={back} flip />
+            <View style={{ flex: 1 }} />
+            {shop ? <FavoriteButton kind="shop" id={shop.id} name={shop.name} /> : null}
           </View>
         </View>
 
@@ -136,6 +146,7 @@ export default function CustomerShop() {
           </View>
         ) : null}
 
+        {shop && !cat && !car ? <View style={{ marginHorizontal: 20 }}><GaragePicks shopId={id} /></View> : null}
         {/* product panel */}
         <View style={[{ marginHorizontal: 20, marginTop: 14, borderRadius: gShape.cardLg, backgroundColor: g.cardSoft, padding: 20 }, shadow(1)]}>
           {shop ? <ShopPublicProfile shop={shop}/> : null}
@@ -157,6 +168,10 @@ export default function CustomerShop() {
               <Tap label={t("Clear vehicle", "إزالة المركبة")} onPress={() => setUseCar(false)} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
                 <GIcon name="close" size={16} color={g.soft} />
               </Tap>
+            </View>
+          ) : myCar ? (
+            <View style={[row, { marginBottom: 10 }]}>
+              <Chip icon="car-sport-outline" label={t("Fits my car", "تناسب سيارتي")} onPress={() => setUseCar(true)} />
             </View>
           ) : null}
 

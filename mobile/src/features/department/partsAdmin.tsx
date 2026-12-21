@@ -1,6 +1,7 @@
 // Parts admin tabs on the one UI system (docs/guide/10-ui-system.md): Home = Dashboard, Requests = List (shop applications | 3D
 // requests), Shops = List. Every count is real (GET /admin/parts/stats, the review counts, the 3D request list); a count that has not
 // loaded is shown as "—", never guessed. The tow admin reuses ApplicationsList (its applications + drivers waiting).
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { Image } from "expo-image";
 import { Href, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -23,7 +24,6 @@ import { AdminHero } from "./adminHero";
 import { accessoryActions, providerActions } from "./itemActions";
 
 const go = (path: string) => router.push(path as Href);
-type T = (en: string, ar: string) => string;
 
 // ---------------- 3D request counts (Home + Requests) ----------------
 /** Which 3D requests need the Parts Admin: new submissions and models waiting for the final check. */
@@ -81,7 +81,6 @@ export function PartsAdminHome() {
 const APP_TABS: { k: Tab; en: string; ar: string }[] = [
   { k: "NEW", en: "New", ar: "جديد" }, { k: "NEEDS_CHANGES", en: "Needs changes", ar: "تعديلات" }, { k: "APPROVED", en: "Approved", ar: "معتمد" }, { k: "REJECTED", en: "Rejected", ar: "مرفوض" },
 ];
-const kindLabel = (t: T, k: Kind) => (k === "TOW" ? t("Tow company", "شركة سحب") : t("Parts shop", "متجر قطع غيار"));
 type Tabbed = { value: string; options: { key: string; label: string; count?: number }[]; onChange: (k: string) => void };
 
 /** Provider applications (parts shops / tow companies): one status chip row, the newest waiting first, ⋮ = the shared review actions. */
@@ -167,7 +166,7 @@ export function PartsRequests() {
   const { t } = useL();
   const params = useLocalSearchParams<{ seg?: string }>();
   const [seg, setSeg] = useState<"apps" | "3d">(params.seg === "3d" ? "3d" : "apps");
-  useEffect(() => { if (params.seg === "3d" || params.seg === "apps") setSeg(params.seg); }, [params.seg]);
+  if (useInputsChanged(params.seg) && (params.seg === "3d" || params.seg === "apps")) setSeg(params.seg);
   const { needs } = useThreeDCount();
   const tabs: Tabbed = { value: seg, onChange: k => setSeg(k as "apps" | "3d"), options: [{ key: "apps", label: t("Shop applications", "طلبات المتاجر") }, { key: "3d", label: t("3D requests", "طلبات ثلاثية الأبعاد"), count: needs || undefined }] };
   return seg === "apps" ? <ApplicationsList kind="PARTS" tabs={tabs} /> : <ThreeDRequestsList tabs={tabs} />;

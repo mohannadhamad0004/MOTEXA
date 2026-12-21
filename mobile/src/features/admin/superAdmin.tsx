@@ -1,8 +1,9 @@
 // Super admin on the one UI system (docs/guide/10-ui-system.md): Home = Dashboard, Providers = List, Requests = List (what waits in
 // each department), More = entry rows, Profile = account facts.
 // Every number is real (GET /admin-management/dashboard, the department stats); a source that fails shows "—", nothing is estimated.
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { Href, router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { GIcon, GText, HeroLayout, Note, Section, Sheet, StatusChip, type GIconName, type Tone } from "../../components/garage";
 import { moHeroMedia } from "../../components/garage/MoHero";
@@ -56,7 +57,7 @@ export function SuperAdminHome() {
   return (
     <Page title={title} back={false} tabBar onRefresh={() => { void dash.reload(); void counts.reload(); }} refreshing={false}
       hero={<HeroLayout config={{ tab: "home", title, line: d ? t(`${d.administrators} administrators · ${d.pendingInvitations} pending invitations`, `${d.administrators} مسؤولين · ${d.pendingInvitations} دعوات معلّقة`) : undefined,
-        top: { label: "MOTEXA", actions: [] }, media: moHeroMedia("admin", t("Mo, the MOTEXA mascot", "مو، تميمة موتيكسا")),
+        top: null, media: moHeroMedia("admin", t("Mo, the MOTEXA mascot", "مو، تميمة موتيكسا")),
         action: { kind: "button", icon: "person-add-outline", label: t("Invite administrator", "دعوة أدمن"), onPress: () => go("/admin/admin-management?invite=1") } }} />}>
       <Section title={t("Needs you now", "بحاجة إليك الآن")} style={{ marginTop: 0 }}>
         <View style={{ gap: 8 }}>
@@ -100,7 +101,7 @@ export function ProvidersPage() {
   const params = useLocalSearchParams<{ category?: string }>();
   const isCat = (v?: string): v is Category => CATEGORIES.some((c) => c.key === v);
   const [cat, setCat] = useState<Category>(isCat(params.category) ? params.category : "ALL"), [q, setQ] = useState("");
-  useEffect(() => { if (isCat(params.category)) setCat(params.category); }, [params.category]);
+  if (useInputsChanged(params.category) && isCat(params.category)) setCat(params.category);
   const state = useLoad(() => api<{ providers: Provider[] }>("GET", "/admin-management/providers").then((r) => r.providers), []);
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found = (state.data ?? []).filter((p) => words.every((w) => `${p.fullName} ${p.email}`.toLowerCase().includes(w)));

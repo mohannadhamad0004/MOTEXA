@@ -1,14 +1,14 @@
 // Page template for every customer screen: page background, safe area, scroll, pull-to-refresh, optional sticky bottom bar.
 // Entrance: a main tab's first visit in the session fades the hero and raises the cards 12 px with a 40 ms stagger; later visits
 // are a quick fade; detail pages fade + rise 8 px. Reduced motion: no movement.
+import BrandHeader from "../BrandHeader";
 import { Children, ReactNode, isValidElement, useEffect, useState } from "react";
 import { Animated, Easing, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { firstEntry, useReduced } from "../../motion";
-import { gShape, useGarageTheme } from "../../theme/garage";
+import { gShape, useGarageTheme, gType } from "../../theme/garage";
 import { GIcon, GIconName, GText } from "./text";
 import { IconButton, Tap } from "./primitives";
-import { gType } from "../../theme/garage";
 
 type Mode = "first" | "again" | "detail" | "none";
 
@@ -103,7 +103,7 @@ export function GarageHero({
   banner,
   variant = "main",
   onBack,
-  backLabel = "Back",
+  backLabel,
   children,
   overlap = 22,
 }: {
@@ -125,9 +125,9 @@ export function GarageHero({
   const main = variant === "main";
   return (
     <View style={{ backgroundColor: g.heroTone, borderBottomLeftRadius: gShape.hero, borderBottomRightRadius: gShape.hero, paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: 20 + overlap, overflow: "hidden" }}>
-      <View style={[row, { alignItems: "center", justifyContent: "space-between", gap: 10, minHeight: onBack || chip || action ? 44 : 0 }]}>
+      <BrandHeader inset={0} onBack={onBack} backLabel={backLabel} />
+      {chip || action ? <View style={[row, { alignItems: "center", justifyContent: "space-between", gap: 10, minHeight: 44 }]}>
         <View style={[row, { alignItems: "center", gap: 10, flexShrink: 1 }]}>
-          {onBack ? <IconButton icon="arrow-back" label={backLabel} onPress={onBack} flip /> : null}
           {chip ? (
             <Tap
               label={chip.label}
@@ -141,7 +141,7 @@ export function GarageHero({
           ) : null}
         </View>
         {action ? <IconButton icon={action.icon} label={action.label} onPress={action.onPress} badge={action.badge} /> : null}
-      </View>
+      </View> : null}
       <View style={[row, { alignItems: main ? "center" : "flex-start", gap: 12, marginTop: main ? 8 : 12 }]}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <GText accessibilityRole="header" style={[main ? gType.display : { fontSize: 22, lineHeight: 29, fontWeight: "800" }, align]}>

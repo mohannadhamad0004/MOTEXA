@@ -1,5 +1,6 @@
 // UI shared by the provider onboarding and the department review: vertical stepper, document viewer (full-screen image with
 // pinch / double-tap zoom, PDF opened with the system viewer). Garage tokens.
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as Sharing from "expo-sharing";
@@ -152,10 +153,9 @@ export function useDocViewer() {
     },
     [t],
   );
+  if (useInputsChanged(doc)) { setSrc(null); setFailed(false); }
   useEffect(() => {
     let alive = true;
-    setSrc(null);
-    setFailed(false);
     if (doc) privateImageSource(doc.uri).then((s) => alive && setSrc(s), () => alive && setFailed(true));
     return () => {
       alive = false;

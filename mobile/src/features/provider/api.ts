@@ -33,6 +33,11 @@ export type Application = {
   suspensionReason?: string | null;
   submittedAt: string | null;
   submissionVersion: number;
+  verification?: {
+    outcome: string;
+    completedAt?: string | null;
+    findings?: { field: string; code: string; truck?: number }[];
+  } | null;
   flaggedFields: string[];
   owner: { fullName: string; email: string };
   info: Info;
@@ -74,6 +79,7 @@ export type ListRow = { id: string; name: string; ownerName: string; city: strin
 export type Thread = { id: string; name: string; status: AppStatus; last: string; lastFrom: string; at: string | null; unread: number };
 
 export const review = {
+  verify: (k: Kind, id: string) => api<{ success: boolean }>("POST", `${base(k)}/applications/${id}/verify`),
   counts: (k: Kind) => api<{ counts: Record<Tab, number>; unreadMessages: number }>("GET", `${base(k)}/counts`),
   list: (k: Kind, tab: Tab) => api<{ applications: ListRow[] }>("GET", `${base(k)}/applications?tab=${tab}`).then((r) => r.applications),
   get: (k: Kind, id: string) => api<{ application: Application }>("GET", `${base(k)}/applications/${id}`).then((r) => r.application),

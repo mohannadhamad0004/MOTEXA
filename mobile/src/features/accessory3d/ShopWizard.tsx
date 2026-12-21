@@ -52,7 +52,7 @@ export function ShopWizard({ productId, onDone }: { productId: string; onDone: (
   const [busy, setBusy] = useState<string | null>(null), [errors, setErrors] = useState<Record<number, string[]>>({}), [sent, setSent] = useState(false);
   const [pick, setPick] = useState<null | { kind: "PART"; slot: number; photoId?: string; replace?: boolean } | { kind: "INSTALLED" }>(null), [search, setSearch] = useState("");
   const [dir, setDir] = useState<1 | -1>(1);
-  const insets = useSafeAreaInsets(), reduced = useReduced();
+  const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollView>(null);
   const go = (to: number) => { setDir(to >= step ? 1 : -1); setStep(to); };
   const top = () => (scroll.current as unknown as { scrollTo?: (o: { y: number; animated: boolean }) => void } | null)?.scrollTo?.({ y: 0, animated: true });

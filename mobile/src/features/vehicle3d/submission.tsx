@@ -2,12 +2,12 @@
 // Car 3D submissions: the pieces shared by the customer's screen (screens.tsx) and the Parts Admin review (adminScreens.tsx):
 // labels, the photo of one view, the private model preview. No page frame here.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Image, Pressable, TextInput, View } from "react-native";
-import { Card, Chip, GButton, GText, Note } from "../../components/garage";
+import { Image, Pressable, View } from "react-native";
+import { GText } from "../../components/garage";
 import { useL } from "../../core/hooks/useL";
 import { Car3DView } from "../car3d/Car3DView";
 import { gType, useGarageTheme } from "../../theme/garage";
-import { privateAssetBase64, submissionApi, submissionModel, views, type Submission, type ViewName } from "./api";
+import { privateAssetBase64, submissionModel, type Submission, type ViewName } from "./api";
 
 export const labels = {
   front: ["Front", "الأمام"], rear: ["Rear", "الخلف"], left: ["Left side", "الجانب الأيسر"], right: ["Right side", "الجانب الأيمن"],

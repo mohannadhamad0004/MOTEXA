@@ -5,6 +5,7 @@
 // Garage tokens (light / dark), RTL through `row` / `align`, 390 px without overflow.
 import { useState, type ReactElement, type ReactNode } from "react";
 import { FlatList, Pressable, RefreshControl, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useL } from "../../core/hooks/useL";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
 import { Card, Chip, EmptyState, ErrorState, GIcon, GText, Rail, SearchBar, Sheet, SkeletonRows, StatusChip, Tabs, type GIconName, type Tone } from "../garage";
@@ -46,6 +47,7 @@ export function ManagePage<T>(p: {
 }) {
   const { t, isArabic } = useL();
   const { g, row } = useGarageTheme();
+  const insets = useSafeAreaInsets();
   const twoPane = useTwoPane();
   const h = p.rowHeight ?? MANAGE_ROW_H;
   const header = (
@@ -81,7 +83,7 @@ export function ManagePage<T>(p: {
         showsVerticalScrollIndicator={false}
         refreshControl={p.onRefresh ? <RefreshControl refreshing={!!p.refreshing} onRefresh={p.onRefresh} /> : undefined}
         // the gutter lives here (not on the page) so a full-bleed Rail in the header is not clipped
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: p.bulkBar ? 200 : p.tabBar ? 130 : 40 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: p.bulkBar ? 200 : p.tabBar ? 112 + insets.bottom : 40 }}
       />
     </View>
   );

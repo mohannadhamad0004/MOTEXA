@@ -41,9 +41,9 @@ export function OptionSheet<K extends string>({
   const reduced = useReduced();
   const [mounted, setMounted] = useState(visible);
   const p = useSharedValue(0);
+  if (visible && !mounted) setMounted(true);
   useEffect(() => {
     if (visible) {
-      setMounted(true);
       p.value = reduced ? withTiming(1, { duration: M.reduced }) : withSpring(1, M.spring);
     } else if (mounted) {
       cancelAnimation(p);
@@ -51,8 +51,7 @@ export function OptionSheet<K extends string>({
         if (ok) runOnJS(setMounted)(false);
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, reduced]);
+  }, [visible, mounted, reduced, p]);
   const shift = reduced ? 0 : height * 0.5;
   const sheet = useAnimatedStyle(() => ({ opacity: reduced ? p.value : Math.min(1, p.value * 3), transform: [{ translateY: (1 - p.value) * shift }] }));
   const back = useAnimatedStyle(() => ({ opacity: p.value }));

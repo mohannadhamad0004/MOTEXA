@@ -1,7 +1,8 @@
 // Every request of the company and its drivers = List (the Jobs tab; Active jobs and History are the same list on another chip):
 // search, ONE chip row New · Active · Done with counts, compact rows (customer, car, who drives it, live state), ⋮ per row. Every 10 s.
+import { useInputsChanged } from "../../../../core/hooks/useInputsChanged";
 import { router, useLocalSearchParams, type Href } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { FilterChips, ManagePage, ManageRow } from "../../../../components/manage/ManagePage";
 import { useL } from "../../../../core/hooks/useL";
 import { useLoad } from "../../../../core/hooks/useLoad";
@@ -23,7 +24,7 @@ export default function CompanyDispatch({ initialBucket = "new" }: { initialBuck
   const params = useLocalSearchParams<{ filter?: string }>();
   const [q, setQ] = useState("");
   const [bucket, setBucket] = useState<Bucket>(isBucket(params.filter) ? params.filter : initialBucket);
-  useEffect(() => { if (isBucket(params.filter)) setBucket(params.filter); }, [params.filter]);
+  if (useInputsChanged(params.filter) && isBucket(params.filter)) setBucket(params.filter);
   const list = useLoad(() => companyTowRequests.list(), [], 10_000);
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found = (list.data ?? []).filter((r) => words.every((w) => `${r.customerName} ${r.pickupAddress} ${r.vehicle.make} ${r.vehicle.model} ${r.driver?.name ?? ""}`.toLowerCase().includes(w)));

@@ -1,3 +1,4 @@
+import { queueCheck, verificationFor, wakeVerificationWorker } from "../services/provider-verification/queue.js";
 import { limits } from "../middleware/rate-limit.js";
 // Provider side of the onboarding (TOW_PROVIDER / PARTS_PROVIDER), mounted at /api/provider (+ /api/notifications for everyone).
 // Mounted BEFORE the global JSON parser: documents arrive as base64 and the body limit is raised after authentication.
@@ -35,7 +36,6 @@ import {
   shapeFile,
   shapeInfo,
   shapeTrucks,
-  tableOf,
   text,
   threadWhere,
   timeline,
@@ -78,6 +78,7 @@ async function view(app: App) {
     rejectionReason: r.rejectionReason,
     submittedAt: r.submittedAt ? r.submittedAt.toISOString() : null,
     submissionVersion: r.submissionVersion,
+    verification: await verificationFor(app, false),
     flaggedFields: r.flaggedFields,
     owner: { fullName: r.user.fullName, email: r.user.email },
     info: shapeInfo(app),
@@ -259,9 +260,19 @@ router.post("/onboarding/submit", async (_req, res) => {
     const resubmit = status === "NEEDS_CHANGES";
     const where = { id: app.row.id };
     const data = { verificationStatus: "PENDING" as const, submittedAt: new Date(), submissionVersion: { increment: 1 }, flaggedFields: [], rejectionReason: null };
-    await tableOf(app.kind).update({ where, data });
-    await audit(app.row.userId, resubmit ? "PROVIDER_RESUBMITTED" : "PROVIDER_SUBMITTED", app.row.id, { kind: app.kind });
-    const fresh = (await loadApp(app.kind, where))!;
+    const fresh = await prisma.$transaction(async tx => {
+      const guard = { ...where, verificationStatus: status, submissionVersion: app.row.submissionVersion };
+      const changed = app.kind === "TOW" ? await tx.towCompanyProfile.updateMany({ where: guard, data })
+        : await tx.partsShopProfile.updateMany({ where: guard, data });
+      if (!changed.count) return fail(409, "This application has already changed.");
+      const pending = (await loadApp(app.kind, where, tx))!;
+      if (missingForSubmit(pending).length) return fail(409, "Please review your updated application.");
+      await tx.auditLog.create({ data: { actorId: app.row.userId, action: resubmit ? "PROVIDER_RESUBMITTED" : "PROVIDER_SUBMITTED",
+        targetId: app.row.id, details: { kind: app.kind } } });
+      await queueCheck(tx, pending, app.row.userId);
+      return pending;
+    });
+    wakeVerificationWorker();
     await postMessage(fresh, {
       authorUserId: null,
       role: "SYSTEM",

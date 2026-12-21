@@ -4,6 +4,7 @@
 //   <ItemActionsMenu title="…" actions={[…]} />                               just the "⋮" button + sheet (rows that are not an ItemRow)
 // Destructive actions (red) always ask first in a confirmation step inside the same sheet; every action that changes data ends in a toast.
 // Colours come from the shared garage tokens (light / dark), layout is RTL-aware.
+import { useInputsChanged } from "../core/hooks/useInputsChanged";
 import { useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 import { Card, GButton, GIcon, GText, Sheet, Tap } from "./garage";
@@ -77,7 +78,14 @@ export function ActionsSheet({ visible, onClose, title, subtitle, actions }: { v
   const { g, row, align } = useGarageTheme();
   const [pending, setPending] = useState<ItemAction | null>(null), [busy, setBusy] = useState(false), [reason, setReason] = useState(""), [message, setMessage] = useState<string | null>(null), [loadingMsg, setLoadingMsg] = useState(false), [opts, setOpts] = useState<{ id: string; label: string }[] | null>(null), [picked, setPicked] = useState<string | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
-  useEffect(() => { if (!visible) { setPending(null); setReason(""); setMessage(null); setBusy(false); setOpts(null); setPicked(null); } }, [visible]);
+  if (useInputsChanged(visible) && !visible) {
+    setPending(null);
+    setReason("");
+    setMessage(null);
+    setBusy(false);
+    setOpts(null);
+    setPicked(null);
+  }
 
   const execute = async (a: ItemAction, why?: string, pick?: string) => {
     setBusy(true);

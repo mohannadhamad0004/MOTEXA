@@ -1,6 +1,7 @@
 // "Add 3D model" (/dept/3d/add, ?generationId= replaces that generation's model, ?url= pre-fills the link): ONE Form screen.
 // Paste a Sketchfab link -> checked automatically ~0.5 s after typing stops -> preview card -> the car (brand / model / generation)
 // suggested from the model's title and tags, editable -> Import. "Upload a GLB instead" is the secondary way on the same screen.
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import * as DocumentPicker from "expo-document-picker";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams, type Href } from "expo-router";
@@ -36,19 +37,18 @@ export function AddModel() {
 
   // ---- the link: checked automatically, the newest answer wins
   const [url, setUrl] = useState(params.url ?? ""), [inspection, setInspection] = useState<SketchfabInspection | null>(null);
-  const [checking, setChecking] = useState(false), [linkError, setLinkError] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  if (useInputsChanged(url)) { setInspection(null); setLinkError(null); }
+  const checking = !!url.trim() && looksLikeLink(url.trim()) && !inspection && !linkError;
   const request = useRef(0);
   useEffect(() => {
     const mine = ++request.current;
-    setInspection(null); setLinkError(null); setChecking(false);
     const u = url.trim();
     if (!u) return;
     if (!looksLikeLink(u)) { const id = setTimeout(() => mine === request.current && setLinkError(t(...IMPORT_ERROR_LABELS.INVALID_SKETCHFAB_URL)), 900); return () => clearTimeout(id); }
-    setChecking(true);
     const id = setTimeout(() => {
       vehicleCatalog.inspect(u).then(r => { if (mine === request.current) setInspection(r); })
-        .catch(e => { if (mine === request.current) setLinkError(importError(e, t)); })
-        .finally(() => { if (mine === request.current) setChecking(false); });
+        .catch(e => { if (mine === request.current) setLinkError(importError(e, t)); });
     }, 500);
     return () => clearTimeout(id);
   }, [url]); // eslint-disable-line react-hooks/exhaustive-deps

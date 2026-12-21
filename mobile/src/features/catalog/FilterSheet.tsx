@@ -1,3 +1,4 @@
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Chip, Field, GButton, GIcon, GText, Note, Sheet, Tap } from "../../components/garage";
@@ -26,12 +27,17 @@ const Wrap = ({ children }: { children: React.ReactNode }) => {
   return <View style={[row, { flexWrap: "wrap", gap: 8 }]}>{children}</View>;
 };
 
+type VehicleFilter = "off" | "active" | "browsed";
+
 /** Bottom sheet: condition, type, brand, price range, in stock, shop city. Nothing changes until "Show results". */
 export function FilterSheet({
   visible,
   value,
   category,
   group,
+  activeName,
+  browsedName,
+  vehicle,
   onApply,
   onClose,
 }: {
@@ -39,24 +45,31 @@ export function FilterSheet({
   value: PartFilters;
   category?: string | null;
   group?: string | null;
-  onApply: (f: PartFilters) => void;
+  activeName?: string;
+  browsedName?: string;
+  vehicle: VehicleFilter;
+  onApply: (f: PartFilters, vehicle: VehicleFilter) => void;
   onClose: () => void;
 }) {
   const { g } = useGarageTheme();
   const { t, isArabic, row, align } = useL();
   const labels = usePartLabels();
   const [draft, setDraft] = useState(value);
+  const [carChoice, setCarChoice] = useState(vehicle);
   const [brands, setBrands] = useState<string[] | null>(null);
   const [brandsError, setBrandsError] = useState(false);
   const problem = priceProblem(draft);
 
   // Start from the active filters each time the sheet opens; load the brands that really exist (in this category).
-  useEffect(() => {
-    if (!visible) return;
+  if (useInputsChanged(category, group, value, visible, vehicle, activeName, browsedName) && visible) {
+    setCarChoice(vehicle);
     setDraft(value);
-    let live = true;
     setBrands(null);
     setBrandsError(false);
+  }
+  useEffect(() => {
+    if (!visible) return;
+    let live = true;
     catalogService
       .getBrands({ category: category ?? undefined, group: group ?? undefined })
       .then((b) => live && setBrands(b))
@@ -79,12 +92,24 @@ export function FilterSheet({
       tall
       footer={
         <View style={[row, { gap: 12 }]}>
-          <GButton flex variant="secondary" label={t("Reset", "إعادة ضبط")} onPress={() => setDraft(EMPTY_FILTERS)} />
-          <GButton flex label={t("Show results", "عرض النتائج")} disabled={!!problem} onPress={() => onApply(draft)} />
+          <GButton flex variant="secondary" label={t("Reset", "إعادة ضبط")} onPress={() => { setDraft(EMPTY_FILTERS); setCarChoice("off"); }} />
+          <GButton flex label={t("Show results", "عرض النتائج")} disabled={!!problem} onPress={() => onApply(draft, carChoice)} />
         </View>
       }
     >
       <View>
+        {activeName || browsedName ? (
+          <Group title={t("Vehicle", "السيارة")}>
+            <Wrap>
+              <Chip label={t("All parts", "كل القطع")} on={carChoice === "off"} onPress={() => setCarChoice("off")} />
+              {activeName ? <Chip label={t("Fits my car", "تناسب سيارتي")} on={carChoice === "active"} onPress={() => setCarChoice("active")} /> : null}
+              {browsedName ? <Chip label={t("Searched car", "سيارة البحث")} on={carChoice === "browsed"} onPress={() => setCarChoice("browsed")} /> : null}
+            </Wrap>
+            <GText soft style={[gType.caption, align, { marginTop: 6 }]}>
+              {carChoice === "browsed" ? browsedName : activeName ? t(`Active car · ${activeName}`, `السيارة النشطة · ${activeName}`) : browsedName}
+            </GText>
+          </Group>
+        ) : null}
         <Group title={t("Condition", "الحالة")}>
           <Wrap>
             {CONDITIONS.map((c) => (

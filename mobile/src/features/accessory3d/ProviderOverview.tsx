@@ -1,7 +1,8 @@
 // The shop's 3D parts (or only those with a 3D request: `submissions`) = List: search, compact rows (product, its 3D pieces and where
 // they are), what failed or waits for changes first, ⋮ per row; tap opens the product's 3D request. Pages add up while scrolling.
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { router, type Href } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ManagePage, ManageRow } from "../../components/manage/ManagePage";
 import type { Tone } from "../../components/garage";
 import { useL } from "../../core/hooks/useL";
@@ -25,7 +26,10 @@ export default function ProviderOverview({ submissions = false }: { submissions?
   const [page, setPage] = useState(1), [q, setQ] = useState("");
   const [items, setItems] = useState<Provider3dProduct[]>([]);
   const state = useLoad(() => portalApi.products3d(page, q, submissions), [page, q, submissions]);
-  useEffect(() => { if (state.data) setItems((prev) => (page === 1 ? state.data!.products : [...prev, ...state.data!.products.filter((p) => !prev.some((x) => x.id === p.id))])); }, [state.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (useInputsChanged(state.data) && state.data) {
+    const { products } = state.data;
+    setItems(page === 1 ? products : [...items, ...products.filter(p => !items.some(x => x.id === p.id))]);
+  }
   const top = (p: Provider3dProduct) => p.parts.map((x) => partState(x, t)).sort((a, b) => a.rank - b.rank)[0] ?? null;
   const rows = [...items].sort((a, b) => (top(a)?.rank ?? 9) - (top(b)?.rank ?? 9));
   const reload = () => { setPage(1); void state.reload(); };

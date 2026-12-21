@@ -1,6 +1,7 @@
 // Parts admin 3D models on the one UI system: the 3D hub (Dashboard), every car with 3D (List: catalog models + open imports), one
 // car model (Detail: facts, preview, provenance, viewer configuration; ONE primary = show / hide to customers; the rest in ⋮).
 // Delete is permanent and shows what it affects first (AGENTS.md §4a).
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -225,11 +226,27 @@ function EditDetails({ m, visible, onClose, busy, work }: { m: Managed3DModel; v
 /** Delete 3D model: permanent (GLB file, part map, zones, this car's accessory fits, its import). Shows what is affected, then asks to confirm. */
 function DeleteModel({ m, visible, onClose }: { m: Managed3DModel; visible: boolean; onClose: () => void }) {
   const { t } = useL();
-  const [impact, setImpact] = useState<DeleteImpact | null>(null), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const [impactFailure, setImpactFailure] = useState<unknown>(null);
+  const [impact, setImpact] = useState<DeleteImpact | null>(null), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [deleteError, setError] = useState<string | null>(null);
+  const error = deleteError ?? (impactFailure == null ? null : threeDError(impactFailure, t));
   const run = async (fn: () => Promise<void>) => { setBusy(true); setError(null); try { await fn(); } catch (e) { setError(threeDError(e, t)); } finally { setBusy(false); } };
   const close = () => { setImpact(null); setSure(false); setError(null); onClose(); };
   const rows: [keyof DeleteImpact, string, string][] = [["garageCars", "Customer Garage cars of this generation lose the 3D view", "سيارات العملاء من هذا الجيل تفقد العرض ثلاثي الأبعاد"], ["shopAccessories", "Shop accessories for this car can no longer be shown on it", "إكسسوارات المتاجر لهذه السيارة لن تظهر عليها"], ["accessoryFits", "Accessory fits deleted", "تركيبات إكسسوارات تُحذف"], ["partMaps", "Part map deleted", "خريطة القطع تُحذف"], ["zones", "Accessory zones deleted", "مناطق الإكسسوارات تُحذف"], ["imports", "Import record deleted", "سجل الاستيراد يُحذف"]];
-  useEffect(() => { if (visible && !impact) void run(async () => setImpact(await modelApi.deleteImpact(m.key))); }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (useInputsChanged(visible, m.key)) {
+    setImpact(null);
+    setImpactFailure(null);
+    setSure(false);
+    setError(null);
+  }
+  useEffect(() => {
+    if (!visible) return;
+    let current = true;
+    modelApi.deleteImpact(m.key).then(
+      result => { if (current) setImpact(result); },
+      e => { if (current) setImpactFailure(e); },
+    );
+    return () => { current = false; };
+  }, [visible, m.key]);
   return (
     <Sheet visible={visible} onClose={close} title={t("Delete 3D model", "حذف النموذج ثلاثي الأبعاد")} closeLabel={t("Close", "إغلاق")}>
       <View style={{ gap: 10 }}>

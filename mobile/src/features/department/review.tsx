@@ -1,6 +1,7 @@
 // Tow admin: one truck = Detail (docs/guide/10-ui-system.md): photo, facts, private documents, checklist, history. ONE primary in the
 // footer: Approve truck (enabled when the checklist passes; the server enforces the same). ⋮ = reject (reason required), edit truck,
 // archive (reason required) / restore. Every decision is audited.
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
@@ -25,16 +26,18 @@ const HISTORY: Record<string, [string, string]> = { SUBMITTED: ["Submitted", "ت
 function TruckPhoto({ uri }: { uri?: string | null }) {
   const { g } = useGarageTheme();
   const [src, setSrc] = useState<{ uri: string; headers: Record<string, string> } | null>(null);
+  // Only private documents need the bearer token.
+  const isPublic = !!uri && /^https?:/.test(uri);
+  if (useInputsChanged(uri)) setSrc(null);
+  const source = isPublic ? { uri } : src;
   useEffect(() => {
     let alive = true;
-    // the truck photo is served from a public file URL (already absolute); private documents need the bearer token
-    if (uri && /^https?:/.test(uri)) setSrc({ uri, headers: {} });
-    else if (uri) privateImageSource(uri).then((s) => alive && setSrc(s), () => {});
+    if (uri && !isPublic) privateImageSource(uri).then((s) => alive && setSrc(s), () => {});
     return () => { alive = false; };
-  }, [uri]);
+  }, [uri, isPublic]);
   return (
     <View style={{ width: "100%", height: 180, borderRadius: gShape.small, overflow: "hidden", backgroundColor: g.cardSoft, alignItems: "center", justifyContent: "center" }}>
-      {src ? <Image source={src} style={{ width: "100%", height: "100%" }} contentFit="cover" /> : <GIcon name="car-sport-outline" size={42} color={g.accentText} />}
+      {source ? <Image source={source} style={{ width: "100%", height: "100%" }} contentFit="cover" /> : <GIcon name="car-sport-outline" size={42} color={g.accentText} />}
     </View>
   );
 }

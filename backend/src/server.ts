@@ -1,3 +1,4 @@
+import { startVerificationWorker } from "./services/provider-verification/queue.js";
 import managedVehicleCatalogRoutes from "./routes/vehicle-catalog.routes.js";
 import { prisma } from "./prisma.js";
 import vehicle3DRoutes from "./routes/vehicle3d.routes.js";
@@ -117,6 +118,7 @@ app.listen(PORT, () => {
   console.log(`MOTEXA Server running on http://localhost:${PORT}`);
 });
 
+startVerificationWorker();
 startOfferSweeper(); // tow offers nobody answered in time
 startPaymentSweeper();
 void startVehicle3DWorker().catch(() => console.error("Vehicle 3D worker startup failed; check migrations and storage."));

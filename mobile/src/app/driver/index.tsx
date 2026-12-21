@@ -3,7 +3,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { HeroLayout, Note, Section, type Tone } from "../../components/garage";
+import { HeroLayout, Note, Section } from "../../components/garage";
 import { ManageRow } from "../../components/manage/ManagePage";
 import { Block, Facts, LogOut, Page } from "../../components/manage/Page";
 import { useL } from "../../core/hooks/useL";
@@ -32,7 +32,6 @@ export default function DriverHome() {
     // Online = his position goes to the company and the tow admins about every 60 s while the app is open (driver/_layout)
     try { await driverApi.setOffline(!d.offline); setDutyOnline(d.offline && d.approval === "APPROVED"); await state.reload(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
-  const statusTone: Record<string, Tone> = { FREE: "success", BUSY: "accent", OFFLINE: "neutral", NO_TRUCK: "warning", UNAPPROVED: "warning" };
   const statusLabel: Record<string, string> = { FREE: t("Free", "متاح"), BUSY: t("Busy", "مشغول"), OFFLINE: t("Offline", "غير متصل"), NO_TRUCK: t("No truck ready", "لا شاحنة جاهزة"), UNAPPROVED: t("Licence not approved", "الرخصة غير معتمدة") };
   const jobs = state.data?.jobs ?? [];
   const now = jobs.filter((j) => WAITING.includes(j.status) || ACTIVE.includes(j.status)).sort((a, b) => Number(ACTIVE.includes(b.status)) - Number(ACTIVE.includes(a.status)));

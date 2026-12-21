@@ -1,6 +1,7 @@
 // Form pieces (docs/guide/10-ui-system.md §5). SmartPicker: a field that opens a searchable list (a sheet on phones, a panel under the
 // field on wide screens) with suggestions on top. When the typed text matches no item exactly, the list ends with
 // "+ Add '<text>' as a new <noun>": it asks only the extra fields it needs, creates the item and selects it. No separate Create buttons.
+import { useInputsChanged } from "../../core/hooks/useInputsChanged";
 import { useNavigation } from "expo-router";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, ScrollView, View } from "react-native";
@@ -106,7 +107,6 @@ function AddForm({ text, add, onDone, onCancel }: { text: string; add: PickerAdd
   const fields = add.fields ?? [];
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map(f => [f.key, f.initial?.(text) ?? ""])));
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
-  useEffect(() => { setError(null); }, [values]);
   const missing = fields.some(f => f.required && !values[f.key]?.trim());
   const save = async () => {
     setBusy(true); setError(null);
@@ -116,7 +116,7 @@ function AddForm({ text, add, onDone, onCancel }: { text: string; add: PickerAdd
     <View style={{ gap: 10 }}>
       <GText style={[gType.label, align, { fontWeight: "800" }]}>{isArabic ? `${add.noun[1]}: ${text}` : `New ${add.noun[0]}: ${text}`}</GText>
       {fields.map(f => <Field key={f.key} label={f.label} value={values[f.key] ?? ""} keyboardType={f.numeric ? "number-pad" : undefined}
-        onChangeText={v => setValues(s => ({ ...s, [f.key]: v }))} />)}
+        onChangeText={v => { setError(null); setValues(s => ({ ...s, [f.key]: v })); }} />)}
       {error ? <Note tone="danger">{error}</Note> : null}
       <View style={[row, { gap: 10 }]}>
         <GButton flex variant="secondary" label={t("Back", "رجوع")} disabled={busy} onPress={onCancel} />
@@ -133,7 +133,7 @@ export function ReasonSheet({ visible, title, prompt, confirmLabel, busy, danger
   const { t } = useL();
   const { row } = useGarageTheme();
   const [reason, setReason] = useState("");
-  useEffect(() => { if (visible) setReason(""); }, [visible]);
+  if (useInputsChanged(visible) && visible) setReason("");
   return (
     <Sheet visible={visible} onClose={onCancel} title={title} closeLabel={t("Close", "إغلاق")}>
       <View style={{ gap: 12 }}>

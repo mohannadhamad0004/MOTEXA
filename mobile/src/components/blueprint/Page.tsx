@@ -2,7 +2,7 @@ import { Children, ReactNode, useEffect } from "react";
 import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleProp, View, ViewStyle } from "react-native";
 import Animated, { LinearTransition, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ease, M, useReduced } from "../../motion";
+import { M, useReduced } from "../../motion";
 import { Rise } from "./motion";
 import { useTheme } from "../../theme/useTheme";
 import { DRAWINGS, DrawingKind } from "./drawings";
