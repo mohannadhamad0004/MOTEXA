@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { prisma } from "../prisma.js";
 import { sendAdminOtpEmail } from "../services/email.service.js";
 import {
+  adminActivationProof,
   generateOtp,
   hashOtp,
   verifyOtpHash,
@@ -75,7 +76,7 @@ router.post("/request-otp", async (req, res) => {
 
       const latestOtp = await tx.adminInvitationOtp.findFirst({
         where: { invitationId: invitation.id },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       });
 
       if (
@@ -164,6 +165,7 @@ router.post("/request-otp", async (req, res) => {
 });
 
 router.post("/verify-otp", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   try {
     const { token, otp } = req.body ?? {};
 
@@ -211,7 +213,7 @@ router.post("/verify-otp", async (req, res) => {
 
       const latestOtp = await tx.adminInvitationOtp.findFirst({
         where: { invitationId: invitation.id },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       });
 
       if (
@@ -220,10 +222,6 @@ router.post("/verify-otp", async (req, res) => {
         latestOtp.consumedAt !== null
       ) {
         return "EXPIRED_OTP";
-      }
-
-      if (latestOtp.verifiedAt !== null) {
-        return "ALREADY_VERIFIED";
       }
 
       if (latestOtp.attempts >= latestOtp.maxAttempts) {
@@ -247,17 +245,19 @@ router.post("/verify-otp", async (req, res) => {
         return "INVALID_OTP";
       }
 
-      await tx.adminInvitationOtp.update({
-        where: { id: latestOtp.id },
-        data: { verifiedAt: new Date() },
-      });
-
-      return "VERIFIED";
+      if (latestOtp.verifiedAt === null) {
+        await tx.adminInvitationOtp.update({
+          where: { id: latestOtp.id },
+          data: { verifiedAt: new Date() },
+        });
+      }
+      return { activationProof: adminActivationProof(invitation.id, latestOtp.id) };
     });
 
-    if (result === "VERIFIED" || result === "ALREADY_VERIFIED") {
+    if (typeof result === "object") {
       return res.status(200).json({
         success: true,
+        activationProof: result.activationProof,
         message: "Email verified successfully.",
       });
     }

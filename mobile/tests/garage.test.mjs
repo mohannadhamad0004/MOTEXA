@@ -120,3 +120,16 @@ test('lost POST response reconciles committed car before retry to prevent duplic
   assert.equal(h.store.getSnapshot().garageCars.length,1);
   await assert.rejects(h.store.add(input),/ALREADY_SAVED/); assert.equal(h.creates(),1);
 });
+
+test("vehicle details follow their garage car across edits and active-car changes", async () => {
+  const details = { fuel: "PHEV", engineType: "TURBO", drivetrain: "AWD", transmission: "DCT", mileageKm: 0 };
+  const h = harness([car("a", true), car("b", false, details)]);
+  await h.store.hydrate("u");
+  await h.store.update("b", { nickname: "Family" });
+  await h.store.activate("b");
+  const find = id => h.store.getSnapshot().garageCars.find(c => c.id === id);
+  for (const [key, value] of Object.entries(details)) assert.equal(find("b")[key], value);
+  assert.equal(find("a").mileageKm, undefined);
+  await h.store.update("b", { mileageKm: null });
+  assert.equal(find("b").mileageKm, null);
+});

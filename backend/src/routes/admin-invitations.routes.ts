@@ -52,49 +52,6 @@ router.post("/", limits.moderation, async (req, res) => {
       });
     }
 
-    const existingUser = await prisma.user.findUnique({
-      where: { email: normalizedEmail },
-    });
-
-    if (existingUser) {
-      return res.status(409).json({
-        success: false,
-        message: "An account with this email already exists.",
-      });
-    }
-
-    const existingInvitation = await prisma.adminInvitation.findFirst({
-      where: {
-        email: normalizedEmail,
-        status: "PENDING",
-        expiresAt: { gt: new Date() },
-      },
-    });
-
-    if (existingInvitation) {
-      return res.status(409).json({
-        success: false,
-        message: "An active invitation already exists.",
-      });
-    }
-
-    const token = randomBytes(32).toString("hex");
-
-    const tokenHash = createHash("sha256").update(token).digest("hex");
-
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
-    const invitation = await prisma.adminInvitation.create({
-      data: {
-        email: normalizedEmail,
-        fullName: fullName.trim(),
-        tokenHash,
-        expiresAt,
-        permission,
-        invitedById: res.locals.authUser.id,
-      },
-    });
-
     // Development only: fall back to this server's own invitation page when ADMIN_ACTIVATION_URL is not set.
     const activationBaseUrl =
       process.env.ADMIN_ACTIVATION_URL ??
@@ -103,15 +60,32 @@ router.post("/", limits.moderation, async (req, res) => {
         : undefined);
 
     if (!activationBaseUrl) {
-      await prisma.adminInvitation.delete({
-        where: { id: invitation.id },
-      });
-
-      return res.status(500).json({
-        success: false,
-        message: "Admin activation URL is not configured.",
-      });
+      return res.status(500).json({ success: false, message: "Admin activation URL is not configured." });
     }
+
+    const token = randomBytes(32).toString("hex");
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    const result = await prisma.$transaction(async tx => {
+      // A first invitation has no row to lock. Serialize only requests for this address.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"admin-invitation:" + normalizedEmail}, 0))`;
+      const account = await tx.user.findUnique({ where: { email: normalizedEmail }, select: { id: true } });
+      if (account) return { conflict: "An account with this email already exists." };
+      const active = await tx.adminInvitation.findFirst({
+        where: { email: normalizedEmail, status: "PENDING", expiresAt: { gt: new Date() } },
+        select: { id: true },
+      });
+      if (active) return { conflict: "An active invitation already exists." };
+      const invitation = await tx.adminInvitation.create({
+        data: {
+          email: normalizedEmail, fullName: fullName.trim(), tokenHash, permission,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          invitedById: res.locals.authUser.id,
+        },
+      });
+      return { invitation };
+    });
+    if (!result.invitation) return res.status(409).json({ success: false, message: result.conflict });
+    const { invitation } = result;
 
     const activationLink = `${activationBaseUrl}?token=${encodeURIComponent(token)}`;
 
@@ -133,8 +107,8 @@ router.post("/", limits.moderation, async (req, res) => {
     } catch (emailError) {
       console.error("Invitation email error:", emailError);
 
-      await prisma.adminInvitation.delete({
-        where: { id: invitation.id },
+      await prisma.adminInvitation.deleteMany({
+        where: { id: invitation.id, status: "PENDING" },
       });
 
       return res.status(502).json({

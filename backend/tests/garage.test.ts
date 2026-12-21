@@ -113,6 +113,24 @@ test("garage HTTP and database behavior (rollback-only fixtures)", async t => {
           assert.equal((await call("GET", "/my-car", undefined, b.id)).car.generation, null);
           await call("DELETE", `/garage/${r.car.id}`, undefined, b.id);
         });
+        await t.test("optional vehicle details round-trip and survive legacy updates", async () => {
+          const details = { engineType: "TURBO", transmission: "POWER_SPLIT", drivetrain: "AWD", mileageKm: 0, fuel: "PHEV" };
+          const created = await call("POST", "/garage", { ...input, ...details }, b.id);
+          assert.equal(created.status, 201);
+          const url = `/garage/${created.car.id}`;
+          assert.equal((await call("PATCH", url, { nickname: "PHEV" }, b.id)).status, 200);
+          assert.equal((await call("PUT", "/my-car", input, b.id)).status, 200);
+          const car = (await call("GET", "/garage", undefined, b.id)).cars[0];
+          for (const [key, value] of Object.entries(details)) assert.equal(car[key], value, key);
+          for (const bad of [{ drivetrain: "4X5" }, { engineType: 2 }, { transmission: "AUTO" },
+            ...[-1, 1.2, "200", 5_000_001].map(mileageKm => ({ mileageKm }))]) {
+            assert.equal((await call("PATCH", url, bad, b.id)).status, 400);
+          }
+          assert.equal((await call("PATCH", url, { mileageKm: 5_000_000 }, b.id)).car.mileageKm, 5_000_000);
+          assert.equal((await call("PATCH", url, { mileageKm: null }, b.id)).car.mileageKm, null);
+          assert.equal((await call("PUT", "/my-car", { ...input, engineType: "TURBO" }, b.id)).status, 400);
+          await call("DELETE", url, undefined, b.id);
+        });
         await t.test("fuel is optional, validated, kept by PATCH and legacy PUT, and limited by SQL", async () => {
           const r = await call("POST", "/garage", { ...input, fuel: "DIESEL" }, b.id);
           assert.equal(r.status, 201); assert.equal(r.car.fuel, "DIESEL");

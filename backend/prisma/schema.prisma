@@ -856,8 +856,12 @@ model CustomerGarageCar {
   model          String
   year           Int
   color          String?
-  /// PETROL | DIESEL | HYBRID | ELECTRIC or null (SQL CHECK in 20261214090000_mechanics_sockets); read by the AI car assistant.
+  /// Optional vehicle context. See the garage_vehicle_context migration for allowed values.
   fuel           String?
+  engineType     String?
+  transmission   String?
+  drivetrain     String?
+  mileageKm      Int?
   generationId   String?
   generation     VehicleGeneration? @relation(fields: [generationId], references: [id], onDelete: Restrict)
   /// At most one active per user: partial unique index in the garage migration.

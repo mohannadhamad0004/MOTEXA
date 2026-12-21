@@ -8,7 +8,8 @@ import { createSubmissionKey } from "../../core/config/createKey";
 import { Chip, Field, GButton, GIcon, GText, Note, SearchBar, Sheet, SkeletonRows, Tap } from "../../components/garage";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
 import { useL } from "../../core/hooks/useL";
-import { GARAGE_FUELS, GarageFuel, GenerationRow, VehicleRow, catalogService } from "./catalogService";
+import { VehicleDetailsStep } from "./VehicleDetailsStep";
+import { GARAGE_FUELS, type VehicleDetails, GarageFuel, GenerationRow, VehicleRow, catalogService } from "./catalogService";
 import { addGarageCar, closeMyCarPicker, updateGarageCar, useGarage, useGaragePicker, garageError, canAddGarageCar, matchingGarageCars, openMyCarPicker } from "./myCar";
 import { normSearch } from "./vehicleMatch";
 import { CAR_COLORS, DEFAULT_COLOR } from "../car3d/car3d";
@@ -134,7 +135,14 @@ function GarageCarEditor({picker}:{picker:Exclude<ReturnType<typeof useGaragePic
   const [draft, setDraft] = useState<PickedCar>(()=>initial?{make:initial.make,model:initial.model,year:String(initial.year)}:{make:"",model:"",year:""});
   const [nickname, setNickname] = useState(initial?.nickname??"");
   const [color, setColor] = useState<string | null>(initial?.color===undefined?DEFAULT_COLOR:initial.color);
-  const [fuel, setFuel] = useState<GarageFuel | null>(editing?.fuel ?? null);
+  const [fuel, setFuel] = useState<GarageFuel | null>(initial?.fuel ?? null);
+  const [details, setDetails] = useState<VehicleDetails>(() => ({
+    engineType: initial?.engineType, transmission: initial?.transmission, drivetrain: initial?.drivetrain,
+  }));
+  const [mileage, setMileage] = useState(String(initial?.mileageKm ?? ""));
+  const digits = mileage.trim().replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 15));
+  const mileageKm = digits === "" ? null : Number(digits);
+  const invalidMileage = mileageKm !== null && (!/^\d+$/.test(digits) || mileageKm > 5_000_000);
   const [genId, setGenId] = useState<string | null | undefined>(initial?.generationId);
   const { list, error: listError, retry } = useVehicleList();
   const gens = (list ?? []).find(v => v.make === draft.make && v.model === draft.model)?.generations?.filter(x => draft.year && x.yearFrom <= +draft.year && +draft.year <= x.yearTo) ?? [];
@@ -147,21 +155,22 @@ function GarageCarEditor({picker}:{picker:Exclude<ReturnType<typeof useGaragePic
   const save = async () => {
     setErr(null);
     try {
-      const input = { make: draft.make, model: draft.model, year: Number(draft.year), color, fuel, nickname: nickname.trim() || null, generationId: gen ?? null };
+      if (invalidMileage) return;
+      const input = { ...details, mileageKm, make: draft.make, model: draft.model, year: Number(draft.year), color, fuel, nickname: nickname.trim() || null, generationId: gen ?? null };
       if (editing) await updateGarageCar(editing.id, input, closeMyCarPicker);
       else await addGarageCar(input, closeMyCarPicker, keyFor(input));
     } catch (e) { setErr(garageError(e, t)); }
   };
   const close = () => { if (!busy) closeMyCarPicker(); };
   return (
-    <Sheet visible tall onClose={close} closeLabel={t("Close", "إغلاق")} title={editing ? t("Edit car", "تعديل السيارة") : t("Add car", "إضافة سيارة")}
+    <Sheet visible tall avoidKeyboard onClose={close} closeLabel={t("Close", "إغلاق")} title={editing ? t("Edit car", "تعديل السيارة") : t("Add car", "إضافة سيارة")}
       footer={<View style={{ gap: 8 }}>
         {err ? <Note tone="danger">{err}</Note> : null}
         {error ? <Note tone="danger">{t("Refresh your Garage before saving.", "حدّث كراجك قبل الحفظ.")}</Note> : null}
         {missing ? <Note tone="danger">{t("This car is no longer saved.", "لم تعد هذه السيارة محفوظة.")}</Note> : null}
         {atLimit ? <Note>{t("You've reached the 10-car Garage limit.", "وصلت إلى الحد الأقصى للكراج: 10 سيارات.")}</Note> : null}
         {duplicate ? <GButton variant="secondary" label={t("Already saved — choose from Garage", "محفوظة بالفعل — اختر من الكراج")} onPress={openMyCarPicker} /> : null}
-        <GButton label={editing ? t("Save changes", "حفظ التغييرات") : t("Add to Garage", "إضافة إلى الكراج")} busy={busy} disabled={!loaded || !!error || !list || !!listError || !draft.year || !genDone || atLimit || duplicate || missing} onPress={() => void save()} />
+        <GButton label={editing ? t("Save changes", "حفظ التغييرات") : t("Add to Garage", "إضافة إلى الكراج")} busy={busy} disabled={!loaded || !!error || !list || !!listError || !draft.year || !genDone || invalidMileage || atLimit || duplicate || missing} onPress={() => void save()} />
       </View>}>
       <Field label={t("Nickname (optional)", "اسم السيارة (اختياري)")} value={nickname} onChangeText={setNickname} maxLength={40} />
       <VehiclePicker value={draft} onChange={v => { if (v.make !== draft.make || v.model !== draft.model || v.year !== draft.year) setGenId(undefined); setDraft(v); }} />
@@ -169,11 +178,13 @@ function GarageCarEditor({picker}:{picker:Exclude<ReturnType<typeof useGaragePic
       {draft.year && gens.length ? <GenerationStep gens={gens} value={gen} onChange={setGenId} /> : null}
       {draft.year && genDone ? <ColorStep key={picker?.mode === "edit" ? picker.id : "add"} value={color ?? DEFAULT_COLOR} onChange={setColor} /> : null}
       {draft.year && genDone ? <FuelStep value={fuel} onChange={setFuel} /> : null}
+      {draft.year && genDone ? <VehicleDetailsStep value={details} onChange={setDetails}
+        mileage={mileage} onMileage={setMileage} invalid={invalidMileage} /> : null}
     </Sheet>
   );
 }
 
-const FUEL_LABELS: Record<GarageFuel, [string, string]> = { PETROL: ["Petrol", "بنزين"], DIESEL: ["Diesel", "ديزل"], HYBRID: ["Hybrid", "هجين"], ELECTRIC: ["Electric", "كهربائي"] };
+const FUEL_LABELS: Record<GarageFuel, [string, string]> = { PETROL: ["Petrol", "بنزين"], DIESEL: ["Diesel", "ديزل"], HYBRID: ["Hybrid", "هجين"], PHEV: ["Plug-in hybrid", "هجين قابل للشحن"], ELECTRIC: ["Electric", "كهربائي"] };
 /** Optional; tap the chosen fuel again to clear it. */
 function FuelStep({ value, onChange }: { value: GarageFuel | null; onChange: (fuel: GarageFuel | null) => void }) {
   const { t, row, align } = useL();

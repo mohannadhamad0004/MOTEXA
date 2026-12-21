@@ -44,6 +44,25 @@ test("provider portal HTTP: real role guards, tenant isolation, summaries, publi
   const uploaded=await request(shopUser.id,"/parts/me/portal/media","POST",{slot:"COVER",dataBase64:photo.toString("base64")});assert.equal(uploaded.status,201);const media=(await uploaded.json()).media;
   const stored=await prisma.providerMedia.findUniqueOrThrow({where:{id:media.id}});files.push(stored.storageKey);
   const publicResponse=await request(null,media.uri);assert.equal(publicResponse.status,200);assert.equal(publicResponse.headers.get("content-type"),"image/jpeg");
+  const frontKey = await storeFile({buffer:photo,mimeType:"image/jpeg",ext:"jpg",originalName:"front.jpg",sha256:tag});
+  files.push(frontKey);
+  await prisma.providerFile.create({data:{
+    ownerUserId:shopUser.id,partsShopId:shop.id,purpose:"PARTS_SHOP_DOCUMENT",docKind:"STOREFRONT_PHOTO",
+    visibility:"PRIVATE",originalName:"front.jpg",mimeType:"image/jpeg",sizeBytes:photo.length,storageKey:frontKey,sha256:tag,
+  }});
+  const checkFront = async (expected:string|null) => {
+    const list = await (await request(customer.id,"/catalog/shops")).json();
+    const detail = await (await request(customer.id,`/catalog/shops/${shop.id}`)).json();
+    assert.equal(list.shops.find((s:{id:string})=>s.id===shop.id).storefrontUri,expected);
+    assert.equal(detail.shop.storefrontUri,expected);
+    assert.equal(JSON.stringify([list,detail]).includes(frontKey),false);
+  };
+  const photoPath = `/catalog/shops/${shop.id}/storefront`;
+  await checkFront(photoPath);
+  assert.equal((await request(customer.id,photoPath)).status,200);
+  await removeStoredFile(frontKey);
+  await checkFront(null);
+  assert.equal((await request(customer.id,photoPath)).status,404);
   const shopPublic=await(await request(customer.id,`/catalog/shops/${shop.id}`)).json();assert.equal(shopPublic.shop.media[0].id,media.id,"customer and owner preview use the same media id");
   assert.equal((await request(otherUser.id,`/parts/me/portal/media/${media.id}`,"DELETE")).status,404);
   assert.equal((await request(towUser.id,"/tow/me/portal/media","POST",{slot:"VIDEO",truckId:randomUUID(),dataBase64:"AAAA"})).status,404);

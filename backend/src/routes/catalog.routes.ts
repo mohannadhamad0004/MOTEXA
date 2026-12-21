@@ -3,7 +3,7 @@ import { freeDriverWhere } from "../services/tow-dispatch.js";
 import { openForBusiness } from "../services/provider-suspension.js";
 import {managedVehicleList} from "../services/vehicle-taxonomy.js";
 import express, { Router } from "express";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { expiredDocuments } from "../services/truck-eligibility.js";
 import { PROVIDER_STORAGE_DIR, hasPhoto } from "../uploads/providerFiles.js";
@@ -345,6 +345,27 @@ router.get("/parts/:id", async (req, res) => {
   }
 });
 
+const storefrontFile = {
+  where: { purpose: "PARTS_SHOP_DOCUMENT", docKind: "STOREFRONT_PHOTO", mimeType: { startsWith: "image/" } },
+  select: { storageKey: true, sizeBytes: true },
+  orderBy: { createdAt: "desc" },
+  take: 1,
+} as const;
+
+// Storage can be incomplete after a database restore. Return the normal no-photo
+// state instead of making every customer fetch an image that isn't there.
+async function storefrontUri(shop: { id: string; files: { storageKey: string; sizeBytes: number }[] }) {
+  const file = shop.files[0];
+  if (!file || file.sizeBytes <= 0) return null;
+  try {
+    const info = await stat(path.join(PROVIDER_STORAGE_DIR, path.basename(file.storageKey)));
+    return info.isFile() && info.size === file.sizeBytes ? `/catalog/shops/${shop.id}/storefront` : null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return null;
+  }
+}
+
 // APPROVED shops with the number of products a customer can see in each. Busiest first, then by name. Public fields only.
 router.get("/shops", async (_req, res) => {
   try {
@@ -352,17 +373,16 @@ router.get("/shops", async (_req, res) => {
       where: openForBusiness,
       select: {
         id: true, shopName: true, shopNameAr: true, brandName: true, branchName: true, city: true, categories: true, baseLat: true, baseLng: true, workingHours: true,
-        files: { where: { purpose: "PARTS_SHOP_DOCUMENT", docKind: "STOREFRONT_PHOTO" }, select: { id: true }, take: 1 },
+        files: storefrontFile,
         _count: { select: { products: { where: { isHidden: false, ownerPausedAt: null, ...hasPhoto } } } },
       },
     });
-    const list = shops
-      .map((s) => ({
+    const list = await Promise.all(shops.map(async s => ({
         id: s.id, name: s.shopName, nameAr: s.shopNameAr, brandName: s.brandName, branchName: s.branchName, city: s.city, productCount: s._count.products,
-        categories: s.categories.filter(isCategory), baseLat: round3(s.baseLat), baseLng: round3(s.baseLng), storefrontUri: s.files[0] ? `/catalog/shops/${s.id}/storefront` : null,
+        categories: s.categories.filter(isCategory), baseLat: round3(s.baseLat), baseLng: round3(s.baseLng), storefrontUri: await storefrontUri(s),
         hours: s.workingHours,
-      }))
-      .sort((a, b) => b.productCount - a.productCount || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+      })));
+    list.sort((a, b) => b.productCount - a.productCount || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     return res.json({ success: true, shops: list });
   } catch (e) {
     return fail(res, "Catalog shops error", e);
@@ -378,7 +398,7 @@ router.get("/shops/:id", async (req, res) => {
       select: {
         id: true, shopName: true, shopNameAr: true, brandName: true, branchName: true, city: true, address: true, locationAddress: true, categories: true, baseLat: true, baseLng: true, workingHours: true,
         deliveryEnabled: true, deliveryFee: true, deliveryAreaNote: true,
-        files: { where: { purpose: "PARTS_SHOP_DOCUMENT", docKind: "STOREFRONT_PHOTO" }, select: { id: true }, take: 1 },
+        files: storefrontFile,
       },
     });
     if (!s) return bad(res, 404, "Shop not found.");
@@ -396,7 +416,7 @@ router.get("/shops/:id", async (req, res) => {
         categories: s.categories.filter(isCategory),
         baseLat: round3(s.baseLat),
         baseLng: round3(s.baseLng),
-        storefrontUri: s.files[0] ? `/catalog/shops/${s.id}/storefront` : null,
+        storefrontUri: await storefrontUri(s),
         media: await publicProviderMedia("parts", s.id),
         workingHours: s.workingHours,
         // orders: whether the owner delivers, his fee (null = agreed with the shop) and where he delivers
@@ -412,7 +432,8 @@ router.get("/shops/:id", async (req, res) => {
 router.get("/shops/:id/storefront", async (req, res) => {
   try {
     const f = await prisma.providerFile.findFirst({
-      where: { purpose: "PARTS_SHOP_DOCUMENT", docKind: "STOREFRONT_PHOTO", partsShop: { id: idParam(req.params.id), ...openForBusiness } },
+      where: { ...storefrontFile.where, partsShop: { id: idParam(req.params.id), ...openForBusiness } },
+      orderBy: storefrontFile.orderBy,
       select: { storageKey: true, mimeType: true },
     });
     if (!f || !f.mimeType.startsWith("image/")) return bad(res, 404, "Photo not found.");

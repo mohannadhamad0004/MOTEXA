@@ -1,3 +1,4 @@
+import SignOutDialog from "../SignOutDialog";
 // ONE page frame for every provider / admin screen (docs/guide/10-ui-system.md). Top: ← back + the trail ("Parts admin › 3D models ›
 // W202 import"); then the title block (title, one short line, ⋮); then the page; an optional sticky footer with the page's ONE primary
 // action. Dashboards pass a `hero` instead of the top bar. Also the small Detail / Dashboard pieces: facts rows, blocks, KPI tiles.
@@ -10,7 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useL } from "../../core/hooks/useL";
 import { areaRoot, crumbsFor, type Crumb } from "../../core/nav/crumbs";
 import { gShape, gType, useGarageTheme } from "../../theme/garage";
-import { ErrorState, GButton, GIcon, GText, Note, Sheet, SkeletonRows, StatusChip, type GIconName } from "../garage";
+import { ErrorState, GButton, GIcon, GText, SkeletonRows, StatusChip, type GIconName } from "../garage";
 import { signOut } from "../../core/session/session";
 import { useDocViewer } from "../../features/provider/ui";
 import { ItemActionsMenu, ToastHost, type ItemAction } from "../ItemActionsMenu";
@@ -252,18 +253,18 @@ export function Loaded<T>({ state, children, rows = 5 }: { state: { data: T | nu
 /** Log out at the end of every profile hub; asks first. */
 export function LogOut() {
   const { t } = useL();
-  const { row } = useGarageTheme();
+  const [loading, setLoading] = useState(false);
   const [confirm, setConfirm] = useState(false);
   return (
     <>
       <GButton variant="danger" icon="log-out-outline" label={t("Log out", "تسجيل الخروج")} onPress={() => setConfirm(true)} />
-      <Sheet visible={confirm} title={t("Log out", "????? ??????")} closeLabel={t("Close", "?????")} onClose={() => setConfirm(false)}
-        footer={<View style={[row, { gap: 10 }]}>
-        <GButton flex variant="secondary" label={t("Stay", "البقاء")} onPress={() => setConfirm(false)} />
-        <GButton flex variant="danger" label={t("Yes, log out", "نعم، سجّل الخروج")} onPress={() => { setConfirm(false); void signOut(); }} />
-      </View>}>
-        <Note tone="warning" icon="alert-circle-outline">{t("Log out of MOTEXA on this phone?", "تسجيل الخروج من موتكسا على هذا الهاتف؟")}</Note>
-      </Sheet>
+      <SignOutDialog visible={confirm} loading={loading} onCancel={() => { if (!loading) setConfirm(false); }}
+        onConfirm={async () => {
+          if (loading) return;
+          setLoading(true);
+          try { await signOut(); }
+          finally { setLoading(false); setConfirm(false); }
+        }} />
     </>
   );
 }

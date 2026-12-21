@@ -46,7 +46,21 @@ export function verifyOtpHash(
     return false;
   }
 
-  const expectedHash = hashOtp(invitationId, otp);
+  return matchesHexHash(hashOtp(invitationId, otp), storedHash);
+}
+
+// Scoped to the latest challenge. The invitation link alone cannot complete activation.
+export function adminActivationProof(invitationId: string, challengeId: string) {
+  return createHmac("sha256", getOtpSecret())
+    .update(JSON.stringify(["administrator-activation", invitationId, challengeId]))
+    .digest("hex");
+}
+
+export function verifyAdminActivationProof(invitationId: string, challengeId: string, proof: string) {
+  return matchesHexHash(adminActivationProof(invitationId, challengeId), proof);
+}
+
+function matchesHexHash(expectedHash: string, storedHash: string) {
 
   if (!/^[a-f0-9]{64}$/i.test(storedHash)) {
     return false;

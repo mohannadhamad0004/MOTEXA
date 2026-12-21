@@ -64,49 +64,52 @@ export default function MotexaDialog({
       }}
     >
       <View style={styles.overlay}>
-        <HeroReveal accessibilityViewIsModal style={[styles.card,{maxHeight:"88%"}]}><PanelFill radius={32}/><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{alignItems:"center",flexGrow:1}}>
-          <View style={[styles.iconCircle,{backgroundColor:dark?"#58432E":"#F3DFC5"}]}>
-            <Ionicons
-              name={icon || icons[type]}
-              size={28}
-              color={type==="success"?"#377250":type==="error"?"#A84436":dark?"#E6BE88":"#8B5B32"}
-            />
-          </View>
+        <HeroReveal accessibilityViewIsModal style={styles.card}>
+          <PanelFill radius={32}/>
+          <ScrollView style={styles.scroll} showsVerticalScrollIndicator contentContainerStyle={{ alignItems: "center" }}>
+            <View style={[styles.iconCircle,{backgroundColor:dark?"#58432E":"#F3DFC5"}]}>
+              <Ionicons
+                name={icon || icons[type]}
+                size={28}
+                color={type==="success"?"#377250":type==="error"?"#A84436":dark?"#E6BE88":"#8B5B32"}
+              />
+            </View>
 
-          <Text accessibilityRole="header" style={[styles.title,{color:ink}]}>{title}</Text>
-          <Text style={[styles.message,{color:muted}]}>{message}</Text>
+            <Text accessibilityRole="header" style={[styles.title,{color:ink}]}>{title}</Text>
+            <Text style={[styles.message,{color:muted}]}>{message}</Text>
 
-          <View style={[styles.actions,{flexDirection:isArabic?"row-reverse":"row"}]}>
-            <Pressable
-              accessibilityRole="button"
-              style={({pressed})=>[styles.cancelButton,{backgroundColor:"transparent",opacity:pressed?0.75:1}]}
-              onPress={onCancel}
-              disabled={loading}
-            >
-              <Text style={[styles.cancelText,{color:ink}]}>{cancelText}</Text>
-            </Pressable>
+            <View style={[styles.actions,{flexDirection:isArabic?"row-reverse":"row"}]}>
+              <Pressable
+                accessibilityRole="button"
+                style={({pressed})=>[styles.cancelButton,{backgroundColor:"transparent",opacity:pressed?0.75:1}]}
+                onPress={onCancel}
+                disabled={loading}
+              >
+                <Text style={[styles.cancelText,{color:ink}]}>{cancelText}</Text>
+              </Pressable>
 
-            <Pressable
-              accessibilityRole="button"
-              style={({pressed})=>[
-                styles.confirmButton,
-                {opacity:pressed?0.8:1},
-                isDanger && styles.dangerButton,
-                loading && { opacity: 0.6 },
-              ]}
-              onPress={onConfirm}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#FFF7EB" />
-              ) : (
-                <Text style={styles.confirmText}>
-                  {confirmText}
-                </Text>
-              )}
-            </Pressable>
-          </View>
-        </ScrollView></HeroReveal>
+              <Pressable
+                accessibilityRole="button"
+                style={({pressed})=>[
+                  styles.confirmButton,
+                  {opacity:pressed?0.8:1},
+                  isDanger && styles.dangerButton,
+                  loading && { opacity: 0.6 },
+                ]}
+                onPress={onConfirm}
+                disabled={loading}
+              >
+                {loading ? (
+                  <ActivityIndicator color="#FFF7EB" />
+                ) : (
+                  <Text style={styles.confirmText}>
+                    {confirmText}
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </ScrollView>
+        </HeroReveal>
       </View>
     </Modal>
   );
@@ -121,7 +124,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 22,
   },
+  scroll: { flexGrow: 0, flexShrink: 1, width: "100%" },
   card: {
+    maxHeight: "88%",
     overflow:"hidden",
     maxWidth:440,
     width:"100%",

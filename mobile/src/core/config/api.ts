@@ -1,10 +1,11 @@
+import { getApiOrigin } from "../../components/api-origin";
 import * as SecureStore from "../../components/SessionStore"; // same token store as the login (SecureStore on a phone, session storage on web)
 import { router } from "expo-router";
 import { Alert, Platform } from "react-native";
 import { ACCESS_KEY, REFRESH_KEY, createRefresher, expiredText, expiresSoon, isSessionExpiry } from "../session/sessionExpiry";
 import { errorTextFor } from "../session/errorText";
 
-const API_ROOT = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(/\/+$/, "").replace(/\/api$/, "");
+const API_ROOT = getApiOrigin();
 
 /** Full backend URL for a path. Works whether EXPO_PUBLIC_API_URL ends with /api or not, and whether `path` starts with /api or not. */
 export const apiUrl = (path = "") => {

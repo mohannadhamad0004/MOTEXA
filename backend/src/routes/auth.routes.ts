@@ -7,7 +7,7 @@ import jwt from "jsonwebtoken";
 import { prisma } from "../prisma.js";
 import { createLimiter, issueSession, revokeSession, rotateSession } from "../services/auth-session.service.js";
 import { admitLogin, clearLoginFailures, LOGIN_WINDOW_SECONDS } from "../services/login-admission.js";
-import { generateOtp, getOtpExpiryDate, hashOtp, verifyOtpHash, OTP_MAX_ATTEMPTS, OTP_MAX_REQUESTS_PER_HOUR, OTP_RESEND_COOLDOWN_SECONDS } from "../services/otp.service.js";
+import { verifyAdminActivationProof, generateOtp, getOtpExpiryDate, hashOtp, verifyOtpHash, OTP_MAX_ATTEMPTS, OTP_MAX_REQUESTS_PER_HOUR, OTP_RESEND_COOLDOWN_SECONDS } from "../services/otp.service.js";
 import { awaitingEmail, meetsPasswordPolicy } from "../services/password-reset-completion.service.js";
 import { sendAccountExistsEmail, sendSignupCodeEmail } from "../services/email.service.js";
 import { applicationsOf } from "../services/applications.js";
@@ -389,8 +389,9 @@ router.post("/admin/verify-invitation", async (req, res) => {
 });
 
 router.post("/admin/activate", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   try {
-    const { token, password } = req.body ?? {};
+    const { token, password, activationProof } = req.body ?? {};
 
     if (
       typeof token !== "string" ||
@@ -410,6 +411,10 @@ router.post("/admin/activate", async (req, res) => {
       });
     }
 
+    if (typeof activationProof !== "string" || !/^[a-f0-9]{64}$/.test(activationProof)) {
+      return res.status(403).json({ success: false, message: "A valid, verified OTP is required before activation." });
+    }
+
     const tokenHash = createHash("sha256")
       .update(token)
       .digest("hex");
@@ -419,6 +424,15 @@ router.post("/admin/activate", async (req, res) => {
       select: { id: true },
     });
     if (!pending) return res.status(400).json({ success: false, message: "Invitation is invalid or expired." });
+    // Avoid expensive password hashing for invalid proofs. Check again under the lock below.
+    const challenge = await prisma.adminInvitationOtp.findFirst({
+      where: { invitationId: pending.id },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { id: true },
+    });
+    if (!challenge || !verifyAdminActivationProof(pending.id, challenge.id, activationProof)) {
+      return res.status(403).json({ success: false, message: "A valid, verified OTP is required before activation." });
+    }
     const passwordHash = await argon2.hash(password);
 
     const result = await prisma.$transaction(async (tx) => {
@@ -462,7 +476,8 @@ router.post("/admin/activate", async (req, res) => {
         latestOtp.verifiedAt === null ||
         latestOtp.consumedAt !== null ||
         latestOtp.expiresAt <= new Date() ||
-        latestOtp.attempts >= latestOtp.maxAttempts
+        latestOtp.attempts >= latestOtp.maxAttempts ||
+        !verifyAdminActivationProof(invitation.id, latestOtp.id, activationProof)
       ) {
         return { status: "OTP_REQUIRED" as const };
       }
